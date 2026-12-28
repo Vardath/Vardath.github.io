@@ -48,3 +48,38 @@ class ClassicalReferenceTests(TestCase):
             lex.write_text('<lexicon><entry id="H123"><meaning>peace</meaning></entry></lexicon>',encoding='utf8')
             self.assertEqual(c.hebrew('שלום',archive,lex)['terms'][0][-1],'peace')
             self.assertIsNone(c.hebrew('מלך',archive,lex))
+
+    def test_aramaic_language_and_written_read_alternatives(self):
+        with TemporaryDirectory() as t:
+            p=Path(t);archive=p/'b.zip';lex=p/'lex.xml'
+            with zipfile.ZipFile(archive,'w') as z:
+                z.writestr('morphhb-'+'a'*40+'/wlc/Dan.xml','<osis><verse osisID="Dan.2.1"><w lemma="123" morph="AN" type="x-ketiv">אור</w><note type="variant"><w lemma="124" morph="AN">נהור</w></note><w lemma="125" morph="AV">ידע</w></verse></osis>')
+            lex.write_text('<lexicon><entry id="H124"><meaning>light</meaning></entry></lexicon>',encoding='utf8')
+            self.assertEqual(c.requested('Translate Biblical Aramaic to English'),'aramaic')
+            self.assertIsNone(c.hebrew('נהור ידע',archive,lex))
+            self.assertEqual(c.hebrew('נהור ידע',archive,lex,kind='aramaic')['terms'][0][-1],'light')
+            self.assertIsNone(c.hebrew('אור נהור ידע',archive,lex,kind='aramaic'))
+
+    def test_pali_requires_complete_unique_source_and_aligned_segments(self):
+        import json
+        with TemporaryDirectory() as t:
+            p=Path(t);packs={}
+            for name, data in {'dhp1-20-pli.json':{'dhp1:1':'deva,','dhp1:2':'dhammo.'},
+                               'dhp1-20-en.json':{'dhp1:1':'deity,','dhp1:2':'teaching.'}}.items():
+                payload=json.dumps(data).encode();(p/name).write_bytes(payload)
+                packs[name]=('https://example.invalid/'+name,len(payload),hashlib.sha256(payload).hexdigest())
+            with patch.object(c,'PALI_PACKS',packs),patch.dict(c.PACKS,packs):
+                self.assertEqual(c.requested('Translate Pali into English'),'pali')
+                full=c.pali('deva dhammo',p)
+                self.assertEqual(full['published_reference_translation']['quoted_published_translation'],'deity, teaching.')
+                self.assertIsNone(c.pali('deva',p))
+                (p/'dhp1-20-en.json').write_text('{}')
+                self.assertIsNone(c.pali('deva dhammo',p))
+
+    def test_asv_book_order_mismatch_is_rejected(self):
+        import json
+        with TemporaryDirectory() as t:
+            p=Path(t)/'asv.json'
+            p.write_text(json.dumps({'translation':'ASV: American Standard Version (1901)',
+               'books':[{'name':'Wrong book','chapters':[{'chapter':1,'verses':[{'verse':1,'text':'not Genesis'}]}]}]}))
+            self.assertIsNone(c._asv_verse(p,'Gen.1.1',{1}))

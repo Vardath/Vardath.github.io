@@ -17,15 +17,23 @@ PACKS={
  'rigveda-griffith.txt':('https://raw.githubusercontent.com/SanonRa/rigveda-text/1f39c0e3c6930728e45dfa2271e74c8185696b9b/rigveda.txt',1706147,'7f26c8fcb10caf9dce6ebdf4f0cf05678724450a11b975ace47c4656e2b17067'),
  'rigveda.csv':('https://raw.githubusercontent.com/sanskrit-texts/rigveda/a295f6c0e719affe5dcd714b8a490c4b99b4d020/morpho-lexical/rigveda.csv',28910923,'cee551fb32abc19da80b3232c603a51654ab48fafbdc893c5ac3afb1398f434c'),
  'morphhb.zip':('https://codeload.github.com/openscriptures/morphhb/zip/db6c5c9b46b8f39346f10915ddb1a70dcd429901',20856245,'607f76d5def08654c2ef59ac1d318794cec7fcf6c9f3c6c445adfc9d35467c8a'),
+ 'asv.json':('https://raw.githubusercontent.com/scrollmapper/bible_databases/59b18c5af5845728c275d5b7178ad0d024172b1f/formats/json/ASV.json',8401279,'602445e22c280a682ac4c489117ead179271f5ee50a78ee4531b249c71e7ce99'),
  'HebrewStrong.xml':('https://raw.githubusercontent.com/openscriptures/HebrewLexicon/a961acd2be93a96696a3d328b2b01b4ab36d0039/HebrewStrong.xml',2749042,'a628f4f89f8bdaf2483fd3faf1abc8653cc6717758dfc9f24beb7571d9bdd0c4'),
 }
+# Complete Dhammapada verse collection, exact immutable source and English alignment.
+PALI_PACKS={'dhp1-20-pli.json': ('https://raw.githubusercontent.com/suttacentral/bilara-data/8851e5e80806bf9983f0da10ddb0a9cb2032d8a0/root/pli/ms/sutta/kn/dhp/dhp1-20_root-pli-ms.json', 4616, 'a7147ce1275b5de1b877956586b55de71e0764112919941a4a6215c9d8aa2cea'), 'dhp1-20-en.json': ('https://raw.githubusercontent.com/suttacentral/bilara-data/8851e5e80806bf9983f0da10ddb0a9cb2032d8a0/translation/en/sujato/sutta/kn/dhp/dhp1-20_translation-en-sujato.json', 4943, '0f4104ecc71702f56dd8a84ee3b3adbdfe3c544e10bbcf7a1d22c9b0c0975ac3'), 'dhp100-115-pli.json': ('https://raw.githubusercontent.com/suttacentral/bilara-data/8851e5e80806bf9983f0da10ddb0a9cb2032d8a0/root/pli/ms/sutta/kn/dhp/dhp100-115_root-pli-ms.json', 3872, '3758c891e228c698b6d18cb29df5dd67fb5aef61e7601befee6fd4fd032fe5ed'), 'dhp100-115-en.json': ('https://raw.githubusercontent.com/suttacentral/bilara-data/8851e5e80806bf9983f0da10ddb0a9cb2032d8a0/translation/en/sujato/sutta/kn/dhp/dhp100-115_translation-en-sujato.json', 3637, 'b9c52d3a794187900007211c6006caf6cae68456791cea7c2246b90fc6676a8a'), 'dhp116-128-pli.json': ('https://raw.githubusercontent.com/suttacentral/bilara-data/8851e5e80806bf9983f0da10ddb0a9cb2032d8a0/root/pli/ms/sutta/kn/dhp/dhp116-128_root-pli-ms.json', 3268, '3fe7f712292d9663310c8b4ac5912401c3c7a6d183d9acbd6702d0c1ba82746c'), 'dhp116-128-en.json': ('https://raw.githubusercontent.com/suttacentral/bilara-data/8851e5e80806bf9983f0da10ddb0a9cb2032d8a0/translation/en/sujato/sutta/kn/dhp/dhp116-128_translation-en-sujato.json', 3157, '78b70cd2217cc0008f5f4aca04f921214ba8c1e44aa445f013047134a266857c'), 'dhp129-145-pli.json': ('https://raw.githubusercontent.com/suttacentral/bilara-data/8851e5e80806bf9983f0da10ddb0a9cb2032d8a0/root/pli/ms/sutta/kn/dhp/dhp129-145_root-pli-ms.json', 3899, '8990c7bbf6b78287e8d68f7dc3df5bbdb23f661679bc3800b59b64cfbf0c883d'), 'dhp129-145-en.json': ('https://raw.githubusercontent.com/suttacentral/bilara-data/8851e5e80806bf9983f0da10ddb0a9cb2032d8a0/translation/en/sujato/sutta/kn/dhp/dhp129-145_translation-en-sujato.json', 3722, '0a9af9c21322aee07d46cdc296a75b3b0f4a7585062737d4550631966854d166'), 'dhp146-156-pli.json': ('https://raw.githubusercontent.com/suttacentral/bilara-data/8851e5e80806bf9983f0da10ddb0a9cb2032d8a0/root/pli/ms/sutta/kn/dhp/dhp146-156_root-pli-ms.json', 2635, 'a8f7c411772a9806bccf8935d47ca1479d23e2681c66c3322c14168b15066570'), 'dhp146-156-en.json': ('https://raw.githubusercontent.com/suttacentral/bilara-data/8851e5e80806bf9983f0da10ddb0a9cb2032d8a0/translation/en/sujato/sutta/kn/dhp/dhp146-156_translation-en-sujato.json', 2511, 'f6e80908d7371ef4d6351c78b6454fe40498641259e7434e0765647e422aeb0d'), 'dhp157-166-pli.json': ('https://raw.githubusercontent.com/suttacentral/bilara-data/8851e5e80806bf9983f0da10ddb0a9cb2032d8a0/root/pli/ms/sutta/kn/dhp/dhp157-166_root-pli-ms.json', 2535, 'c8dd7bc1c2d4710cb820694950575c9f7bcffbe19833de9e0270e65fed21dbe9'), 'dhp157-166-en.json': ('https://raw.githubusercontent.com/suttacentral/bilara-data/8851e5e80806bf9983f0da10ddb0a9cb2032d8a0/translation/en/sujato/sutta/kn/dhp/dhp157-166_translation-en-sujato.json', 2531, 'd52783478ba6dfca20319b46c8a8b326e94a6579c73ccde2be2ae106b1745821'), 'dhp167-178-pli.json': ('https://raw.githubusercontent.com/suttacentral/bilara-data/8851e5e80806bf9983f0da10ddb0a9cb2032d8a0/root/pli/ms/sutta/kn/dhp/dhp167-178_root-pli-ms.json', 2773, '4520313e18ee77239531a09e0f3d4278cbaafa37ac2cf4afde44583ba03d8883'), 'dhp167-178-en.json': ('https://raw.githubusercontent.com/suttacentral/bilara-data/8851e5e80806bf9983f0da10ddb0a9cb2032d8a0/translation/en/sujato/sutta/kn/dhp/dhp167-178_translation-en-sujato.json', 2663, '7024141c6fe1d2426eea0c0431fd39f5d347fcf88f44407db1cba2f67145553c'), 'dhp179-196-pli.json': ('https://raw.githubusercontent.com/suttacentral/bilara-data/8851e5e80806bf9983f0da10ddb0a9cb2032d8a0/root/pli/ms/sutta/kn/dhp/dhp179-196_root-pli-ms.json', 3942, 'bd4b478b1b65d97165b24532ab64223ce2de3824dbbf1cddc65935757b645cc0'), 'dhp179-196-en.json': ('https://raw.githubusercontent.com/suttacentral/bilara-data/8851e5e80806bf9983f0da10ddb0a9cb2032d8a0/translation/en/sujato/sutta/kn/dhp/dhp179-196_translation-en-sujato.json', 4194, '249d0fb2dd3dc278339adfd252f65be40b7b3b721419fd368a42fca7205087b9'), 'dhp197-208-pli.json': ('https://raw.githubusercontent.com/suttacentral/bilara-data/8851e5e80806bf9983f0da10ddb0a9cb2032d8a0/root/pli/ms/sutta/kn/dhp/dhp197-208_root-pli-ms.json', 2691, '669db9779c8435e115fbd4b2bb349428dac7d990ce4c8e8e1cc9d5ca1e3ca35c'), 'dhp197-208-en.json': ('https://raw.githubusercontent.com/suttacentral/bilara-data/8851e5e80806bf9983f0da10ddb0a9cb2032d8a0/translation/en/sujato/sutta/kn/dhp/dhp197-208_translation-en-sujato.json', 2729, '70d5735a6cf64d690e8ad3f5017a42fbac574370f2548c34167194d097abb230'), 'dhp209-220-pli.json': ('https://raw.githubusercontent.com/suttacentral/bilara-data/8851e5e80806bf9983f0da10ddb0a9cb2032d8a0/root/pli/ms/sutta/kn/dhp/dhp209-220_root-pli-ms.json', 2625, '54ef8f0f569167631cf1d78f8332792f9bc408d8f655bd0fb7c945046f450bf6'), 'dhp209-220-en.json': ('https://raw.githubusercontent.com/suttacentral/bilara-data/8851e5e80806bf9983f0da10ddb0a9cb2032d8a0/translation/en/sujato/sutta/kn/dhp/dhp209-220_translation-en-sujato.json', 2754, '1960779aa7616dc81e6f79075173450a53988de255986936b41230719cf55e3a'), 'dhp21-32-pli.json': ('https://raw.githubusercontent.com/suttacentral/bilara-data/8851e5e80806bf9983f0da10ddb0a9cb2032d8a0/root/pli/ms/sutta/kn/dhp/dhp21-32_root-pli-ms.json', 2684, '371ac8e7d2b948a76d7a78cf7397ebee7d22af4d04fb4885c27ac4efb8119f1a'), 'dhp21-32-en.json': ('https://raw.githubusercontent.com/suttacentral/bilara-data/8851e5e80806bf9983f0da10ddb0a9cb2032d8a0/translation/en/sujato/sutta/kn/dhp/dhp21-32_translation-en-sujato.json', 2757, 'f096c59006e49b44d89f31f1832ef972e208dbf9df1fb29cfc1a790062aa0e7d'), 'dhp221-234-pli.json': ('https://raw.githubusercontent.com/suttacentral/bilara-data/8851e5e80806bf9983f0da10ddb0a9cb2032d8a0/root/pli/ms/sutta/kn/dhp/dhp221-234_root-pli-ms.json', 3080, '374807ca82b92ef9a1eb4f4641580c4fb6c8de10de9e8ae0744014ece1e4cc01'), 'dhp221-234-en.json': ('https://raw.githubusercontent.com/suttacentral/bilara-data/8851e5e80806bf9983f0da10ddb0a9cb2032d8a0/translation/en/sujato/sutta/kn/dhp/dhp221-234_translation-en-sujato.json', 3117, '27d3d62b326b8939447d05f79b3ddd2d8a3732a32e1c4a3238f649589402014c'), 'dhp235-255-pli.json': ('https://raw.githubusercontent.com/suttacentral/bilara-data/8851e5e80806bf9983f0da10ddb0a9cb2032d8a0/root/pli/ms/sutta/kn/dhp/dhp235-255_root-pli-ms.json', 4614, 'c01788ebf7926c90be65cfa15aed02667d98b44e92946fe09398d01fa7f3476c'), 'dhp235-255-en.json': ('https://raw.githubusercontent.com/suttacentral/bilara-data/8851e5e80806bf9983f0da10ddb0a9cb2032d8a0/translation/en/sujato/sutta/kn/dhp/dhp235-255_translation-en-sujato.json', 4695, 'bc407e870de2cf008308fc12424f034222332735c6c2bb8a3fa8bbc17ae0284f'), 'dhp256-272-pli.json': ('https://raw.githubusercontent.com/suttacentral/bilara-data/8851e5e80806bf9983f0da10ddb0a9cb2032d8a0/root/pli/ms/sutta/kn/dhp/dhp256-272_root-pli-ms.json', 3655, 'abdfd6d2be8a14fde434ed3172a3883eb15222d34c01bed02387fee216f016e2'), 'dhp256-272-en.json': ('https://raw.githubusercontent.com/suttacentral/bilara-data/8851e5e80806bf9983f0da10ddb0a9cb2032d8a0/translation/en/sujato/sutta/kn/dhp/dhp256-272_translation-en-sujato.json', 3856, 'ef8a25889adf8115cd5d50a9cb0d1285bc8dfd71d54911685d262fcd65811a52'), 'dhp273-289-pli.json': ('https://raw.githubusercontent.com/suttacentral/bilara-data/8851e5e80806bf9983f0da10ddb0a9cb2032d8a0/root/pli/ms/sutta/kn/dhp/dhp273-289_root-pli-ms.json', 3872, 'e70fc70e9e239aefb4bd90b9c2032c5a2914f3471e939fb75d3d630d30355a0b'), 'dhp273-289-en.json': ('https://raw.githubusercontent.com/suttacentral/bilara-data/8851e5e80806bf9983f0da10ddb0a9cb2032d8a0/translation/en/sujato/sutta/kn/dhp/dhp273-289_translation-en-sujato.json', 3999, 'c142644fd1b1ca994e7b0579a050af30ad71fd72d28a264bc3dcff546da3aac3'), 'dhp290-305-pli.json': ('https://raw.githubusercontent.com/suttacentral/bilara-data/8851e5e80806bf9983f0da10ddb0a9cb2032d8a0/root/pli/ms/sutta/kn/dhp/dhp290-305_root-pli-ms.json', 3572, '34bc8e2d7565e2c25da3ad88847ef367c479d49b0bb2368337355330bec9fbdc'), 'dhp290-305-en.json': ('https://raw.githubusercontent.com/suttacentral/bilara-data/8851e5e80806bf9983f0da10ddb0a9cb2032d8a0/translation/en/sujato/sutta/kn/dhp/dhp290-305_translation-en-sujato.json', 3583, 'b50dc5cc2fc6f0b3c24ff8509ddd2f325e17498f5e3bcde62b2ad41f2e596828'), 'dhp306-319-pli.json': ('https://raw.githubusercontent.com/suttacentral/bilara-data/8851e5e80806bf9983f0da10ddb0a9cb2032d8a0/root/pli/ms/sutta/kn/dhp/dhp306-319_root-pli-ms.json', 3244, '2b0e1e63b5f020835fcbfdb094e4b2f071e32b725a676c832da980a7b1292eee'), 'dhp306-319-en.json': ('https://raw.githubusercontent.com/suttacentral/bilara-data/8851e5e80806bf9983f0da10ddb0a9cb2032d8a0/translation/en/sujato/sutta/kn/dhp/dhp306-319_translation-en-sujato.json', 3175, '8cf2825c829d933a4083ca426fdcc9bfd8b2e4d0c1f55d9558f0fa1ac9ce5fe4'), 'dhp320-333-pli.json': ('https://raw.githubusercontent.com/suttacentral/bilara-data/8851e5e80806bf9983f0da10ddb0a9cb2032d8a0/root/pli/ms/sutta/kn/dhp/dhp320-333_root-pli-ms.json', 3211, 'fef02ac6b3b86e504d4fc720485638f5d3a9b5e72c706116efad107715b7c9b7'), 'dhp320-333-en.json': ('https://raw.githubusercontent.com/suttacentral/bilara-data/8851e5e80806bf9983f0da10ddb0a9cb2032d8a0/translation/en/sujato/sutta/kn/dhp/dhp320-333_translation-en-sujato.json', 3314, 'cbda4277a55820b037ed758d86e9040aec6826fe8cfef35094e90fd7aadf44bd'), 'dhp33-43-pli.json': ('https://raw.githubusercontent.com/suttacentral/bilara-data/8851e5e80806bf9983f0da10ddb0a9cb2032d8a0/root/pli/ms/sutta/kn/dhp/dhp33-43_root-pli-ms.json', 2470, 'ebfb761edc23a0b6b0da9830e940d588f0391f944eb1ed4d58f3ee18ec5a48e4'), 'dhp33-43-en.json': ('https://raw.githubusercontent.com/suttacentral/bilara-data/8851e5e80806bf9983f0da10ddb0a9cb2032d8a0/translation/en/sujato/sutta/kn/dhp/dhp33-43_translation-en-sujato.json', 2359, '31a489eefb5efeee94e4f80a61393a586e312e6bc20657c1f1d5f58c6afee3e6'), 'dhp334-359-pli.json': ('https://raw.githubusercontent.com/suttacentral/bilara-data/8851e5e80806bf9983f0da10ddb0a9cb2032d8a0/root/pli/ms/sutta/kn/dhp/dhp334-359_root-pli-ms.json', 5758, '86f1d979fd7fed3a1b42fdde8b96b64edf9a6397d07a6ded01f8692f851a940b'), 'dhp334-359-en.json': ('https://raw.githubusercontent.com/suttacentral/bilara-data/8851e5e80806bf9983f0da10ddb0a9cb2032d8a0/translation/en/sujato/sutta/kn/dhp/dhp334-359_translation-en-sujato.json', 6291, '752dd239e5f047adbc9ddb684f5234fc93694130210a7831eb9e0b192566f14b'), 'dhp360-382-pli.json': ('https://raw.githubusercontent.com/suttacentral/bilara-data/8851e5e80806bf9983f0da10ddb0a9cb2032d8a0/root/pli/ms/sutta/kn/dhp/dhp360-382_root-pli-ms.json', 5028, '3a65f5a59610e3d225a201228a00420c2c04c0e55586b734f08b339b1315bf69'), 'dhp360-382-en.json': ('https://raw.githubusercontent.com/suttacentral/bilara-data/8851e5e80806bf9983f0da10ddb0a9cb2032d8a0/translation/en/sujato/sutta/kn/dhp/dhp360-382_translation-en-sujato.json', 5331, '45de02e10876988df63e468e47ec211ddea44fc8d315fa607bb35ddc564879f9'), 'dhp383-423-pli.json': ('https://raw.githubusercontent.com/suttacentral/bilara-data/8851e5e80806bf9983f0da10ddb0a9cb2032d8a0/root/pli/ms/sutta/kn/dhp/dhp383-423_root-pli-ms.json', 12869, 'df2220b447e24e565523a6800470922229e0d495a5153fd24ca0f9dc4556c23e'), 'dhp383-423-en.json': ('https://raw.githubusercontent.com/suttacentral/bilara-data/8851e5e80806bf9983f0da10ddb0a9cb2032d8a0/translation/en/sujato/sutta/kn/dhp/dhp383-423_translation-en-sujato.json', 10898, '763b866edbd9f5b6587b1eb916674c4f556bff5d44a3b429681a3e09dbe6a10f'), 'dhp44-59-pli.json': ('https://raw.githubusercontent.com/suttacentral/bilara-data/8851e5e80806bf9983f0da10ddb0a9cb2032d8a0/root/pli/ms/sutta/kn/dhp/dhp44-59_root-pli-ms.json', 3563, 'e9d21d24286230ab68b9c66e12a046ab4d20ab489ecafe86a510959b34c45de7'), 'dhp44-59-en.json': ('https://raw.githubusercontent.com/suttacentral/bilara-data/8851e5e80806bf9983f0da10ddb0a9cb2032d8a0/translation/en/sujato/sutta/kn/dhp/dhp44-59_translation-en-sujato.json', 3506, '1be53faceb24db2f3c2c24f5a557df40fde1cfe12f101686a329403ea109ebac'), 'dhp60-75-pli.json': ('https://raw.githubusercontent.com/suttacentral/bilara-data/8851e5e80806bf9983f0da10ddb0a9cb2032d8a0/root/pli/ms/sutta/kn/dhp/dhp60-75_root-pli-ms.json', 3744, 'd223aa95d15c076b57efe9d20e391b2a12098bd2051774c791cffa3a198606ef'), 'dhp60-75-en.json': ('https://raw.githubusercontent.com/suttacentral/bilara-data/8851e5e80806bf9983f0da10ddb0a9cb2032d8a0/translation/en/sujato/sutta/kn/dhp/dhp60-75_translation-en-sujato.json', 3843, '61c8b0d8afbbc8a69c365b299b4340ccb8361f8ee10a2f0808b3079781ceb36b'), 'dhp76-89-pli.json': ('https://raw.githubusercontent.com/suttacentral/bilara-data/8851e5e80806bf9983f0da10ddb0a9cb2032d8a0/root/pli/ms/sutta/kn/dhp/dhp76-89_root-pli-ms.json', 3268, 'b242e5eefbc3e8d34e40e35ee2d5b759f1f66378aa4f592d7d14cf4dd081556b'), 'dhp76-89-en.json': ('https://raw.githubusercontent.com/suttacentral/bilara-data/8851e5e80806bf9983f0da10ddb0a9cb2032d8a0/translation/en/sujato/sutta/kn/dhp/dhp76-89_translation-en-sujato.json', 3264, 'f62251cf03af5cf3b355546f0a47a7f9faa6549bfc4ca34bb866979dd33a44ae'), 'dhp90-99-pli.json': ('https://raw.githubusercontent.com/suttacentral/bilara-data/8851e5e80806bf9983f0da10ddb0a9cb2032d8a0/root/pli/ms/sutta/kn/dhp/dhp90-99_root-pli-ms.json', 2462, '4c14683ece1e58442e54e55528b01192658a63cd079449b715f1e9a388043592'), 'dhp90-99-en.json': ('https://raw.githubusercontent.com/suttacentral/bilara-data/8851e5e80806bf9983f0da10ddb0a9cb2032d8a0/translation/en/sujato/sutta/kn/dhp/dhp90-99_translation-en-sujato.json', 2458, '66e453e1140b9a60d0efb040205878522503a5a031ea33d35e34d8a8b0180506')}
+PACKS.update(PALI_PACKS)
+PALI_CREDIT='Dhammapada Pali root text (Mahāsaṅgīti edition) and Bhikkhu Sujato English translation, SuttaCentral Bilara, CC0, https://github.com/suttacentral/bilara-data/tree/8851e5e80806bf9983f0da10ddb0a9cb2032d8a0'
 SANSKRIT_CREDIT='Hellwig, Hettrich, Modi and Pinkal, Multi-layer Annotation of the Ṛgveda (LREC 2018), CC BY 4.0; https://github.com/sanskrit-texts/rigveda'
 GRIFFITH_CREDIT='Ralph T. H. Griffith, The Hymns of the Rigveda, second edition (1896), public-domain translation; Wikisource digital transcription CC BY-SA 3.0, corpus curation Arishinapally Saketh Rayudu (MIT), https://github.com/SanonRa/rigveda-text/tree/1f39c0e3c6930728e45dfa2271e74c8185696b9b'
+ASV_CREDIT='American Standard Version (1901), public-domain English edition; digitized by scrollmapper/bible_databases, https://github.com/scrollmapper/bible_databases/tree/59b18c5af5845728c275d5b7178ad0d024172b1f'
 HEBREW_CREDIT='Open Scriptures Hebrew Bible, Westminster Leningrad Codex; lemma/morphology CC BY 4.0; https://github.com/openscriptures/morphhb. Strong’s public-domain definitions, Open Scriptures transcription CC BY 4.0; https://github.com/openscriptures/HebrewLexicon'
 def requested(question):
     if re.search(r'\b(?:what (?:would|will) happen if|what if|if I were to|could I|can I)\b',question,re.I):return None
     if not re.search(r'\b(?:translat(?:e|ion|ing)|literal rendering|word meanings|glosses)\b',question,re.I):return None
     if re.search(r'\b(?:Sanskrit|Rigveda|Ṛgveda|Vedic Sanskrit)\b',question,re.I):return 'sanskrit'
+    if re.search(r'\b(?:Pali|Pāli|Dhammapada)\b',question,re.I):return 'pali'
+    if re.search(r'\b(?:Biblical Aramaic|Aramaic)\b',question,re.I):return 'aramaic'
     if re.search(r'\b(?:Biblical Hebrew|ancient Hebrew|Masoretic|Hebrew Bible)\b',question,re.I):return 'hebrew'
     return None
 
@@ -42,7 +50,7 @@ def prepare(question,root=ROOT):
     if kind is None:return None
     root=Path(root);root.mkdir(parents=True,exist_ok=True)
     if linked(root) or linked(root.parent):raise ValueError('Linked reference cache refused')
-    names=('rigveda.csv','rigveda-griffith.txt') if kind=='sanskrit' else ('morphhb.zip','HebrewStrong.xml')
+    names=('rigveda.csv','rigveda-griffith.txt') if kind=='sanskrit' else tuple(PALI_PACKS) if kind=='pali' else ('morphhb.zip','HebrewStrong.xml','asv.json')
     for name in names:
         p=root/name
         if validated(p,name):continue
@@ -130,19 +138,71 @@ def sanskrit(source,path,griffith=None):
         if comparison:result['published_reference_translation']=comparison
     return result
 
-def hebrew(source,archive,lexicon):
+def _word_readings(verse):
+    # The written (ketiv) form and its read-aloud (qere) alternative
+    # are alternatives, never consecutive words. Keep both as evidence;
+    # match a complete coherent reading against the owner's exact source.
+    slots=[]
+    for child in verse:
+        kind=child.tag.rsplit('}',1)[-1]
+        if kind=='w':
+            slots.append([child])
+        elif kind=='note' and child.attrib.get('type')=='variant' and slots:
+            variants=[e for e in child.findall('.//{*}w') if e.attrib.get('lemma')]
+            # Associate only an explicitly marked ketiv with its qere.
+            if slots[-1][0].attrib.get('type')=='x-ketiv' and variants:
+                slots[-1].extend(variants)
+    count=1
+    for slot in slots:
+        count*=len(slot)
+        if count>64:return []
+    return itertools.product(*slots)
+
+def _asv_verse(asv,locator,book_chapter_numbers):
+    if asv is None:return None
+    try:
+        code,chapter,verse=locator.split('.'); chapter,verse=int(chapter),int(verse)
+    except (AttributeError,ValueError):return None
+    # OSIS identifiers mapped to the English edition's book titles.
+    osis='Gen Exod Lev Num Deut Josh Judg Ruth 1Sam 2Sam 1Kgs 2Kgs 1Chr 2Chr Ezra Neh Esth Job Ps Prov Eccl Song Isa Jer Lam Ezek Dan Hos Joel Amos Obad Jonah Mic Nah Hab Zeph Hag Zech Mal'.split()
+    index=osis.index(code) if code in osis else -1
+    if index<0:return None
+    with Path(asv).open(encoding='utf8') as f: data=json.load(f)
+    if data.get('translation')!='ASV: American Standard Version (1901)':return None
+    names='Genesis|Exodus|Leviticus|Numbers|Deuteronomy|Joshua|Judges|Ruth|I Samuel|II Samuel|I Kings|II Kings|I Chronicles|II Chronicles|Ezra|Nehemiah|Esther|Job|Psalms|Proverbs|Ecclesiastes|Song of Solomon|Isaiah|Jeremiah|Lamentations|Ezekiel|Daniel|Hosea|Joel|Amos|Obadiah|Jonah|Micah|Nahum|Habakkuk|Zephaniah|Haggai|Zechariah|Malachi'.split('|')
+    if [b.get('name') for b in data.get('books',[])[:39]]!=names:return None
+    book=data['books'][index]
+    rows=next((c['verses'] for c in book['chapters'] if c['chapter']==chapter),[])
+    actual={r['verse'] for r in rows}
+    if actual!=book_chapter_numbers or len(actual)!=len(rows):return None
+    item=next((r for r in rows if r['verse']==verse),None)
+    if item is None:return None
+    return {'edition':f"ASV 1901, {book['name']} {chapter}:{verse}",
+            'credit':ASV_CREDIT,'quoted_published_translation':item['text'],
+            'reference_only':True,'numbering_check':'The chapter verse-number set matches the exact source edition. Compare source morphology before adopting the English rendering.'}
+
+def hebrew(source,archive,lexicon,asv=None,kind='hebrew'):
     target=_hkey(source)
     if not target:return None
-    matches=[]
+    matches=[]; chapter_numbers={}
     with zipfile.ZipFile(archive) as z:
         for i in z.infolist():
             if not re.fullmatch(r'morphhb-[0-9a-f]{40}/wlc/[A-Za-z0-9]+\.xml',i.filename):continue
             if i.file_size>6_000_000:raise ValueError('Unexpected morphology file size')
             tree=ET.fromstring(z.read(i))
             for verse in tree.findall('.//{*}verse'):
-                elements=verse.findall('.//{*}w')
-                if _hkey(''.join(''.join(e.itertext()) for e in elements))!=target:continue
-                matches.append((verse.attrib.get('osisID'),[( ''.join(e.itertext()),e.attrib.get('lemma',''),e.attrib.get('morph','')) for e in elements]))
+                locator=verse.attrib.get('osisID','')
+                try:
+                    book,chapter,number=locator.split('.')
+                    chapter_numbers.setdefault((book,chapter),set()).add(int(number))
+                except ValueError:continue
+                for elements in _word_readings(verse):
+                    if _hkey(''.join(''.join(e.itertext()) for e in elements))!=target:continue
+                    words=[(''.join(e.itertext()),e.attrib.get('lemma',''),e.attrib.get('morph','')) for e in elements]
+                    language='aramaic' if words and all(m.startswith('A') for _,_,m in words) else 'hebrew' if words and all(m.startswith('H') for _,_,m in words) else 'mixed'
+                    if kind!=language:continue
+                    match=(locator,words)
+                    if match not in matches:matches.append(match)
     if len(matches)!=1:return None
     locator,words=matches[0]
     ids={re.findall(r'\d+',lemma)[-1] for _,lemma,_ in words if re.findall(r'\d+',lemma)}
@@ -157,19 +217,55 @@ def hebrew(source,archive,lexicon):
     for form,lemma,morph in words:
         numbers=re.findall(r'\d+',lemma)
         terms.append([form,lemma,morph,entries.get(numbers[-1],'') if numbers else ''])
-    return {'edition':locator,'credit':HEBREW_CREDIT,'source_key':'exact consonantal verse, compare original vowel points',
+    result={'edition':locator,'credit':HEBREW_CREDIT,'source_key':'exact consonantal verse, compare original vowel points and written/read variants',
+            'language':kind,'script':'Hebrew alphabet',
             'columns':'annotated form, Strong lemma number, OSHB morphology, possible dictionary meanings',
-            'grammar':'OSHB codes: H Hebrew, C conjunction, T particle, R preposition, N noun, V verb; p participle where appropriate. Dictionary alternatives are not fixed translations.','terms':terms}
+            'grammar':'OSHB codes: H Biblical Hebrew, A Biblical Aramaic, C conjunction, T particle, R preposition, N noun, V verb; p participle where appropriate. Dictionary alternatives are not fixed translations.','terms':terms}
+    comparison=_asv_verse(asv,locator,chapter_numbers.get(tuple(locator.split('.')[:2]),set()))
+    if comparison:result['published_reference_translation']=comparison
+    return result
+
+def pali(source,root):
+    # Exact whole-verse alignment, never a loose similarity lookup. Segment
+    # IDs must match between the two editions; skip ambiguous matches.
+    target=_skey(source)
+    if not target:return None
+    matches=[]
+    for name in PALI_PACKS:
+        if not name.endswith('-pli.json'):continue
+        enname=name.replace('-pli.json','-en.json')
+        if not validated(root/name,name) or not validated(root/enname,enname):continue
+        with (root/name).open(encoding='utf8') as f: original=json.load(f)
+        with (root/enname).open(encoding='utf8') as f: english=json.load(f)
+        verses={}
+        for k,line in original.items():
+            m=re.fullmatch(r'(dhp[0-9]+):([1-9][0-9]*)',k)
+            if m:verses.setdefault(m[1],[]).append((int(m[2]),k,line))
+        for verse,rows in verses.items():
+            rows.sort()
+            if _skey(' '.join(line for _,_,line in rows))!=target:continue
+            if not all(k in english and english[k].strip() for _,k,_ in rows):continue
+            if [n for n,_,_ in rows]!=list(range(1,len(rows)+1)):continue
+            matches.append({'edition':'Dhammapada '+verse.removeprefix('dhp'),
+                'credit':PALI_CREDIT,'source_key':'exact full verse',
+                'columns':'Pali segment, aligned published English interpretation',
+                'terms':[[line.strip(),english[k].strip()] for _,k,line in rows],
+                'published_reference_translation':{
+                    'edition':'Bhikkhu Sujato, Dhammapada '+verse.removeprefix('dhp'),
+                    'credit':PALI_CREDIT,'reference_only':True,
+                    'quoted_published_translation':' '.join(english[k].strip() for _,k,_ in rows)}})
+    return matches[0] if len(matches)==1 else None
 
 def aid(question,records,root=ROOT):
     kind=requested(question)
     if not kind:return []
     root=Path(root)
-    sources=('rigveda.csv','rigveda-griffith.txt') if kind=='sanskrit' else ('morphhb.zip','HebrewStrong.xml')
+    sources=('rigveda.csv','rigveda-griffith.txt') if kind=='sanskrit' else tuple(PALI_PACKS) if kind=='pali' else ('morphhb.zip','HebrewStrong.xml')
     if not all(validated(root/name,name) for name in sources):return []
     evidence=[]
     for record in records:
         content=record['content']
-        result=sanskrit(content,root/'rigveda.csv',root/'rigveda-griffith.txt') if kind=='sanskrit' else hebrew(content,root/'morphhb.zip',root/'HebrewStrong.xml')
+        result=sanskrit(content,root/'rigveda.csv',root/'rigveda-griffith.txt') if kind=='sanskrit' else pali(content,root) if kind=='pali' else hebrew(content,root/'morphhb.zip',root/'HebrewStrong.xml',root/'asv.json' if validated(root/'asv.json','asv.json') else None,kind)
         if result:evidence.append({'filename':record['name'],**result})
     return evidence
+
