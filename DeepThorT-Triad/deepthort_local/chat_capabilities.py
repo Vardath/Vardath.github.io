@@ -212,6 +212,18 @@ def interactive_attachment_packet(original, attachments, *, budget=6500, records
     source=composed_prompt('Owner-attached source data:',attachments,
                            max_chars=budget-len(head)-len(tail),records=source_records)
     if records is not None:records.extend(source_records)
+    from .script_comparison import requested as comparison_requested, observations
+    if comparison_requested(original):
+        import json
+        evidence=observations(source_records)
+        notice=('\n\nUndeciphered-script comparison: there is no verified translation. '
+                'Compare only observed patterns; similarity does not establish common origins or meaning. '
+                'Literal transcription statistics count Unicode code points, not confirmed glyphs. '
+                'Image observations are unverified and excluded from these statistics. '
+                'Do not invent glyph readings, translations or etymologies.\n'
+                +json.dumps(evidence,ensure_ascii=False))
+        if len(head)+len(source)+len(notice)+len(tail)<=budget:source+=notice
+        else:head+='No decipherment is established; do not invent a translation or glyph correspondence.\n'
     if (attachment_advice_output_budget(original)>256 and re.search(r'\bSanskrit\b',original,re.I)
             and re.search(r'\bIAST\b',original,re.I)):
         from .script_transliteration import devanagari_iast
@@ -358,4 +370,5 @@ def chat_context(prompt: str, original: str, root: Path, *, project: str,
         if len(candidate) <= room:
             chosen.append(fact)
     return prompt + (prefix + "\n".join(chosen) if chosen else ""), tokens, route, len(present)
+
 

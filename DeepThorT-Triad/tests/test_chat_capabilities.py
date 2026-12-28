@@ -212,3 +212,16 @@ class ChatCapabilityTests(unittest.TestCase):
 if __name__ == "__main__":
     unittest.main()
 
+
+
+class UndecipheredComparisonTests(unittest.TestCase):
+    def test_literal_transcription_only(self):
+        from deepthort_local.script_comparison import requested,observations
+        self.assertTrue(requested('Compare the Voynich and Rongorongo patterns'))
+        self.assertFalse(requested('Translate this text into French'))
+        rows=observations([dict(name='symbols.txt',kind='text',content='ababa ababa'),
+                           dict(name='image.png',kind='image',content='AAAA')])
+        self.assertEqual(len(rows),1)
+        self.assertEqual(rows[0]['codepoints'],10)
+        self.assertEqual(rows[0]['distinct_codepoints'],2)
+        self.assertEqual(dict(rows[0]['repeated_pairs']),{'ab':4,'ba':4})
