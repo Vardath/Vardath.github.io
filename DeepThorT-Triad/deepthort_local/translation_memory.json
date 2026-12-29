@@ -626,7 +626,7 @@
       "For rejected drafts, explicitly isolate the unresolved source phrase and candidate error. Return a complete grammatical target rendering with a short, concrete citation when possible; never silently accept an output merely because its raw candidate was plausible.",
       "Do not replace a source-faithful candidate solely because a reverse diagnostic uses a different but equivalent phrasing. Separately verify any factual disagreement against the exact source and target; if no material difference can be established, explain rather than invent a correction.",
       "When the source term is ordinary and sentence-initial capitalization resembles a personal name, classify it using source grammar and quote its actual target phrase. Do not confuse a role, common object, command, pronoun or weekday with a named person.",
-      "When no trustworthy source language can be selected, consult the written language evidence, declared source language if supplied, and available specialist coverage; do not reinterpret a personal name as a common place or invent new nouns when the source is Marathi.",
+      "When no trustworthy source language can be selected, consult the written language evidence, declared source language if supplied, and available specialist coverage; do not guess the language or invent new nouns.",
       "On interrupted long-document translation, retain source hash, passage index, target and model identity with each completed exchange; reuse the exact completed item on resume rather than re-executing it, and verify source and the saved native output before continuing."
     ],
     "target.indonesian": [
@@ -655,7 +655,8 @@
     ],
     "target.fijian": [
       "If unsupported local specialists lose concrete nouns, payment polarity or hospitality roles, do not publish the raw draft as verified. Use source-aligned reference-assisted review and explicitly report unresolved terms.",
-      "When translating food and hospitality, verify both the number of dishes and the named foods; a plate is not a fish, and eating for free does not mean debt or inability to pay."
+      "When translating food and hospitality, verify both the number of dishes and the named foods; a plate is not a fish, and eating for free does not mean debt or inability to pay.",
+      "In hospitality contexts preserve guest versus friend, soup versus salad, bowl and ordinal quantities, and whether the first item is free while an additional item is charged. Seek reliable context-specific vocabulary, never accept unrelated fluent output."
     ],
     "target.german": [
       "Preserve target noun grammatical gender in referring pronouns (feminine nouns use sie, not es); maintain precise objects and caretaker roles. Do not confuse a blanket with a bedsheet."
@@ -683,7 +684,8 @@
     "target.khmer": [
       "In ordinary commercial context a receipt is proof of payment (បង្កាន់ដៃ), distinct from a certificate. Preserve exclusions from prices and the duration to keep the document.",
       "For timed travel, explicitly compare Khmer number words and the half-hour/quarter-hour against the source. A fluent alternate with a different hour is wrong even if it preserves other details. Equivalent zero-price expressions are acceptable when meaning matches.",
-      "Distinguish lunch (អាហារថ្ងៃត្រង់) from dinner (អាហារពេលល្ងាច), and a payment receipt from receiving payments. Repetitive character sequences or HTML entities are unusable; compare the intact source-aligned specialist candidate before retrying."
+      "Distinguish lunch (អាហារថ្ងៃត្រង់) from dinner (អាហារពេលល្ងាច), and a payment receipt from receiving payments. Repetitive character sequences or HTML entities are unusable; compare the intact source-aligned specialist candidate before retrying.",
+      "Cross-check explicit AM/PM and minutes against Arabic or Khmer numerals; fifteen is ១៥ (ដប់ប្រាំ), not a doubled numeral expression. Reject generation loops and truncated review notes as inconclusive, but assess a complete specialist draft separately rather than treating repeated notes as translation evidence."
     ],
     "target.amharic": [
       "Use natural Amharic nouns rather than phonetic or mixed-script approximations for everyday objects; preserve relative age, possession, wheel position and negation. Match verb and possessive morphology to the stated actor.",
@@ -693,17 +695,8 @@
     ],
     "target.arabic": [
       "In formal written Arabic, a negative direct instruction uses prohibitive لا followed by the jussive (e.g. weak-final and hollow verbs may change form). Preserve instruction force; do not use a colloquial or indicative form in a formal translation. Check agreement and verb morphology.",
-      "For formal written Arabic, check adjective and noun agreement including indefinite direct-object accusative spelling (tanwin al-fatḥ with supporting alif when required). When a cloth means a countable piece, a phrase with قطعة is natural; preserve the definite/indefinite distinction."
-    ],
-    "target.english": [
-      "In Marathi and other Indic translations, separate names from common nouns even when a proper name also has a lexical meaning. Preserve repeated object references and quantities across sentences; use contextually precise stationery terms rather than generic books or metaphorical senses.",
-      "Finnish hän does not identify sex; use a natural gender-neutral English referent. Preserve the modal ability or availability expressed by ehtiä and temporal restrictions rather than converting it to simple absence.",
-      "Turkish sibling words and reflexive possessives do not encode sex. Use neutral English pronouns and kinship terms; a correction note that acknowledges neutral meaning must apply it in the delivered draft.",
-      "In Tagalog, keep a borrowed object's identity and future return aspect; kapatid and niya do not specify sex. Distinguish payong (umbrella) from unrelated objects.",
-      "A Turkish person's name alone or a third-person possessive suffix is not evidence for he/his or she/her. For an explicitly named actor, repeat the name or use natural neutral references where necessary.",
-      "Italian possessive ambiguity is not resolved merely by sentence position. Preserve the possible possessor in a clearly labelled ambiguity note or a faithful neutral construction; do not select formal second person without supporting address context.",
-      "Armenian մատիտ is a pencil; մատ is a finger. Preserve the complete word and its inflection, not a shorter matching stem. Do not infer the sex of possessors from իր.",
-      "Danish først with a clock time conveys not until/only then; weekday plurals or recurring expressions should remain recurring. In library context afleveres means returned or handed back; inden is strictly before the stated deadline."
+      "For formal written Arabic, check adjective and noun agreement including indefinite direct-object accusative spelling (tanwin al-fatḥ with supporting alif when required). When a cloth means a countable piece, a phrase with قطعة is natural; preserve the definite/indefinite distinction.",
+      "For dust on a physical object use a precise expression such as مغطّى بالغبار; dusty does not mean worn out (متهالك) or generally dirty (متسخ). Preserve desk versus room/study from contextual function; verify the negative instruction and its time boundary."
     ],
     "target.kazakh": [
       "Reject repetitive or invented transliteration. Use standard Kazakh orthography, review the relationship of signed versus blank documents, positional relations and each imperative. If no verified specialist supports the pair, return an explicit unresolved result rather than malformed target text.",
@@ -734,13 +727,45 @@
       "For a female electrician use electriciană or an appropriate feminine expression and agreement. Preserve the exact electrical switch (întrerupător/comutator in context) and electricity interruption/restoration."
     ],
     "target.hausa": [
-      "Preserve staple grain/legume names with source-aligned Hausa terminology or an explicitly identified loanword when necessary, not unrelated fish or generic grain. Distinguish sacks from individual items and verify no-sale contrast."
+      "Preserve staple grain/legume names with source-aligned Hausa terminology or an explicitly identified loanword when necessary, not unrelated fish or generic grain. Distinguish sacks from individual items and verify no-sale contrast.",
+      "Keep millet (gero), dried beans (busasshen wake) and storage vessels distinct; never substitute potatoes, garlic, fruit or dates for source staple nouns. Check which contents are assigned to each container and preserve relative height."
     ],
     "target.igbo": [
-      "Do not pluralize a singular girl or replace an umbrella with clothing. Preserve exact shade/color, kinship and weekday, and use standard Igbo orthography and natural verbs for temporary borrowing and returning."
+      "Do not pluralize a singular girl or replace an umbrella with clothing. Preserve exact shade/color, kinship and weekday, and use standard Igbo orthography and natural verbs for temporary borrowing and returning.",
+      "A single girl and two boys are different grammatical groups. Preserve object (e.g. umbrella), kinship (aunt versus sister) and folded versus unfolded furniture; do not accept an unrelated fluent sentence or an English explanation as an Igbo translation."
     ],
     "target.icelandic": [
-      "Check strong adjective agreement with neuter plural nouns (e.g. plural kort), proper case for motion or location, and distinguish niðri/á neðri hæð (downstairs) from neðst (at the very bottom)."
+      "Check strong adjective agreement with neuter plural nouns (e.g. plural kort), proper case for motion or location, and distinguish niðri/á neðri hæð (downstairs) from neðst (at the very bottom).",
+      "Preserve singular/plural of physical storage items, especially singular skápur (cabinet) versus plural skápar. Preserve the floor-level distinction using niðri or á neðri hæð when the source means downstairs; neðst means at the bottom."
+    ],
+    "modern.mr-english": [
+      "In Marathi and other Indic translations, separate names from common nouns even when a proper name also has a lexical meaning. Preserve repeated object references and quantities across sentences; use contextually precise stationery terms rather than generic books or metaphorical senses.",
+      "When no trustworthy source language can be selected, consult the written language evidence, declared source language if supplied, and available specialist coverage; do not reinterpret a personal name as a common place or invent new nouns when the source is Marathi."
+    ],
+    "modern.fi-english": [
+      "Finnish hän does not identify sex; use a natural gender-neutral English referent. Preserve the modal ability or availability expressed by ehtiä and temporal restrictions rather than converting it to simple absence."
+    ],
+    "modern.tr-english": [
+      "Turkish sibling words and reflexive possessives do not encode sex. Use neutral English pronouns and kinship terms; a correction note that acknowledges neutral meaning must apply it in the delivered draft.",
+      "A Turkish person's name alone or a third-person possessive suffix is not evidence for he/his or she/her. For an explicitly named actor, repeat the name or use natural neutral references where necessary."
+    ],
+    "modern.tl-english": [
+      "In Tagalog, keep a borrowed object's identity and future return aspect; kapatid and niya do not specify sex. Distinguish payong (umbrella) from unrelated objects."
+    ],
+    "modern.it-english": [
+      "Italian possessive ambiguity is not resolved merely by sentence position. Preserve the possible possessor in a clearly labelled ambiguity note or a faithful neutral construction; do not select formal second person without supporting address context."
+    ],
+    "modern.hy-english": [
+      "Armenian մատիտ is a pencil; մատ is a finger. Preserve the complete word and its inflection, not a shorter matching stem. Do not infer the sex of possessors from իր."
+    ],
+    "modern.da-english": [
+      "Danish først with a clock time conveys not until/only then; weekday plurals or recurring expressions should remain recurring. In library context afleveres means returned or handed back; inden is strictly before the stated deadline."
+    ],
+    "modern.id-english": [
+      "Adik and adiknya are kinship nouns, not personal names: younger sibling (with context-specific possessor). Dia or -nya alone does not establish sex. Keep explicit sibling relationship and use gender-neutral English references when sex is unstated."
+    ],
+    "modern.ko-english": [
+      "Korean personal name plus 의 동생 denotes that named person's younger sibling; retain both name and relationship even when another specialist candidate omits them. Dongsaeng alone does not specify sex; avoid invented pronouns, possessors or recipients."
     ]
   }
 }

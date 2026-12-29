@@ -183,6 +183,28 @@ class IndependentTranslationReview(unittest.TestCase):
         status,draft,note=b._adjudicate_edit(self.client,'a','French',self.source,self.raw.replace('rouge','bleue'),self.raw,None,['Ana'],lambda:False)
         self.assertEqual((status,draft),('uncertain',self.raw))
 
+    def test_shipped_memory_selects_source_language_pair_only(self):
+        from deepthort_local.translation_memory import handling_cues
+        cases=[('fi','Hän lähtee aamulla.','Finnish hän','Turkish sibling'),
+               ('tr','Kardeşim bugün gelir.','Turkish sibling','Finnish hän'),
+               ('id','Adiknya membaca.','Adik and adiknya','Italian possessive'),
+               ('ko','민수의 동생이 왔다.','Korean personal name','Danish først'),
+               ('it','Sua zia arriva.','Italian possessive','Armenian մատիտ'),
+               ('hy','Նա մատիտ ունի։','Armenian մատիտ','Finnish hän')]
+        for code,source,expected,unrelated in cases:
+            with self.subTest(code=code):
+                hint=b._lexical_review_hint(source,{'source_language':code},target='English')
+                self.assertIn(expected,hint)
+                self.assertNotIn(unrelated,hint)
+        hint=b._lexical_review_hint('Hän lähtee.',{'source_language_candidates':['fi','sv']},target='English')
+        self.assertNotIn('Finnish hän',hint)
+        self.assertNotIn('Turkish sibling',hint)
+        hint=b._lexical_review_hint('Adiknya membaca.',{'source_language_candidates':['id','ms']},target='English')
+        self.assertIn('Adik and adiknya',hint)
+        self.assertIn('dust on a physical object',b._lexical_review_hint('The book is dusty.',{'source_language':'en'},target='Arabic'))
+        self.assertIn('guest versus friend',b._lexical_review_hint('The guest eats soup.',{'source_language':'en'},target='Fijian'))
+        self.assertEqual(len(handling_cues('target.english')),0)
+
     def test_aligned_review_uses_shipped_handling_and_lexical_memory(self):
         output=lambda draft:json.dumps({'status':'draft','draft':draft,'note':''},ensure_ascii=False)
         self.client.chat.side_effect=[output(s) for s in b._aligned_sentences(self.raw)]

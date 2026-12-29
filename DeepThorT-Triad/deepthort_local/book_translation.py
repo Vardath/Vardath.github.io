@@ -416,7 +416,8 @@ def _check_source_copy(source,draft,language,receipt=None):
 from .translation_memory import reviewed_cues, handling_cues
 def _lexical_review_hint(source,receipt,*,target=None):
     target=target or (receipt.get('target_language') if isinstance(receipt,dict) else None)
-    handling=handling_cues('target.'+str(target))
+    target_scope='target.'+str(target)
+    handling=handling_cues(target_scope)
     suffix=('Reviewed target-language handling: '+' '.join(handling)+' ') if handling else ''
     if not isinstance(receipt,dict):return suffix
     codes=set(receipt.get('source_language_candidates') or ())
@@ -431,6 +432,13 @@ def _lexical_review_hint(source,receipt,*,target=None):
     elif len(codes)==1:code=next(iter(codes))
     else:return suffix
     if code=='fil':code='tl'
+    # Pair-specific advice is only relevant when its source code is established.
+    # Preserve general target-language guidance and avoid supplying unrelated
+    # source-language examples to the small local models.
+    if code and isinstance(code,str):
+        pair_handling=handling_cues('modern.'+code+'-'+str(target))
+        if pair_handling:
+            suffix+='Reviewed language-pair handling: '+' '.join(pair_handling)+' '
     hits=[]
     for pattern,cue in reviewed_cues(code):
         for match in re.finditer(pattern,source,re.I):
