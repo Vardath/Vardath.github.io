@@ -593,10 +593,35 @@
       "In ordinary commercial context a receipt is proof of payment (បង្កាន់ដៃ), distinct from a certificate. Preserve exclusions from prices and the duration to keep the document."
     ],
     "target.amharic": [
-      "Use natural Amharic nouns rather than phonetic or mixed-script approximations for everyday objects; preserve relative age, possession, wheel position and negation. Match verb and possessive morphology to the stated actor."
+      "Use natural Amharic nouns rather than phonetic or mixed-script approximations for everyday objects; preserve relative age, possession, wheel position and negation. Match verb and possessive morphology to the stated actor.",
+      "Review the wet/dry contrast, retain each object type and the correct number and destination. Avoid replacing towels or textiles with bags, and reject repeated nonsense even when the script looks appropriate."
     ],
     "target.arabic": [
       "In formal written Arabic, a negative direct instruction uses prohibitive لا followed by the jussive (e.g. weak-final and hollow verbs may change form). Preserve instruction force; do not use a colloquial or indicative form in a formal translation. Check agreement and verb morphology."
+    ],
+    "target.english": [
+      "In Marathi and other Indic translations, separate names from common nouns even when a proper name also has a lexical meaning. Preserve repeated object references and quantities across sentences; use contextually precise stationery terms rather than generic books or metaphorical senses."
+    ],
+    "target.kazakh": [
+      "Reject repetitive or invented transliteration. Use standard Kazakh orthography, review the relationship of signed versus blank documents, positional relations and each imperative. If no verified specialist supports the pair, return an explicit unresolved result rather than malformed target text."
+    ],
+    "target.spanish": [
+      "For vertical movement use natural phrases such as bajar a la planta baja or dirigirse a la planta baja; planta baja is the ground floor, not the literal ground or floor surface. Avoid unnecessary literal spatial nouns and preserve movement direction."
+    ],
+    "target.french": [
+      "For a clock that is fast use en avance, slow use en retard. A wall clock is an horloge murale; do not confuse knocking at a door (frapper à la porte) with pressing it. Check temporal relations and concrete actions."
+    ],
+    "target.catalan": [
+      "Use correct Catalan loan-direction phrasing (prendre en préstec for borrow); check elision before vowels, e.g. s'aplica rather than es aplica. Preserve restrictions and fees."
+    ],
+    "target.cebuano": [
+      "Check temporal meals carefully: pamahaw is breakfast, not lunch. Preserve repaired versus given, and left outside versus covered. Reject unrelated encyclopedic prose or source echoes rather than selecting an unsupported draft."
+    ],
+    "target.croatian": [
+      "Preserve fruit varieties: šljive are plums, breskve peaches, maline raspberries, bademi almonds. Distinguish weigh (izvagati) from seek or want; review case and passive payer relationships."
+    ],
+    "target.romanian": [
+      "Distinguish instalator (plumber) from mecanic; turning the water back on is reopening/restoring the water supply, not closing it again. Verify action polarity and professional role before accepting."
     ]
   }
 }
