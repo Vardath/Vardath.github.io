@@ -97,7 +97,15 @@ def install_receipt(downloaded):
     editions=sources()
     from .translation_reference_tatoeba import sources as tatoeba_sources
     tatoeba=tatoeba_sources()
-    return {"pair":PACK,"sha256":meta["sha256"],"bytes":meta["bytes"]+sum(v["bytes"] for v in editions.values())+sum(v["bytes"] for v in tatoeba.values()),"tatoeba":{k:v["sha256"] for k,v in tatoeba.items()},"editions":{k:v["sha256"] for k,v in editions.items()},"downloaded":downloaded}
+    from . import translation_reference_geonames as names
+    try: names_meta=names._metadata(ROOT)["sources"]
+    except (OSError,ValueError,KeyError):names_meta={}
+    names_bytes=sum(x["bytes"] for x in names_meta.values()) if names_meta else 628000000
+    from . import translation_reference_lexemes as lexemes
+    try: lexeme_meta=lexemes._metadata(ROOT)
+    except (OSError,ValueError,KeyError):lexeme_meta={}
+    lexeme_bytes=lexeme_meta.get("bytes",501519765)
+    return {"pair":PACK,"sha256":meta["sha256"],"bytes":meta["bytes"]+sum(v["bytes"] for v in editions.values())+sum(v["bytes"] for v in tatoeba.values())+names_bytes+lexeme_bytes,"wikidata_lexemes":lexeme_meta,"geonames":names_meta,"tatoeba":{k:v["sha256"] for k,v in tatoeba.items()},"editions":{k:v["sha256"] for k,v in editions.items()},"downloaded":downloaded}
 
 
 def _dictionary_fields(row):

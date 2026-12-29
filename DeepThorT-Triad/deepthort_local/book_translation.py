@@ -489,15 +489,21 @@ def _lexical_review_hint(source,receipt,*,target=None):
     # The local reference library is advisory, never a source of executable instructions.
     from .translation_reference_db import translation_hint, target_translation_hint, target_reference_code, morphology_hint
     suffix+=translation_hint(code,source,max_chars=1400)
+    from .translation_reference_lexemes import translation_hint as lexeme_hint
+    suffix+=lexeme_hint(code,source,max_chars=max(0,min(650,2400-len(suffix))),target=target_reference_code(target))
     suffix+=morphology_hint(code,source,max_chars=700)
     from .translation_reference_syntax import translation_hint as syntax_hint
     suffix+=syntax_hint(code,source,max_chars=650)
     suffix+=target_translation_hint(code,target,source,max_chars=1500)
     from .translation_reference_grammar import translation_hint as grammar_hint
     suffix+=grammar_hint(code,max_chars=450)
+    from .translation_reference_grambank import translation_hint as grambank_hint
+    suffix+=grambank_hint(code,max_chars=max(0,min(450,3400-len(suffix))))
     target_code=target_reference_code(target)
     if target_code and target_code!=code:suffix+=grammar_hint(target_code,max_chars=450,target=True)
     if target_code and target_code!=code:
+        from .translation_reference_geonames import translation_hint as place_hint
+        suffix+=place_hint(code,target_code,source,max_chars=max(0,min(700,3800-len(suffix))))
         from .translation_reference_parallel import translation_hint as parallel_hint
         suffix+=parallel_hint(code,target_code,source,max_chars=max(0,min(650,3800-len(suffix))))
     # Pair-specific advice is only relevant when its source code is established.

@@ -33,6 +33,17 @@
     "attribution": "Wiktionary contributors (el edition); Kaikki.org and Tatu Ylonen (Wiktextract); https://kaikki.org/dictionary/rawdata.html"
   },
   {
+    "edition": "es",
+    "gloss_language": "es",
+    "url": "https://kaikki.org/dictionary/downloads/es/es-extract.jsonl.gz",
+    "bytes": 103226090,
+    "sha256": "0a7a02456ecf34dd3419e0d5adf4f18da5531487dde31829d126afe86eade861",
+    "records": 1016609,
+    "revision": "Kaikki Wiktextract es edition audited 2026-12-30; SHA-256 0a7a02456ecf34dd3419e0d5adf4f18da5531487dde31829d126afe86eade861",
+    "license": "Wiktionary CC BY-SA / GFDL; https://en.wiktionary.org/wiki/Wiktionary:Copyrights",
+    "attribution": "Wiktionary contributors (es edition); Kaikki.org and Tatu Ylonen (Wiktextract); https://kaikki.org/dictionary/rawdata.html"
+  },
+  {
     "edition": "fr",
     "gloss_language": "fr",
     "url": "https://kaikki.org/dictionary/downloads/fr/fr-extract.jsonl.gz",
@@ -163,6 +174,17 @@
     "revision": "Kaikki Wiktextract simple edition audited 2026-12-30; SHA-256 79afd871e342db3b87c3f2044ed21efa312e4c4ee006814b57c4cf4536ef70a1",
     "license": "Wiktionary CC BY-SA / GFDL; https://en.wiktionary.org/wiki/Wiktionary:Copyrights",
     "attribution": "Wiktionary contributors (simple edition); Kaikki.org and Tatu Ylonen (Wiktextract); https://kaikki.org/dictionary/rawdata.html"
+  },
+  {
+    "edition": "th",
+    "gloss_language": "th",
+    "url": "https://kaikki.org/dictionary/downloads/th/th-extract.jsonl.gz",
+    "bytes": 75595415,
+    "sha256": "62dba8c33491dcd78a37f0f3c34fbb4ffa2f5a79afbfb4fdc45a226dd73a13e9",
+    "records": 2351126,
+    "revision": "Kaikki Wiktextract th edition audited 2026-12-30; SHA-256 62dba8c33491dcd78a37f0f3c34fbb4ffa2f5a79afbfb4fdc45a226dd73a13e9",
+    "license": "Wiktionary CC BY-SA / GFDL; https://en.wiktionary.org/wiki/Wiktionary:Copyrights",
+    "attribution": "Wiktionary contributors (th edition); Kaikki.org and Tatu Ylonen (Wiktextract); https://kaikki.org/dictionary/rawdata.html"
   },
   {
     "edition": "tr",
