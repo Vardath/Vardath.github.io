@@ -69,11 +69,16 @@ class IndependentTranslationReview(unittest.TestCase):
         drafts=b._aligned_sentences(self.raw)
         machine=self.raw.replace('rouge','bleue')
         self.receipt['draft']=machine
-        self.client.chat.side_effect=[json.dumps({'status':'draft','draft':d,'note':'Source-grounded correction.'},ensure_ascii=False) for d in drafts]
+        self.client.chat.side_effect=[
+            json.dumps({'status':'draft','draft':drafts[0],'note':'The source says red, not blue.'},ensure_ascii=False),
+            json.dumps({'status':'draft','draft':drafts[0],'note':'The source red cup requires tasse rouge.'},ensure_ascii=False),
+            json.dumps({'status':'draft','draft':drafts[1],'note':''},ensure_ascii=False)]
         with patch.object(b,'_protected_names',return_value=['Ana']),patch.object(b,'_independent_specialist_draft',return_value=self.raw):
             result=b._review_specialist_draft(self.client,'session','French',self.source,self.receipt,lambda:False)
         self.assertEqual(result[:2],('draft',self.raw))
-        for idx,call in enumerate(self.client.chat.call_args_list):
+        self.assertEqual([c.kwargs['triad_role'] for c in self.client.chat.call_args_list],['receptionist','janus','receptionist'])
+        reviewer_calls=[c for c in self.client.chat.call_args_list if c.kwargs['triad_role']=='receptionist']
+        for idx,call in enumerate(reviewer_calls):
             payload=json.JSONDecoder().raw_decode(call.args[1].split('TRANSLATION INPUT:\n',1)[1])[0]
             self.assertEqual(payload['source'],b._aligned_sentences(self.source)[idx])
             self.assertEqual(payload['parent_source'],self.source)

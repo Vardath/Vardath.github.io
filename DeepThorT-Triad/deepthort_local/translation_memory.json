@@ -124,6 +124,26 @@
       {
         "pattern": "(?<!\\w)(?:librarian|assistant|supervisor|manager|director|head|chief)(?!\\w)",
         "cue": "Preserve occupations and levels of responsibility exactly; distinguish head librarian, library assistant, secretary, treasurer and other roles. Resolve head/chief in context rather than treating it as a literal body part."
+      },
+      {
+        "pattern": "(?<!\\w)(?:tap|faucet|washer|washers)(?!\\w)",
+        "cue": "In plumbing, a tap/faucet is the water outlet, distinct from an internal valve; a rubber washer is a sealing ring or gasket, not a washing machine, stamp, plug or generic tooling. Use established target vocabulary for the actual component."
+      },
+      {
+        "pattern": "(?<!\\w)(?:litres?|liters?|kilograms?|grams?|millilitres?|milliliters?)(?!\\w)",
+        "cue": "Preserve each exact numerical quantity and physical unit, including measurement ratios. A litre is volume, not a metre or length; never silently convert or invent a unit."
+      },
+      {
+        "pattern": "(?<!\\w)(?:drawer|drawers|forms?|shelves|shelf)(?!\\w)",
+        "cue": "Distinguish a pull-out drawer from a shelf; in a paperwork context, a signed form is a document, not a geometric shape. Preserve the source's inventory and instructions."
+      },
+      {
+        "pattern": "(?<!\\w)(?:coat|coats|downstairs|upstairs)(?!\\w)",
+        "cue": "Keep the named garment type and floor level or direction of travel; downstairs/upstairs means to a lower/higher storey, not merely general motion down/up."
+      },
+      {
+        "pattern": "(?<!\\w)(?:clock|clocks|knock|knocked|knocking)(?!\\w)",
+        "cue": "Distinguish a wall clock from a wristwatch; in a door context knock means strike the door to attract attention, not press a doorbell or push against the door. If a timepiece is slow, its indicated time is behind actual time."
       }
     ],
     "eo": [
@@ -403,6 +423,22 @@
         "pattern": "(?<!\\w)(?:descobriu|conseguiu|tentou|voltou|chegou|disse)(?!\\w)",
         "cue": "Portuguese often omits an already established subject. Resolve the actor from the surrounding passage, including gender if explicitly established; do not default to masculine because the new clause has no subject pronoun."
       }
+    ],
+    "is": [
+      {
+        "pattern": "(?<!\\w)(?:skila|skilum|skilið|skilaði|skilað)(?!\\w)",
+        "cue": "In a library, loan, or possession context, skila means return or hand back; distinguish it from skilja (understand). Check the noun's case and governing verb."
+      },
+      {
+        "pattern": "(?<!\\w)(?:bók|bókin|bækur|bókum|bókunum|bækurnar)(?!\\w)",
+        "cue": "Forms of bók mean book(s). In particular bókunum can mean the books in definite dative plural; do not automatically read it as bookings/reservations."
+      }
+    ],
+    "mr": [
+      {
+        "pattern": "(?<!\\w)[\\u0900-\\u097f]+ने(?!\\w)",
+        "cue": "The Marathi ergative agent suffix ने does not identify the agent as male or female. Past verb agreement can reflect the object instead. Avoid adding gendered English pronouns or possessives for an ambiguous named person."
+      }
     ]
   },
   "handling": {
@@ -440,7 +476,8 @@
       "Preserve exact occupations, titles and seniority. Distinguish a librarian from a treasurer, secretary or library assistant."
     ],
     "modern.review": [
-      "If a model echoes source text, reject that draft; review actual specialist target text on its own merits. Keep independent disagreement and incomplete output visible; do not call a response accurate merely because it is valid JSON. "
+      "If a model echoes source text, reject that draft; review actual specialist target text on its own merits. Keep independent disagreement and incomplete output visible; do not call a response accurate merely because it is valid JSON. ",
+      "When the source language has gender-neutral pronouns, kinship nouns or names, preserve unknown gender; do not add he/she or brother/sister from cultural stereotypes. Treat failed output separately from semantic review even if the raw specialist candidate looks promising."
     ]
   }
 }
