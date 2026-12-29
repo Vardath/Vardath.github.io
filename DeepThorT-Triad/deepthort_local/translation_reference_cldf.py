@@ -1,0 +1,229 @@
+"""Complete published CLDF lexical resources with source/variety provenance.
+
+ASJP transcriptions and cross-linguistic concepts are comparative evidence,
+not automatic exact translations. Overlapping datasets are not independent
+confirmation. Original source files (including auxiliary tables) are retained.
+"""
+from contextlib import closing, contextmanager
+from pathlib import Path
+import csv, hashlib, io, json, os, shutil, sqlite3, urllib.request, zipfile, zlib
+from .translation_reference_db import ROOT, _safe_root, _verified, _NoRedirect, linked, key
+
+MANIFEST=Path(__file__).with_name("translation_reference_cldf_manifest.json")
+SCHEMA=1
+
+def sources():
+    return json.loads(MANIFEST.read_text(encoding="utf8"))
+
+def _dir(name,root):
+    if name not in sources():raise ValueError("Unknown CLDF reference")
+    return Path(root)/"cldf-comparative"/name
+
+def _meta(name):
+    return json.dumps({"schema":SCHEMA,"source":sources()[name]},sort_keys=True)
+
+def _source_path(base,name):
+    p=base/name
+    if linked(p) or any(linked(x) for x in p.parents if x==base or base in x.parents):raise ValueError("Linked CLDF path")
+    return p
+
+def acquire(name,root=ROOT,reserve_bytes=1024**3):
+    spec=sources()[name];base=_safe_root(_dir(name,root));op=urllib.request.build_opener(_NoRedirect())
+    for rel,details in spec["files"].items():
+        dest=_source_path(base,rel);_safe_root(dest.parent)
+        if _verified(dest,details):continue
+        if dest.exists():raise ValueError("Changed CLDF cached source: "+rel)
+        partial=dest.with_name(dest.name+".download")
+        if linked(partial):raise ValueError("Linked CLDF partial")
+        # Fixed SHA and revision; a failed transfer may safely be restarted.
+        if shutil.disk_usage(base).free<reserve_bytes+details["bytes"]:raise ValueError("Insufficient CLDF source storage")
+        url="https://raw.githubusercontent.com/"+spec["repo"]+"/"+spec["revision"]+"/"+rel
+        with op.open(urllib.request.Request(url,headers={"User-Agent":"Cobble offline language references"}),timeout=120) as r,partial.open("wb") as out:
+            if r.geturl()!=url:raise ValueError("Unexpected CLDF source location")
+            count=0
+            for block in iter(lambda:r.read(1024*1024),b""):
+                count+=len(block)
+                if count>details["bytes"]:raise ValueError("Oversized CLDF source")
+                out.write(block)
+        if not _verified(partial,details):raise ValueError("CLDF source digest mismatch: "+rel)
+        os.replace(partial,dest)
+    return base
+
+@contextmanager
+def _rows(base,table):
+    csv.field_size_limit(max(csv.field_size_limit(),16*1024*1024))
+    path=base/"cldf"/(table+".csv")
+    if path.is_file():
+        with path.open(encoding="utf8",newline="") as f:yield csv.DictReader(f)
+    else:
+        with zipfile.ZipFile(path.with_suffix(".csv.zip")) as z:
+            members=z.namelist()
+            if members!=[path.name]:raise ValueError("Unexpected CLDF ZIP member")
+            with io.TextIOWrapper(z.open(members[0]),encoding="utf8",newline="") as f:yield csv.DictReader(f)
+
+def _blob(row):
+    return zlib.compress(json.dumps(row,ensure_ascii=False,separators=(",",":")).encode(),3)
+
+def _unblob(blob):
+    return json.loads(zlib.decompress(blob))
+
+def _open(name,root):
+    base=_dir(name,root);p=base/"reference.sqlite";db=None
+    if not p.is_file() or linked(p) or linked(base):return None
+    try:
+        db=sqlite3.connect(p.resolve().as_uri()+"?mode=ro&immutable=1",uri=True)
+        db.execute("PRAGMA trusted_schema=OFF")
+        meta=dict(db.execute("SELECT k,v FROM meta"))
+        if meta.get("source")==_meta(name) and meta.get("complete")=="1":return db
+    except (ValueError,OSError,KeyError,sqlite3.Error):pass
+    if db is not None:db.close()
+    return None
+
+def ready(root=ROOT):
+    for name,spec in sources().items():
+        base=_dir(name,root)
+        if not all((base/rel).is_file() and not linked(base/rel) and (base/rel).stat().st_size==v["bytes"] for rel,v in spec["files"].items()):return False
+        db=_open(name,root)
+        if db is None:return False
+        db.close()
+    return True
+
+def verify(name,root=ROOT):
+    spec=sources()[name];base=_dir(name,root)
+    if not all(_verified(base/rel,v) for rel,v in spec["files"].items()):raise ValueError("CLDF source failed verification")
+    db=_open(name,root)
+    if db is None:raise ValueError("CLDF reference incomplete")
+    with closing(db):
+        expected=spec["counts"]
+        counts={t:db.execute("SELECT COUNT(*) FROM "+t).fetchone()[0] for t in ("forms","languages","concepts","borrowings","colexifications")}
+        concept_count=expected.get("parameters",expected.get("concepts"))
+        if counts!={"forms":expected["forms"],"languages":expected["languages"],"concepts":concept_count,"borrowings":expected.get("borrowings",0),"colexifications":expected.get("colexifications",0)} or db.execute("PRAGMA quick_check").fetchone()[0]!="ok":raise ValueError("CLDF count or index integrity failure")
+        return counts
+
+def verify_all(root=ROOT):return {name:verify(name,root) for name in sources()}
+
+def build(name,root=ROOT,reserve_bytes=1024**3,progress=None):
+    spec=sources()[name];base=_dir(name,root);final=base/"reference.sqlite";stage=base/"reference.sqlite.part"
+    if any(linked(p) for p in (base,final,stage)):raise ValueError("Linked CLDF index")
+    if not all(_verified(base/rel,v) for rel,v in spec["files"].items()):raise ValueError("CLDF source mismatch")
+    if final.exists():return verify(name,root)
+    fresh=not stage.exists()
+    with closing(sqlite3.connect(stage)) as db,db:
+        db.execute("PRAGMA synchronous=NORMAL")
+        if fresh:
+            db.executescript("""CREATE TABLE meta(k TEXT PRIMARY KEY,v TEXT NOT NULL);
+            CREATE TABLE languages(id TEXT PRIMARY KEY,name TEXT,iso TEXT,glotto TEXT,norm TEXT,data BLOB);
+            CREATE INDEX langs_iso ON languages(iso);CREATE INDEX langs_glotto ON languages(glotto);CREATE INDEX langs_name ON languages(norm);
+            CREATE TABLE concepts(id TEXT PRIMARY KEY,cid TEXT,gloss TEXT,norm TEXT,data BLOB);
+            CREATE INDEX concepts_norm ON concepts(norm);CREATE INDEX concepts_id ON concepts(cid);
+            CREATE TABLE forms(id TEXT PRIMARY KEY,language TEXT NOT NULL,concept TEXT NOT NULL,form TEXT NOT NULL,norm TEXT NOT NULL,original TEXT NOT NULL,data BLOB);
+            CREATE TABLE borrowings(id TEXT PRIMARY KEY,target TEXT NOT NULL,data BLOB);CREATE INDEX borrow_target ON borrowings(target);
+            CREATE TABLE colexifications(id TEXT PRIMARY KEY,source TEXT,target TEXT,data BLOB);CREATE INDEX colex_source ON colexifications(source);CREATE INDEX colex_target ON colexifications(target);
+            """)
+            db.executemany("INSERT INTO meta VALUES(?,?)",[("source",_meta(name)),("rows","0"),("complete","0")])
+            with _rows(base,"languages") as rows:
+                db.executemany("INSERT INTO languages VALUES(?,?,?,?,?,?)",((r["ID"],r.get("Glottolog_Name") or r["Name"],r.get("ISO639P3code",""),r.get("Glottocode",""),key(r.get("Glottolog_Name") or r["Name"]),_blob(r)) for r in rows))
+            concept_table="parameters" if "parameters" in spec["counts"] else "concepts"
+            with _rows(base,concept_table) as rows:
+                db.executemany("INSERT INTO concepts VALUES(?,?,?,?,?)",((r["ID"],r.get("Concepticon_ID",""),r.get("Concepticon_Gloss") or r["Name"],key(r.get("Concepticon_Gloss") or r["Name"]),_blob(r)) for r in rows))
+            if "borrowings" in spec["counts"]:
+                with _rows(base,"borrowings") as rows:
+                    db.executemany("INSERT INTO borrowings VALUES(?,?,?)",((r["ID"],r["Target_Form_ID"],_blob(r)) for r in rows))
+            if "colexifications" in spec["counts"]:
+                with _rows(base,"colexifications") as rows:
+                    db.executemany("INSERT INTO colexifications VALUES(?,?,?,?)",((r["ID"],r["Source_Concept"],r["Target_Concept"],_blob(r)) for r in rows))
+            db.commit()
+        meta=dict(db.execute("SELECT k,v FROM meta"))
+        if meta["source"]!=_meta(name):raise ValueError("CLDF stage version changed")
+        if meta["complete"]!="1":
+            offset=int(meta["rows"]);batch=[];seen=0
+            def flush():
+                if shutil.disk_usage(base).free<reserve_bytes:raise ValueError("CLDF import paused at storage reserve")
+                db.executemany("INSERT INTO forms VALUES(?,?,?,?,?,?,?)",batch)
+                db.execute("UPDATE meta SET v=? WHERE k='rows'",(str(seen),));db.commit();batch.clear()
+                if progress:progress(name,seen)
+            with _rows(base,"forms") as rows:
+                for seen,r in enumerate(rows,1):
+                    if seen<=offset:continue
+                    batch.append((r["ID"],r["Language_ID"],r["Parameter_ID"],r["Form"],key(r["Form"]),key(r.get("original_script","")),_blob(r)))
+                    if len(batch)>=10000:flush()
+                if batch:flush()
+            if seen!=spec["counts"]["forms"]:raise ValueError("Incomplete CLDF forms")
+            db.executescript("CREATE INDEX IF NOT EXISTS form_lookup ON forms(language,norm);CREATE INDEX IF NOT EXISTS form_original ON forms(language,original);CREATE INDEX IF NOT EXISTS form_concept ON forms(language,concept);")
+            if db.execute("PRAGMA quick_check").fetchone()[0]!="ok":raise ValueError("Invalid CLDF staging index")
+            db.execute("UPDATE meta SET v='1' WHERE k='complete'");db.commit()
+    os.replace(stage,final)
+    return verify(name,root)
+
+def install_all(root=ROOT,reserve_bytes=1024**3,progress=None):
+    return {name:(acquire(name,root,reserve_bytes),build(name,root,reserve_bytes,progress))[1] for name in sources()}
+
+def _languages(db,language):
+    from .translation_reference_tatoeba import CODES
+    iso=CODES.get(language,language)
+    # Match actual code or explicit variety, never another language by spelling.
+    return db.execute("SELECT id,name,iso,glotto FROM languages WHERE id=? OR glotto=? OR iso=? OR norm=? LIMIT 100",(language,language,iso,key(language))).fetchall()
+
+def lookup(language,term,root=ROOT,limit=8,category="form"):
+    out=[];cap=max(1,min(limit,24))
+    for name in ("wold","lexibank","clics","asjp"):
+        spec=sources().get(name)
+        if not spec:continue
+        start=len(out);source_cap=min(cap,start+max(1,(cap+3)//4))
+        db=_open(name,root)
+        if db is None:continue
+        with closing(db):
+            for ident,variety,iso,glotto in _languages(db,language):
+                if category=="concept":
+                    sql="SELECT f.id,f.data,c.gloss,c.cid FROM concepts c JOIN forms f ON c.id=f.concept WHERE c.norm=? AND f.language=? LIMIT ?"
+                    args=(key(term),ident,source_cap-len(out))
+                else:
+                    sql="SELECT f.id,f.data,c.gloss,c.cid FROM forms f LEFT JOIN concepts c ON f.concept=c.id WHERE f.language=? AND (f.norm=? OR f.original=?) LIMIT ?"
+                    args=(ident,key(term),key(term),source_cap-len(out))
+                for id,blob,gloss,cid in db.execute(sql,args):
+                    r=_unblob(blob)
+                    evidence={"dataset":name,"variety":variety,"iso":iso,"glottocode":glotto,"form":r["Form"],"original":r.get("original_script") or r.get("Value",""),"segments":r.get("Segments",""),"concept":gloss,"concepticon":cid,"id":id,"source_reference":r.get("Source",""),"source":spec["citation"],"license":spec["license"]}
+                    if name=="asjp":evidence["transcription_system"]="ASJP; not ordinary spelling"
+                    if name=="wold":
+                        evidence["etymology"]={k:r[k] for k in ("Borrowed","etymological_note","loan_history","Age","reference") if r.get(k)}
+                        evidence["loanword_relations"]=[_unblob(b) for b, in db.execute("SELECT data FROM borrowings WHERE target=? LIMIT 8",(id,))]
+                    out.append(evidence)
+                    if len(out)>=cap:return out
+                    if len(out)>=source_cap:break
+                if len(out)>=source_cap:break
+    return out
+
+def hint(language,term,root=ROOT,category="form",max_chars=1000):
+    if not language or not term or max_chars<200:return ""
+    rows=lookup(language,term,root,8,category)
+    for row in rows:
+        # Keep source and variety identity while avoiding an entire long
+        # bibliographical note crowding out all useful evidence.
+        row.pop("id",None)
+        if len(str(row.get("original","")))>160:row.pop("original",None)
+        if "loanword_relations" in row:
+            row["loanword_relations"]=[{k:v for k,v in r.items() if k in {"Source_languoid","Source_word","Source_meaning","Source_certain","Source_relation"}} for r in row["loanword_relations"][:2]]
+        if "etymology" in row:
+            row["etymology"]={k:v for k,v in row["etymology"].items() if len(v)<=200}
+    prefix=" Local comparative wordlist evidence (source-specific varieties and concepts; not exact translation; overlapping datasets are not independent): "
+    while rows:
+        result=prefix+json.dumps(rows,ensure_ascii=False)
+        if len(result)<=max_chars:return result+" "
+        rows.pop()
+    return ""
+
+def translation_hint(language,text,root=ROOT,max_chars=850):
+    from .translation_reference_db import words
+    for term in sorted(set(words(text)[:20]),key=len,reverse=True):
+        evidence=hint(language,term,root,max_chars=max_chars)
+        if evidence:return evidence
+    return ""
+
+def colexification(term,root=ROOT,limit=12):
+    """Global attested colexification, not evidence of common etymology."""
+    db=_open("clics",root)
+    if db is None:return []
+    source=sources()["clics"]
+    with closing(db):
+        rows=db.execute("SELECT data FROM colexifications WHERE source=? OR target=? LIMIT ?",(term.upper(),term.upper(),max(1,min(limit,50)))).fetchall()
+        return [{**{k:v for k,v in _unblob(b).items() if k in {"Name","Source_Concept","Target_Concept","Form_Count","Variety_Count","Language_Count","Family_Count","Family_Weight"}}, "source":source["citation"],"license":source["license"]} for b, in rows]

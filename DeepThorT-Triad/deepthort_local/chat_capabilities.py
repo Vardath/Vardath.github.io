@@ -688,6 +688,21 @@ def interactive_attachment_packet(original, attachments, *, budget=6500, records
                      lexical_evidence(original,source_records,reference_root,download=False))
             except (ValueError,OSError,RuntimeError):
                 lex=[]
+            # Consult the full classical dictionaries too, not just the older
+            # small headword collection. The installed reference root is local.
+            from .translation_reference_classical import lookup as scholarly_lookup, ROOT as scholarly_root
+            from .classical_lexicon import words as lexical_words
+            for record in source_records:
+                grouped={}
+                for term in lexical_words(record.get('content',''))[:30]:
+                    for hit in scholarly_lookup(lexical_language(original),term,scholarly_root if reference_root is None else reference_root):
+                        credit=hit['source']+'; '+hit['license']
+                        terms=grouped.setdefault(credit,{})
+                        row=terms.setdefault(term,{'form':term,'match':hit['match'],'candidates':[]})
+                        if len(row['candidates'])<3 and hit.get('glosses'):
+                            row['candidates'].append({'lemma_or_headword':hit['head'],'meaning_options':'; '.join(hit['glosses'][:3])[:220]})
+                for credit,terms in grouped.items():
+                    lex.append({'filename':record['name'],'language':lexical_language(original),'credit':credit,'dictionary_only':True,'terms':list(terms.values())})
     if lex:
         lex=_bounded_lexical_packet(lex)
     lex_reserved=0

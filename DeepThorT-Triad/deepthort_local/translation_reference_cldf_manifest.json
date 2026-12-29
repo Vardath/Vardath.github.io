@@ -1,0 +1,488 @@
+{
+  "asjp": {
+    "citation": "https://doi.org/10.5281/zenodo.16736409",
+    "counts": {
+      "forms": 568820,
+      "languages": 11540,
+      "parameters": 100
+    },
+    "files": {
+      "LICENSE": {
+        "bytes": 18652,
+        "sha256": "945fbcb37deca05bccd7c3ca0e261679f1f5373515504fdbad68f6f3cf6f49b9"
+      },
+      "README.md": {
+        "bytes": 4995,
+        "sha256": "593e46a41d64879ee2b1251a77ab5fccffc1ba67715aa6e706eb1ba865906b56"
+      },
+      "cldf/.gitattributes": {
+        "bytes": 19,
+        "sha256": "9ebfe081d56a414fc1008021d455e31c22068e671f88938c3c3f90fbbe80227b"
+      },
+      "cldf/README.md": {
+        "bytes": 5062,
+        "sha256": "106e1e493c00babd24d48ba018264b04b81cae56c084f3c79fc064b8ef884df8"
+      },
+      "cldf/cldf-metadata.json": {
+        "bytes": 11275,
+        "sha256": "b84b39d413554510fa37c2f5335e9d3770770692f54fc94dc677a95f7792387c"
+      },
+      "cldf/forms.csv": {
+        "bytes": 51841257,
+        "sha256": "66df8d109ee078538901810de051f17202f08bb708c3866f68ed6fb8ec93509c"
+      },
+      "cldf/languages.csv": {
+        "bytes": 3303760,
+        "sha256": "83930e61a244052e74ebc864a8f2d549801874f636b15a531fb2fd26e1c6fbb3"
+      },
+      "cldf/lingpy-rcParams.json": {
+        "bytes": 7637,
+        "sha256": "0beadf05807f25088dba10533ce9873a36c3943b88c2b62f25cc6cb966316e9c"
+      },
+      "cldf/parameters.csv": {
+        "bytes": 2049,
+        "sha256": "f1379101d93aba2f2a2e211ea6978b840bc83ae89f06bc146bbc80b487464e9f"
+      },
+      "cldf/requirements.txt": {
+        "bytes": 1093,
+        "sha256": "b04be403415a443bf1a5fcdeb942250830401b89fa347c26a55e0022995d0391"
+      },
+      "cldf/sources.bib": {
+        "bytes": 2362540,
+        "sha256": "7d2cd2bcb0aec788a0e709abaaec1be1008ddc3b14c12156fe1eb60f68f2eff9"
+      }
+    },
+    "license": "CC BY 4.0",
+    "repo": "lexibank/asjp",
+    "revision": "012795349540ba0dabfdcf2be16f2e77622f62d6"
+  },
+  "clics": {
+    "citation": "https://doi.org/10.5281/zenodo.19608447",
+    "counts": {
+      "colexifications": 51562,
+      "concepts": 1730,
+      "forms": 1449893,
+      "languages": 3447
+    },
+    "files": {
+      "LICENSE": {
+        "bytes": 18652,
+        "sha256": "945fbcb37deca05bccd7c3ca0e261679f1f5373515504fdbad68f6f3cf6f49b9"
+      },
+      "README.md": {
+        "bytes": 7596,
+        "sha256": "2ad5d8c5fe8c5fe72834f481b91b34cb17f9fcca0e5e2bb03e62bd882ea06a41"
+      },
+      "cldf/.gitattributes": {
+        "bytes": 19,
+        "sha256": "9ebfe081d56a414fc1008021d455e31c22068e671f88938c3c3f90fbbe80227b"
+      },
+      "cldf/README.md": {
+        "bytes": 14383,
+        "sha256": "8792d9a2325a3d14a3bad7f54a6a1a9dcd2e6d9e73796571d2ce3ebf3bec911a"
+      },
+      "cldf/StructureDataset-metadata.json": {
+        "bytes": 18774,
+        "sha256": "19906583678cc6edabbf9533ff19557e25be5ba5f6c37a7f5e5c05c4dee20e65"
+      },
+      "cldf/Wordlist-metadata.json": {
+        "bytes": 17868,
+        "sha256": "6ee124b4056188e6470f7e1a05a32fdad903c8a8323ce950124c8bd728d16fd1"
+      },
+      "cldf/clics4-graph.gml.zip": {
+        "bytes": 26834675,
+        "sha256": "3a163c8b1fb223b25e14bf9fcdf17d160fb12c2440be6ce1725333dfd9d0f77c"
+      },
+      "cldf/colexifications.csv.zip": {
+        "bytes": 4098203,
+        "sha256": "93d45851afb8cca84e52b912f1015098be6f8bb841b981d2599418cbc83afeea"
+      },
+      "cldf/concepts.csv.zip": {
+        "bytes": 10508192,
+        "sha256": "6d34a0bb000c765cff69503b89c81b56e19887f249bd1193b7b5fd5333d10ed7"
+      },
+      "cldf/contributions.csv": {
+        "bytes": 38759,
+        "sha256": "25849d3cc19c274aaa8d13d0469a837f2f1e4b27d17a4d3c1157defc81c9c941"
+      },
+      "cldf/forms.csv.zip": {
+        "bytes": 37173817,
+        "sha256": "2a39e8aa2225ae8b802928ca51b4a8ff4d58036ae4aae76bc40d0abecb81a987"
+      },
+      "cldf/languages.csv": {
+        "bytes": 374628,
+        "sha256": "2a0a9f073fd67a7d5f6dffc907345da64d204c1ef5d6c418793d592b3c776d1f"
+      },
+      "cldf/lingpy-rcParams.json": {
+        "bytes": 7637,
+        "sha256": "ebd1661c23652b89c14bb0c8b59b1932d096ed79a21652931d720c84fc27399c"
+      },
+      "cldf/requirements.txt": {
+        "bytes": 1672,
+        "sha256": "6152945fe3789d2e859aaeace55c8cec9c0cb206939d4130104186fc69452afa"
+      },
+      "cldf/sources.bib": {
+        "bytes": 106898,
+        "sha256": "3414f3d7248e2d6d8964c67c23501e7c88a20884d774f56de97922ea785badbf"
+      },
+      "cldf/values.csv.zip": {
+        "bytes": 35142805,
+        "sha256": "4df35aec125874f4ff3569af04b1c903749ae97cad8609c63273b709074c7837"
+      }
+    },
+    "license": "CC BY 4.0",
+    "repo": "clics/clics4",
+    "revision": "1ddece619d026d7fc11a4dcab3fa71ecd059efe7"
+  },
+  "lexibank": {
+    "citation": "https://doi.org/10.5281/zenodo.20712996",
+    "counts": {
+      "concepts": 3205,
+      "forms": 1740092,
+      "languages": 5501
+    },
+    "files": {
+      "LICENSE": {
+        "bytes": 18652,
+        "sha256": "945fbcb37deca05bccd7c3ca0e261679f1f5373515504fdbad68f6f3cf6f49b9"
+      },
+      "README.md": {
+        "bytes": 4301,
+        "sha256": "b94488a60d647df541664a0529ded6d39deb6a1b470fddb4a34f32a39f959601"
+      },
+      "cldf/.gitattributes": {
+        "bytes": 19,
+        "sha256": "9ebfe081d56a414fc1008021d455e31c22068e671f88938c3c3f90fbbe80227b"
+      },
+      "cldf/README.md": {
+        "bytes": 28268,
+        "sha256": "7a9c8a828ac4bf4e59c425d9bead375186a776b5eae85d698da31ffef20ef2dd"
+      },
+      "cldf/collections.csv": {
+        "bytes": 1346,
+        "sha256": "46285a0fd2f648aae5ad22019710bd68260bd1896a5e5cad6b94c5fd1cc00079"
+      },
+      "cldf/concepts.csv": {
+        "bytes": 142151,
+        "sha256": "b6d201b0efcce7de7eaf6fac698ffb457b12eae7eac28717017f9dcad367c836"
+      },
+      "cldf/contributions.csv": {
+        "bytes": 46087,
+        "sha256": "6407191bb7f356812702cd3b7cdb2e988104d0bdcbd2b6fc66443811649cf964"
+      },
+      "cldf/forms.csv.zip": {
+        "bytes": 62716467,
+        "sha256": "ec63a2ac7ea5da96c4b7ff3b1b75b0c5b5f181de9c153843d747b8b9ba2522df"
+      },
+      "cldf/frequencies.csv": {
+        "bytes": 29210466,
+        "sha256": "36e6a07c1ee15f15189cdaffca26977df12e1a84b2cfdc157776320dcafe4fe6"
+      },
+      "cldf/languages.csv": {
+        "bytes": 828912,
+        "sha256": "61f83ee7b9e5036118c7a599ceb0b67e745ff75aa3d1b034b645d2f87787ae78"
+      },
+      "cldf/lexicon-codes.csv": {
+        "bytes": 5772,
+        "sha256": "f77dc7b526f4802b881bc1890886f74dac5276650bea703f00f4f760c826e34b"
+      },
+      "cldf/lexicon-features.csv": {
+        "bytes": 22227,
+        "sha256": "7c225e9eb283e306ae4247d3438395bb9b6f4e7e1ad8bff30ae8685627d5bacd"
+      },
+      "cldf/lexicon-metadata.json": {
+        "bytes": 19704,
+        "sha256": "1964a07354172caefbcd29730a7360faffc0aff25afb68be8a315e27b75ffe26"
+      },
+      "cldf/lexicon-values.csv": {
+        "bytes": 15375273,
+        "sha256": "7153657a48a5bfbae1d2b2512afdc83dd9b1e9fdb1d0053bb5b483576d0be3e4"
+      },
+      "cldf/lingpy-rcParams.json": {
+        "bytes": 7637,
+        "sha256": "f93a8bc85b6451a9710b789acc7b7bd205e66b7a513a36a51de638b9e6e7be99"
+      },
+      "cldf/phonemes-metadata.json": {
+        "bytes": 17241,
+        "sha256": "6ac0fe2aed1295e70ce6c788f1913c63ae12f7fc4743a568710ddd287fcba5a9"
+      },
+      "cldf/phonemes.csv": {
+        "bytes": 406796,
+        "sha256": "591ba648cf44a20f87a0ae025b1f81ef799b11a6a1405de0aef4d60207e5ca90"
+      },
+      "cldf/phonology-codes.csv": {
+        "bytes": 6600,
+        "sha256": "8f9f72aedaa4f75914dc0abcf9dbc3d800bf9e0ea62d0aea9f9dfc58bb2e13f1"
+      },
+      "cldf/phonology-features.csv": {
+        "bytes": 22676,
+        "sha256": "4fd4cca2a63c2716d30e14ea178a9e3697ef1bc4df06421f55f1afa2db0f7812"
+      },
+      "cldf/phonology-metadata.json": {
+        "bytes": 19716,
+        "sha256": "263aa6e1a499977e137e76b5e5d6e9edac7e00d42f2174817a7b152c066a3b0a"
+      },
+      "cldf/phonology-values.csv": {
+        "bytes": 27257462,
+        "sha256": "1506d6811d4596e8e28a884a79d39b2db94ab7773782aee8aa1701254abf663b"
+      },
+      "cldf/requirements.txt": {
+        "bytes": 1316,
+        "sha256": "0806ddadbf38e0ba6a42699cd4041f08cf348fa116e52e16eeb0f5bfd27db541"
+      },
+      "cldf/sources.bib": {
+        "bytes": 137801,
+        "sha256": "c7fdcf043145bcb858cfe7c30280038b929797a8b72bc481da57344f0485575f"
+      },
+      "cldf/wordlist-metadata.json": {
+        "bytes": 14883,
+        "sha256": "2f5acacba382215d99137d459cea53501b7d283562b3d5435a4a3732a76d1364"
+      }
+    },
+    "license": "CC BY 4.0",
+    "repo": "lexibank/lexibank-analysed",
+    "revision": "46a2c4c63ae2cbb698cfd5ceb34cfee613eba8c4"
+  },
+  "wold": {
+    "citation": "https://doi.org/10.5281/zenodo.21415389",
+    "counts": {
+      "borrowings": 21624,
+      "forms": 64289,
+      "languages": 41,
+      "parameters": 1814
+    },
+    "files": {
+      "LICENSE": {
+        "bytes": 18652,
+        "sha256": "945fbcb37deca05bccd7c3ca0e261679f1f5373515504fdbad68f6f3cf6f49b9"
+      },
+      "README.md": {
+        "bytes": 3840,
+        "sha256": "0e0755dfdb459b15c3bb7d1c38178656645cbede0750b212c92be167e08b3dae"
+      },
+      "cldf/.gitattributes": {
+        "bytes": 19,
+        "sha256": "9ebfe081d56a414fc1008021d455e31c22068e671f88938c3c3f90fbbe80227b"
+      },
+      "cldf/.transcription-report.json": {
+        "bytes": 454584,
+        "sha256": "70ba2e9fc806e4e9240ed928746879d501112db8b7fee08fe56cd701808e7c4d"
+      },
+      "cldf/README.md": {
+        "bytes": 16884,
+        "sha256": "042e9694d54a95f3efa8a48be25fea41e5eb14f00e42a96c193e5a2391d8315b"
+      },
+      "cldf/borrowings.csv": {
+        "bytes": 1717460,
+        "sha256": "b2563112c3a2105dbc059a8d962218c5e4bf65f1d810f75e1816830e4431a046"
+      },
+      "cldf/cldf-metadata.json": {
+        "bytes": 35085,
+        "sha256": "8e3483b5e20c1f6adcf34c0e4ef603d4cb2a0237c812bec93fab81635c88efea"
+      },
+      "cldf/contributions.csv": {
+        "bytes": 14089,
+        "sha256": "dae799c300d4936f7730ae4f5e282202c85d10deaf60bfcf04cce0f47c4ee4a2"
+      },
+      "cldf/contributors.csv": {
+        "bytes": 7362,
+        "sha256": "2d4ebb9ab0eb3ef323dfca237a06cb08568272a48aac4e0e90014fb0f2981fb6"
+      },
+      "cldf/descriptions/vocabulary_1.md": {
+        "bytes": 8725,
+        "sha256": "cc817484688c5380947468bb545a089d6c13f9d9e93ad63d83f248d9a786eb44"
+      },
+      "cldf/descriptions/vocabulary_10.md": {
+        "bytes": 4678,
+        "sha256": "01c73046afe2e530a2d56088e0fa486914a0862cd10b3fdac2cdf3935b9170f7"
+      },
+      "cldf/descriptions/vocabulary_11.md": {
+        "bytes": 52,
+        "sha256": "906cdd760f10c3d77169c2b45de07f9338a32cef5320a403d5310b3ac3f25b6d"
+      },
+      "cldf/descriptions/vocabulary_12.md": {
+        "bytes": 8804,
+        "sha256": "3bcf892fcc84772914d2709edf676520a44894a63451dce16702de8ddb1f8f1e"
+      },
+      "cldf/descriptions/vocabulary_13.md": {
+        "bytes": 462,
+        "sha256": "b618474d879acd45875f51e0349bb02101df0f19f7f8f48b92b63fba776218f5"
+      },
+      "cldf/descriptions/vocabulary_14.md": {
+        "bytes": 12138,
+        "sha256": "27a5be8331ceea64a28bbfe4c4425cccfc5389bd1a8c8d01281644b3334fb1c5"
+      },
+      "cldf/descriptions/vocabulary_15.md": {
+        "bytes": 241,
+        "sha256": "d4d43eb00087264d408d41b091640392d7e08241c7025f7436e17a60e993105a"
+      },
+      "cldf/descriptions/vocabulary_16.md": {
+        "bytes": 1908,
+        "sha256": "4f0dc141b741ef8a4066c6a5d3398edb98f8c03006d13f80e5bfee5fc983ac5b"
+      },
+      "cldf/descriptions/vocabulary_17.md": {
+        "bytes": 1345,
+        "sha256": "10a2ec4f42ded97b4b8a6e99db2084711028ecb6bea87f233907e43af493f80f"
+      },
+      "cldf/descriptions/vocabulary_18.md": {
+        "bytes": 9090,
+        "sha256": "3a6eea61611cc6e49e0784ecc69c8b98f21c20e7ef8ec45a1f38f55072d55f4a"
+      },
+      "cldf/descriptions/vocabulary_19.md": {
+        "bytes": 15391,
+        "sha256": "11a2a936e656afe79cb791f778b6b9d8163f49f5ce4549be5500173e59a1b126"
+      },
+      "cldf/descriptions/vocabulary_2.md": {
+        "bytes": 5329,
+        "sha256": "964d06e12203670bb7d4f66add82c47eae79c3785808e4756fde09a705483e1b"
+      },
+      "cldf/descriptions/vocabulary_20.md": {
+        "bytes": 2448,
+        "sha256": "5e82b01617968b71a1bd512937ac224a865c6c52d391bff9ec88245867006292"
+      },
+      "cldf/descriptions/vocabulary_21.md": {
+        "bytes": 44785,
+        "sha256": "fe7ce4dab3374a124941a0ee4848505492b48d6cd7544836edd0a3cd787b9c5c"
+      },
+      "cldf/descriptions/vocabulary_22.md": {
+        "bytes": 36309,
+        "sha256": "8e8edef56fa261906f3c7e3ff2d42fb6bda2fcfe1044d002c981c9e644d62f15"
+      },
+      "cldf/descriptions/vocabulary_23.md": {
+        "bytes": 40,
+        "sha256": "d44670defa56523a08cdf97d06e28f7f5aeef4e755d50e26bd3b22a1eb11c288"
+      },
+      "cldf/descriptions/vocabulary_24.md": {
+        "bytes": 11275,
+        "sha256": "34b151b96d662b0e57c774e9e8eb5dda4d619f7f40370ed2f58cc0a6c4c7ad2d"
+      },
+      "cldf/descriptions/vocabulary_25.md": {
+        "bytes": 6972,
+        "sha256": "e3df08cc7301dd50f1e502c45e671c60b6af7b39f61ba0591c97f2ce9faa5cb6"
+      },
+      "cldf/descriptions/vocabulary_26.md": {
+        "bytes": 4355,
+        "sha256": "bdc7bb4ab4911cfd3a468ed6795a213770481169fa2baa5ac4ad0c323db88365"
+      },
+      "cldf/descriptions/vocabulary_27.md": {
+        "bytes": 22090,
+        "sha256": "3f34dceb8caaaf73cc83f36ec270c091fe80e73dca1d8e5c561a55cfeecd94c5"
+      },
+      "cldf/descriptions/vocabulary_28.md": {
+        "bytes": 11948,
+        "sha256": "df5fee298e2bfe039e323c2293b6edef41dd2cdc507ab3a1afcea216f82ca52f"
+      },
+      "cldf/descriptions/vocabulary_29.md": {
+        "bytes": 17882,
+        "sha256": "1285ab18e1500b725fbb3a9870ea78d50fe825996f0af10abc7abeb1d8262c32"
+      },
+      "cldf/descriptions/vocabulary_3.md": {
+        "bytes": 4570,
+        "sha256": "0116b1dcd80810842a76e343d1a1dc113cb690370dbe8c49bf5ba132c7326ddd"
+      },
+      "cldf/descriptions/vocabulary_30.md": {
+        "bytes": 2042,
+        "sha256": "d0e0f07412e15bbd4a6096e0412dc4f9205b8f8170b8aa9140282c773736605c"
+      },
+      "cldf/descriptions/vocabulary_31.md": {
+        "bytes": 982,
+        "sha256": "880a4108b4058da2b716a4003468be90692e62b11b491cf0d757349f5ed184be"
+      },
+      "cldf/descriptions/vocabulary_32.md": {
+        "bytes": 11521,
+        "sha256": "5b308ee7e4173a0cf54b43db7fa58fcf0b00cc8abadd2d311640bb06d090c7aa"
+      },
+      "cldf/descriptions/vocabulary_33.md": {
+        "bytes": 1415,
+        "sha256": "f0d52b2fb15c6e8a6708ab484df22ba7d9163efa54102e25ee3a37e74fb5ea5d"
+      },
+      "cldf/descriptions/vocabulary_34.md": {
+        "bytes": 6663,
+        "sha256": "f4166c0982c4514155e80920f9c0a09fd1c2cfd13fa4585712d897366b679910"
+      },
+      "cldf/descriptions/vocabulary_35.md": {
+        "bytes": 5588,
+        "sha256": "a0f2ba5d6e9033aa530b7b2648a3c3e1fdb5556bb6fd667dc6692de29987cc2d"
+      },
+      "cldf/descriptions/vocabulary_36.md": {
+        "bytes": 7862,
+        "sha256": "8b3c5f4753723c652d595dfb6513d8d4ab655330cdb1cf92fb9eb896c7ed29c7"
+      },
+      "cldf/descriptions/vocabulary_37.md": {
+        "bytes": 3852,
+        "sha256": "dea1051945a534ef91b350af7744e49d5db846df0978011f48b0d8b2159ff624"
+      },
+      "cldf/descriptions/vocabulary_38.md": {
+        "bytes": 5910,
+        "sha256": "0ed23a9f78498a6e7d1d178409bbb6abb8bf075785bc8268478b17fddebd1d96"
+      },
+      "cldf/descriptions/vocabulary_39.md": {
+        "bytes": 4797,
+        "sha256": "9c869a4d409937541b849932433b708f973d9cf06538e6c31c2c55bbf6828714"
+      },
+      "cldf/descriptions/vocabulary_4.md": {
+        "bytes": 16078,
+        "sha256": "0fbe7b99f517588b66be011c96e2e51e0df332196c3eb3ff50b937ee25ba0075"
+      },
+      "cldf/descriptions/vocabulary_40.md": {
+        "bytes": 66,
+        "sha256": "6dbe12f1b74a4689af1d39c89ac76cf3ae444f5bdafbdb21f164d6653ad777e4"
+      },
+      "cldf/descriptions/vocabulary_41.md": {
+        "bytes": 9436,
+        "sha256": "53ec2efb432390a675405a7fe16c3da79f97bb7ce96f0b72ddbb3d0776ea8120"
+      },
+      "cldf/descriptions/vocabulary_5.md": {
+        "bytes": 6882,
+        "sha256": "709abe3505e3b8d8a92995e95a63275d77d9c63da1d8075b85202dda546612eb"
+      },
+      "cldf/descriptions/vocabulary_6.md": {
+        "bytes": 4152,
+        "sha256": "dd0bef414a1d00603c4418af08b154f86622b67ebfaa0fb2fc62734e9dc46df9"
+      },
+      "cldf/descriptions/vocabulary_7.md": {
+        "bytes": 15612,
+        "sha256": "3ea560d5ec1aa8cd11ea67099463248569c6a67ebef9e64582fdae40da94e71f"
+      },
+      "cldf/descriptions/vocabulary_8.md": {
+        "bytes": 3453,
+        "sha256": "4db09f23808159c363464ee8d8a0e5c7c69306bdb9f76683ff1c31db967a18ac"
+      },
+      "cldf/descriptions/vocabulary_9.md": {
+        "bytes": 18588,
+        "sha256": "d52adffd860f89a789056deb5613a3ca2116f2416018b06f0b3f030ac549262a"
+      },
+      "cldf/forms.csv": {
+        "bytes": 17453472,
+        "sha256": "a2179913f05b19d66b5ba0ed90a1f253dcf0f91c0ea5e6bdf3d4b4e315bc3084"
+      },
+      "cldf/languages.csv": {
+        "bytes": 3338,
+        "sha256": "acec1a4778939e2ffb933bf22763446d3376c276851837b5297a1e032b5a38a3"
+      },
+      "cldf/lingpy-rcParams.json": {
+        "bytes": 7637,
+        "sha256": "bfddbcf70b4153f08c7c3c96cb271c3d1d710c0ebc57340008490370c2e47c8e"
+      },
+      "cldf/media.csv": {
+        "bytes": 3425,
+        "sha256": "71711a54111d74a8a735aac5db2fa7e26c45c382368a8b5d17a65d67e92117d3"
+      },
+      "cldf/parameters.csv": {
+        "bytes": 165653,
+        "sha256": "bf8b7935da08662353fd4d21e61f44b7b575686cc62d477cfaf7fb89083f1ebc"
+      },
+      "cldf/requirements.txt": {
+        "bytes": 1282,
+        "sha256": "5e46fec4acd695eeee716a0744da9c3a051ac08f0338ee0d2fb86e50d88c5fb8"
+      },
+      "cldf/sources.bib": {
+        "bytes": 136346,
+        "sha256": "65472165e2f14d8b22467cb95f4a1573abe42a6b06383a8bf25a25bf45031f0a"
+      }
+    },
+    "license": "CC BY 4.0",
+    "repo": "lexibank/wold",
+    "revision": "1df62b9bdc7292b35982aea49b4d5bd1951f6f3e"
+  }
+}

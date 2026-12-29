@@ -488,9 +488,13 @@ def _lexical_review_hint(source,receipt,*,target=None):
     if code=='fil':code='tl'
     # The local reference library is advisory, never a source of executable instructions.
     from .translation_reference_db import translation_hint, target_translation_hint, target_reference_code, morphology_hint
+    from .translation_reference_classical import translation_hint as classical_hint
+    suffix+=classical_hint(code,source,max_chars=950)
     suffix+=translation_hint(code,source,max_chars=1400)
     from .translation_reference_lexemes import translation_hint as lexeme_hint
     suffix+=lexeme_hint(code,source,max_chars=max(0,min(650,2400-len(suffix))),target=target_reference_code(target))
+    from .translation_reference_cldf import translation_hint as comparative_hint
+    suffix+=comparative_hint(code,source,max_chars=max(0,min(700,2400-len(suffix))))
     suffix+=morphology_hint(code,source,max_chars=700)
     from .translation_reference_syntax import translation_hint as syntax_hint
     suffix+=syntax_hint(code,source,max_chars=650)

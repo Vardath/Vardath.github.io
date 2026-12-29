@@ -572,7 +572,7 @@ def reference_question(question, root=ROOT, max_chars=4500):
     try:phonology=phonology_question(question,root,max_chars)
     except (sqlite3.Error,ValueError,OSError,TypeError,KeyError):phonology=""
     if phonology:return phonology
-    if not re.search(r"\b(?:dictionary|thesaurus|meaning|mean|etymology|pronunciation|phonetic|synonyms?|antonyms?|grammar|syntax|word order|tense|plural|negation|word forms?|inflection|letter|name)\b",question,re.I):
+    if not re.search(r"\b(?:dictionary|thesaurus|meaning|mean|etymology|colexification|pronunciation|phonetic|synonyms?|antonyms?|grammar|syntax|word order|tense|plural|negation|word forms?|inflection|letter|name)\b",question,re.I):
         return ""
     match=re.search(r"""["“']([^"”']{1,150})["”']""",question)
     if not match:
@@ -583,6 +583,14 @@ def reference_question(question, root=ROOT, max_chars=4500):
         gb=grambank_question(question,root,max_chars//3)
         return grammar_question(question,root,max_chars-len(syntax)-len(gb))+syntax+gb
     named=sorted({spec.get("name",spec.get("code","")) for spec in packs().values() if spec.get("name") or spec.get("code")},key=len,reverse=True)
+    if re.search(r"\bcolexification\b",question,re.I):
+        from .translation_reference_cldf import colexification
+        evidence=colexification(match.group(1),root)
+        while evidence:
+            result=" Local CLICS colexification observations, not proof of etymological relatedness: "+json.dumps(evidence,ensure_ascii=False)
+            if len(result)<=max_chars:return result
+            evidence.pop()
+        return " No matching attested CLICS colexification."
     language=next((name for name in named if re.search(r"(?<!\w)"+re.escape(name)+r"(?!\w)",question,re.I)),None)
     # Structured English is the only English name absent from TSV catalogue.
     if language is None and re.search(r"\bEnglish\b",question,re.I):language="en"
@@ -624,6 +632,12 @@ def reference_question(question, root=ROOT, max_chars=4500):
         morphology+=syntax_hint(language,term,root,max_chars=1000)
     from .translation_reference_lexemes import hint_evidence as lexeme_evidence
     wd=lexeme_evidence(language,term,root,category=category,max_chars=max(0,min(1200,max_chars//3)))
+    from .translation_reference_cldf import hint as comparative_hint
+    if category in {"senses","etymology_text","sounds"}:
+        wd+=comparative_hint(language,term,root,max_chars=max(0,min(1000,max_chars//2-len(wd))))
+    from .translation_reference_classical import hint as classical_hint
+    if category in {"senses","etymology_text","forms"}:
+        wd+=classical_hint(language,term,root,max_chars=max(0,min(1500,max_chars//2-len(wd))),category=category)
     rows=lookup(language,term,root,5,category=category)
     if not rows and (morphology or wd):return script+morphology+wd
     if not rows:return script+" Local reference lookup: no installed matching record for this language and form. The library does not establish an answer; distinguish any model knowledge from sourced evidence."
@@ -734,12 +748,14 @@ def acquire_all(root=ROOT):
 def install_receipt(downloaded):
     from .translation_reference_grammar import REVISION as grammar_revision
     from .translation_reference_grambank import REVISION as grambank_revision
+    from .translation_reference_cldf import sources as cldf_sources
+    from .translation_reference_classical import sources as classical_sources
     from .translation_reference_syntax import SOURCES as syntax_sources
     from .translation_reference_parallel import SOURCES as parallel_sources
     from .translation_reference_thesaurus import SOURCE as thesaurus_source
     from .translation_reference_scripts import FILES as script_sources
     from .translation_reference_phonology import FILES as phonology_sources
-    return {"pair":PACK,"manifest_sha256":MANIFEST_SHA256,"packs":len(packs()),"grammar_revision":grammar_revision,"grambank_revision":grambank_revision,"syntax_sources":{k:v["sha256"] for k,v in syntax_sources.items()},"parallel_sources":{k:v["sha256"] for k,v in parallel_sources.items()},"thesaurus_sha256":thesaurus_source["sha256"],"unihan_sha256":script_sources["Unihan.zip"][1],"phoible_sha256":phonology_sources["phoible.csv"][1],"downloaded":downloaded}
+    return {"pair":PACK,"manifest_sha256":MANIFEST_SHA256,"packs":len(packs()),"grammar_revision":grammar_revision,"grambank_revision":grambank_revision,"cldf_revisions":{k:v["revision"] for k,v in cldf_sources().items()},"classical_revisions":{k:v["revision"] for k,v in classical_sources().items()},"syntax_sources":{k:v["sha256"] for k,v in syntax_sources.items()},"parallel_sources":{k:v["sha256"] for k,v in parallel_sources.items()},"thesaurus_sha256":thesaurus_source["sha256"],"unihan_sha256":script_sources["Unihan.zip"][1],"phoible_sha256":phonology_sources["phoible.csv"][1],"downloaded":downloaded}
 
 
 def main():
@@ -786,6 +802,10 @@ def setup_components(app_root):
     if db is not None:db.close()
     from . import translation_reference_grambank as grambank
     starter=starter and grambank.ready(root)
+    from . import translation_reference_cldf as comparative
+    starter=starter and comparative.ready(root)
+    from . import translation_reference_classical as classical
+    starter=starter and classical.ready(root)
     from . import translation_reference_syntax as syntax
     for code in syntax.SOURCES:
         source, index=syntax._paths(code,root)

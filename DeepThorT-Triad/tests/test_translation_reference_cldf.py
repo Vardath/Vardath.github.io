@@ -1,0 +1,36 @@
+import csv,hashlib,json,unittest
+from pathlib import Path
+from tempfile import TemporaryDirectory
+from unittest.mock import patch
+from deepthort_local import translation_reference_cldf as c
+
+class ComparativeReferenceTests(unittest.TestCase):
+    def setUp(self):
+        self.tmp=TemporaryDirectory();self.addCleanup(self.tmp.cleanup);self.root=Path(self.tmp.name)
+        self.spec={"wold":{"repo":"test/repo","revision":"test","citation":"https://example.org/wold","license":"CC BY 4.0","counts":{"forms":2,"languages":2,"parameters":1,"borrowings":1},"files":{}}}
+        p=patch.object(c,"sources",return_value=self.spec);p.start();self.addCleanup(p.stop)
+        self.base=c._dir("wold",self.root);(self.base/"cldf").mkdir(parents=True)
+        self.write("languages",["ID","Name","Glottocode","ISO639P3code"],[["A","Swahili","swah1253","swh"],["B","English","stan1293","eng"]])
+        self.write("parameters",["ID","Name","Concepticon_ID","Concepticon_Gloss"],[["1","world","965","WORLD"]])
+        self.write("forms",["ID","Language_ID","Parameter_ID","Form","Segments","Source","Value","original_script","etymological_note"],[["A1","A","1","dunia","d u n i a","1","dunia","","loan"],["B1","B","1","world","w o r l d","2","world","",""]])
+        self.write("borrowings",["ID","Target_Form_ID","Source_languoid","Source_certain","Source_word"],[["B","A1","Arabic","yes","dunyā"]])
+    def write(self,name,fields,rows):
+        f=self.base/"cldf"/(name+".csv")
+        with f.open("w",encoding="utf8",newline="") as out:
+            w=csv.writer(out);w.writerow(fields);w.writerows(rows)
+        self.spec["wold"]["files"]["cldf/"+f.name]={"bytes":f.stat().st_size,"sha256":hashlib.sha256(f.read_bytes()).hexdigest()}
+    def test_full_forms_and_loan(self):
+        r=c.build("wold",self.root,0)
+        self.assertEqual(r["forms"],2);self.assertTrue(c.ready(self.root))
+        hit=c.lookup("sw","dunia",self.root)[0]
+        self.assertEqual(hit["concept"],"WORLD")
+        self.assertEqual(hit["loanword_relations"][0]["Source_languoid"],"Arabic")
+        self.assertFalse(c.lookup("en","dunia",self.root))
+        self.assertEqual(c.lookup("en","world",self.root,category="concept")[0]["form"],"world")
+        self.assertIn("not exact translation",c.hint("sw","dunia",self.root,max_chars=1500))
+    def test_digest_failure(self):
+        p=self.base/"cldf/forms.csv";p.write_bytes(p.read_bytes()+b"corrupt")
+        with self.assertRaises(ValueError):c.build("wold",self.root,0)
+        self.assertFalse(c.ready(self.root))
+
+if __name__=="__main__":unittest.main()

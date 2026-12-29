@@ -1,0 +1,259 @@
+{
+  "lsj": {
+    "repo": "PerseusDL/lexica",
+    "revision": "1c34cdf756c63cf37db61bd366d733431dbd7aa0",
+    "language": "grc",
+    "format": "tei",
+    "license": "CC BY-SA 4.0",
+    "citation": "Liddell, Scott, Jones, A Greek-English Lexicon; Perseus Digital Library, Tufts University",
+    "files": {
+      "CTS_XML_TEI/perseus/pdllex/grc/lsj/grc.lsj.perseus-eng1.xml": {
+        "sha256": "96c89b299bd3a81ee8707bd7092e42878d172b3f301da0adfa41d8d09dfbfde9",
+        "bytes": 42924010
+      },
+      "CTS_XML_TEI/perseus/pdllex/grc/lsj/grc.lsj.perseus-eng10.xml": {
+        "sha256": "51e496289761bab5fb0c4346eded476f12266ce203a30ed2d0fb7500193a9a81",
+        "bytes": 4600809
+      },
+      "CTS_XML_TEI/perseus/pdllex/grc/lsj/grc.lsj.perseus-eng11.xml": {
+        "sha256": "aefc985475f565798afc59ead25d6afa7175dfbc2ab858ef26cc0f3742b84809",
+        "bytes": 23622707
+      },
+      "CTS_XML_TEI/perseus/pdllex/grc/lsj/grc.lsj.perseus-eng12.xml": {
+        "sha256": "6f58010f38711cdcd2812ec9baaedc6d51f2cc39adb24ae9941371c0f2cc2543",
+        "bytes": 6753569
+      },
+      "CTS_XML_TEI/perseus/pdllex/grc/lsj/grc.lsj.perseus-eng13.xml": {
+        "sha256": "983c54dbb094763cb2b92a130656fdd73454b9e85bcfbd121c578c7f4795d58c",
+        "bytes": 12285945
+      },
+      "CTS_XML_TEI/perseus/pdllex/grc/lsj/grc.lsj.perseus-eng14.xml": {
+        "sha256": "8190b1823958783f4820fa7dbeef590cb7f46a50f366473d3008778dfd260c3c",
+        "bytes": 4142602
+      },
+      "CTS_XML_TEI/perseus/pdllex/grc/lsj/grc.lsj.perseus-eng15.xml": {
+        "sha256": "a5f8cc41fe8a05ad3dc45e105e647f20cadebd46ca5250256fe79913746eedb0",
+        "bytes": 923195
+      },
+      "CTS_XML_TEI/perseus/pdllex/grc/lsj/grc.lsj.perseus-eng16.xml": {
+        "sha256": "492ce0d174267544388f4938324a4137f21a8d7ae86e5d28dec5beaf1a496b7e",
+        "bytes": 12280021
+      },
+      "CTS_XML_TEI/perseus/pdllex/grc/lsj/grc.lsj.perseus-eng17.xml": {
+        "sha256": "4c02d9b465e684d4d83286c80049492e7c5e81250e3ed8e6b1ca1d3fb21a6dc5",
+        "bytes": 38222361
+      },
+      "CTS_XML_TEI/perseus/pdllex/grc/lsj/grc.lsj.perseus-eng18.xml": {
+        "sha256": "72f346e95bf9cb334d119103ff1cab89e39b0bb2fae1364de51428ac8655f727",
+        "bytes": 677033
+      },
+      "CTS_XML_TEI/perseus/pdllex/grc/lsj/grc.lsj.perseus-eng19.xml": {
+        "sha256": "867386bbb250dc127d73ba105a92fd3a2115a94702ec3c1ffdea575c77bdca57",
+        "bytes": 670625
+      },
+      "CTS_XML_TEI/perseus/pdllex/grc/lsj/grc.lsj.perseus-eng2.xml": {
+        "sha256": "e711d36e733f6c199afb84819e86ea0f607b92cbaea4ee8a915e77ebc4662ced",
+        "bytes": 5015362
+      },
+      "CTS_XML_TEI/perseus/pdllex/grc/lsj/grc.lsj.perseus-eng20.xml": {
+        "sha256": "b39478b6c607db3750ab71e5c4dc4ff40b688cac3d966f4afe62d5ec281e142b",
+        "bytes": 2250426
+      },
+      "CTS_XML_TEI/perseus/pdllex/grc/lsj/grc.lsj.perseus-eng21.xml": {
+        "sha256": "21e5b7e46964192e520c90a177b2dc5c7893e524afce356ccbf9054d43d03189",
+        "bytes": 22839429
+      },
+      "CTS_XML_TEI/perseus/pdllex/grc/lsj/grc.lsj.perseus-eng22.xml": {
+        "sha256": "953b6c398e460cd633be2fefc144e17399a3a9f111d3388d032023227380149b",
+        "bytes": 11627384
+      },
+      "CTS_XML_TEI/perseus/pdllex/grc/lsj/grc.lsj.perseus-eng23.xml": {
+        "sha256": "36ad46cab32dc131619a902d959893a407f1fcfc743c7e129ea9aee6fbde6597",
+        "bytes": 9108198
+      },
+      "CTS_XML_TEI/perseus/pdllex/grc/lsj/grc.lsj.perseus-eng24.xml": {
+        "sha256": "6d3d8c83110b0a3b94c97cf2f9ddf8ced87a6d740a312de2b8a21a3b224677c7",
+        "bytes": 8185812
+      },
+      "CTS_XML_TEI/perseus/pdllex/grc/lsj/grc.lsj.perseus-eng25.xml": {
+        "sha256": "5ba38f1e6f5886af6ee236028d6aee8e910aec89cb66954ae719a05a6866111d",
+        "bytes": 6534845
+      },
+      "CTS_XML_TEI/perseus/pdllex/grc/lsj/grc.lsj.perseus-eng26.xml": {
+        "sha256": "174f544c0afed660fb0aebf7457da4d78a26889b8d40922533473bdf0a6b5c9e",
+        "bytes": 1597122
+      },
+      "CTS_XML_TEI/perseus/pdllex/grc/lsj/grc.lsj.perseus-eng27.xml": {
+        "sha256": "23bea40e1fe0484c39df438112c9cf728df29f3c97d9c465f1b1aaa194840ab6",
+        "bytes": 1657086
+      },
+      "CTS_XML_TEI/perseus/pdllex/grc/lsj/grc.lsj.perseus-eng3.xml": {
+        "sha256": "2853d7882df86225df5824e63b579f1ac84f72a89f2ae75961a77a443b4958fa",
+        "bytes": 4183229
+      },
+      "CTS_XML_TEI/perseus/pdllex/grc/lsj/grc.lsj.perseus-eng4.xml": {
+        "sha256": "dbe9a65694887bac4e99c41155e48926ab4b840157ce955479642925bdfc029b",
+        "bytes": 14589047
+      },
+      "CTS_XML_TEI/perseus/pdllex/grc/lsj/grc.lsj.perseus-eng5.xml": {
+        "sha256": "ea63fc316565059bc05c338f369f72b1366dc464e3b3d761e1f9ad447416eb3f",
+        "bytes": 40083320
+      },
+      "CTS_XML_TEI/perseus/pdllex/grc/lsj/grc.lsj.perseus-eng6.xml": {
+        "sha256": "ce0111eb40d9b9d720e59e0d6caaa97b3386ff72f46b195d7a238756d1348479",
+        "bytes": 16114
+      },
+      "CTS_XML_TEI/perseus/pdllex/grc/lsj/grc.lsj.perseus-eng7.xml": {
+        "sha256": "5340dd231acf6bc79d134e57def4c459c71ed9afbcd0ef3ad4457ebcab164c17",
+        "bytes": 1233933
+      },
+      "CTS_XML_TEI/perseus/pdllex/grc/lsj/grc.lsj.perseus-eng8.xml": {
+        "sha256": "94ea07a228bb7a25f1d2cf93fe0f3fa4b72e6b17553fca069ad06ae5bb78f518",
+        "bytes": 2872655
+      },
+      "CTS_XML_TEI/perseus/pdllex/grc/lsj/grc.lsj.perseus-eng9.xml": {
+        "sha256": "7f274c8dce5f6837c55f3f3db5c8e86c84c70c42631bb07b761b196d5c0d4f86",
+        "bytes": 4732105
+      }
+    },
+    "counts": {
+      "CTS_XML_TEI/perseus/pdllex/grc/lsj/grc.lsj.perseus-eng1.xml": 18950,
+      "CTS_XML_TEI/perseus/pdllex/grc/lsj/grc.lsj.perseus-eng10.xml": 1934,
+      "CTS_XML_TEI/perseus/pdllex/grc/lsj/grc.lsj.perseus-eng11.xml": 9849,
+      "CTS_XML_TEI/perseus/pdllex/grc/lsj/grc.lsj.perseus-eng12.xml": 2958,
+      "CTS_XML_TEI/perseus/pdllex/grc/lsj/grc.lsj.perseus-eng13.xml": 5247,
+      "CTS_XML_TEI/perseus/pdllex/grc/lsj/grc.lsj.perseus-eng14.xml": 1793,
+      "CTS_XML_TEI/perseus/pdllex/grc/lsj/grc.lsj.perseus-eng15.xml": 455,
+      "CTS_XML_TEI/perseus/pdllex/grc/lsj/grc.lsj.perseus-eng16.xml": 4512,
+      "CTS_XML_TEI/perseus/pdllex/grc/lsj/grc.lsj.perseus-eng17.xml": 15622,
+      "CTS_XML_TEI/perseus/pdllex/grc/lsj/grc.lsj.perseus-eng18.xml": 1,
+      "CTS_XML_TEI/perseus/pdllex/grc/lsj/grc.lsj.perseus-eng19.xml": 1,
+      "CTS_XML_TEI/perseus/pdllex/grc/lsj/grc.lsj.perseus-eng2.xml": 2406,
+      "CTS_XML_TEI/perseus/pdllex/grc/lsj/grc.lsj.perseus-eng20.xml": 947,
+      "CTS_XML_TEI/perseus/pdllex/grc/lsj/grc.lsj.perseus-eng21.xml": 9152,
+      "CTS_XML_TEI/perseus/pdllex/grc/lsj/grc.lsj.perseus-eng22.xml": 3994,
+      "CTS_XML_TEI/perseus/pdllex/grc/lsj/grc.lsj.perseus-eng23.xml": 3917,
+      "CTS_XML_TEI/perseus/pdllex/grc/lsj/grc.lsj.perseus-eng24.xml": 2877,
+      "CTS_XML_TEI/perseus/pdllex/grc/lsj/grc.lsj.perseus-eng25.xml": 2341,
+      "CTS_XML_TEI/perseus/pdllex/grc/lsj/grc.lsj.perseus-eng26.xml": 776,
+      "CTS_XML_TEI/perseus/pdllex/grc/lsj/grc.lsj.perseus-eng27.xml": 480,
+      "CTS_XML_TEI/perseus/pdllex/grc/lsj/grc.lsj.perseus-eng3.xml": 1794,
+      "CTS_XML_TEI/perseus/pdllex/grc/lsj/grc.lsj.perseus-eng4.xml": 6703,
+      "CTS_XML_TEI/perseus/pdllex/grc/lsj/grc.lsj.perseus-eng5.xml": 16192,
+      "CTS_XML_TEI/perseus/pdllex/grc/lsj/grc.lsj.perseus-eng6.xml": 1,
+      "CTS_XML_TEI/perseus/pdllex/grc/lsj/grc.lsj.perseus-eng7.xml": 518,
+      "CTS_XML_TEI/perseus/pdllex/grc/lsj/grc.lsj.perseus-eng8.xml": 1129,
+      "CTS_XML_TEI/perseus/pdllex/grc/lsj/grc.lsj.perseus-eng9.xml": 1948
+    }
+  },
+  "lewis-short": {
+    "repo": "PerseusDL/lexica",
+    "revision": "1c34cdf756c63cf37db61bd366d733431dbd7aa0",
+    "language": "la",
+    "format": "tei",
+    "license": "CC BY-SA 4.0",
+    "citation": "Lewis and Short, A Latin Dictionary; Perseus Digital Library, Tufts University",
+    "files": {
+      "CTS_XML_TEI/perseus/pdllex/lat/ls/lat.ls.perseus-eng2.xml": {
+        "sha256": "933ba8fde0ef06823f69a130c95ba6f345ece3cb1603514b17972d1edd421d32",
+        "bytes": 77415379
+      }
+    },
+    "counts": {
+      "CTS_XML_TEI/perseus/pdllex/lat/ls/lat.ls.perseus-eng2.xml": 51645
+    }
+  },
+  "coptic": {
+    "repo": "KELLIA/dictionary",
+    "revision": "f365e2d239bd12b6897f3a761487e40d384b2b24",
+    "language": "cop",
+    "format": "tei",
+    "license": "CC BY-SA 4.0",
+    "citation": "Comprehensive Coptic Lexicon v1.2 (2020), KELLIA; DOI 10.17169/refubium-2333",
+    "files": {
+      "xml/Comprehensive_Coptic_Lexicon-v1.2-2020.xml": {
+        "sha256": "ace84fce11b76386a6adb9888b2cb947056954fc9fe9c04aa0676b1f595fd43d",
+        "bytes": 12342431
+      }
+    },
+    "counts": {
+      "xml/Comprehensive_Coptic_Lexicon-v1.2-2020.xml": 11283
+    }
+  },
+  "lanman": {
+    "repo": "sanskrit-lexicon/csl-orig",
+    "revision": "6fc1ae9665faeac7297a693c717f944a2e98217d",
+    "language": "sa",
+    "format": "slp1",
+    "license": "CC BY 4.0",
+    "citation": "Charles Rockwell Lanman, A Sanskrit Reader: Vocabulary; digitized by Cologne Sanskrit Lexicon, Thomas Malten",
+    "files": {
+      "v02/lan/lan.txt": {
+        "sha256": "4ac932024231eb050c016e795004f204cfc06fdf858030f5df73502d86b51c0e",
+        "bytes": 1403261
+      },
+      "v02/lan/lanheader.xml": {
+        "sha256": "78fa87c6e2ed349b44a67a37ad2f0097eef405f412dd4fa9291cdcec23da0c0a",
+        "bytes": 6920
+      }
+    },
+    "counts": {
+      "v02/lan/lan.txt": 4944
+    }
+  },
+  "pw-supplement": {
+    "repo": "sanskrit-lexicon/csl-orig",
+    "revision": "6fc1ae9665faeac7297a693c717f944a2e98217d",
+    "language": "sa",
+    "format": "slp1",
+    "license": "CC BY 4.0",
+    "citation": "Richard Schmidt, Nachträge zum Sanskrit-Wörterbuch in kürzerer Fassung; Cologne Sanskrit Lexicon",
+    "files": {
+      "v02/pwkvn/pwkvn.txt": {
+        "sha256": "aebc7576cdfde7e77193ea0b233f094be7aedb3f39eddea519f8a4b1e825042c",
+        "bytes": 3066388
+      },
+      "v02/pwkvn/pwkvnheader.xml": {
+        "sha256": "c9068a8dc94770d5ad52a4382e07c96fea72b8712af87591852aa6de73cd1fb1",
+        "bytes": 5282
+      }
+    },
+    "counts": {
+      "v02/pwkvn/pwkvn.txt": 24976
+    }
+  },
+  "abbott-smith": {
+    "repo": "translatable-exegetical-tools/Abbott-Smith",
+    "revision": "8c00cb244761aa23659421a8cbbbf7a3b27b7d59",
+    "language": "grc",
+    "format": "tei",
+    "license": "Public domain",
+    "citation": "G. Abbott-Smith, A Manual Greek Lexicon of the New Testament (1922), Translatable Exegetical Tools",
+    "files": {
+      "abbott-smith.tei.xml": {
+        "sha256": "99821bee411626b4aa3e674040297b54b267eff86cb4f9b7ef69a8bdb18b6f90",
+        "bytes": 5698817
+      }
+    },
+    "counts": {
+      "abbott-smith.tei.xml": 6153
+    }
+  },
+  "bdb": {
+    "repo": "eliranwong/unabridged-BDB-Hebrew-lexicon",
+    "revision": "6e8326c6884f8ef1399c7a365d660da9bb9e2d01",
+    "language": "he-arc",
+    "format": "bdb",
+    "license": "Public domain",
+    "citation": "Brown, Driver, Briggs, Hebrew and English Lexicon (1906), full digital transcription prepared by Eliran Wong and contributors",
+    "files": {
+      "unabridged-BDB-Hebrew-lexicon.csv.zip": {
+        "sha256": "056276bd606cb394a8b5026dfd3401c3a8e27e9d3f858e45a20a48ce520a98e6",
+        "bytes": 6735645
+      }
+    },
+    "counts": {
+      "unabridged-BDB-Hebrew-lexicon.csv.zip": 10022
+    }
+  }
+}

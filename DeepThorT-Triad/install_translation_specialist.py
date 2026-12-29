@@ -23,6 +23,8 @@ from deepthort_local import translation_reference_tatoeba as reference_tatoeba
 from deepthort_local import translation_reference_geonames as reference_geonames
 from deepthort_local import translation_reference_lexemes as reference_lexemes
 from deepthort_local import translation_reference_grambank as reference_grambank
+from deepthort_local import translation_reference_cldf as reference_cldf
+from deepthort_local import translation_reference_classical as reference_classical
 from deepthort_local import translation_reference_redirects as reference_redirects
 from deepthort_local import translation_reference_grammar as reference_grammar
 from deepthort_local import translation_reference_syntax as reference_syntax
@@ -114,7 +116,7 @@ def install(pair):
                 except (OSError,ValueError,KeyError,sqlite3.Error):return True
             remaining=sum(v["bytes"]*(8 if v["kind"]=="unimorph" else 5) for k,v in reference.packs().items() if needs_index(k,v))
             syntax_remaining=sum(v['bytes']*3 for k,v in reference_syntax.SOURCES.items() if not (base/('ud-'+k+'.sqlite')).is_file())
-            if shutil.disk_usage(base).free<reserve+remaining+syntax_remaining+900*1024**2:raise ValueError('Insufficient space for reference data and index')
+            if shutil.disk_usage(base).free<reserve+remaining+syntax_remaining+2500*1024**2:raise ValueError('Insufficient space for reference data and index')
             report_stage('publisher_model_data')
             subprocess.run([str(runtime),'-I',str(__file__),'--reference-data'],cwd=ROOT,check=True)
             report_stage('completed')
@@ -194,7 +196,7 @@ def main():
         if sys.argv[2]==full_reference.PACK:
             full_reference.verify();reference_redirects.verify();reference_editions.verify_all();reference_tatoeba.verify();reference_geonames.verify();reference_lexemes.verify()
         elif sys.argv[2]==reference.PACK:
-            reference.verify_all();reference_grammar.verify();reference_grambank.verify();reference_syntax.verify_all();reference_parallel.verify_all();reference_thesaurus.verify();reference_scripts.verify();reference_phonology.verify()
+            reference.verify_all();reference_grammar.verify();reference_grambank.verify();reference_cldf.verify_all();reference_classical.verify_all();reference_syntax.verify_all();reference_parallel.verify_all();reference_thesaurus.verify();reference_scripts.verify();reference_phonology.verify()
         elif sys.argv[2] in neural.PACKS:
             neural.private_environment();neural.verify(root_default(),sys.argv[2]);neural._runtime(root_default())
         elif sys.argv[2]==broad.PACK:broad.verify(root_default())
@@ -220,7 +222,7 @@ def main():
     if len(sys.argv)==2 and sys.argv[1]=='--reference-data':
         from deepthort_local.triad_job import verify_root_cap
         verify_root_cap(include_cpu=True)
-        reference.acquire_all();reference_grammar.build(reference_grammar.acquire());reference_grambank.install();reference_syntax.install_all();reference_parallel.install_all();reference_thesaurus.build(reference_thesaurus.acquire());reference_scripts.build(reference_scripts.acquire());reference_phonology.build(reference_phonology.acquire());return
+        reference.acquire_all();reference_grammar.build(reference_grammar.acquire());reference_grambank.install();reference_cldf.install_all(progress=lambda name,n:print("REFERENCE_CLDF_FORMS_SCANNED "+name+" "+str(n),flush=True));reference_classical.install_all(progress=lambda name,n:print("REFERENCE_CLASSICAL_ENTRIES_SCANNED "+name+" "+str(n),flush=True));reference_syntax.install_all();reference_parallel.install_all();reference_thesaurus.build(reference_thesaurus.acquire());reference_scripts.build(reference_scripts.acquire());reference_phonology.build(reference_phonology.acquire());return
     if len(sys.argv)==3 and sys.argv[1]=='--neural-data' and sys.argv[2] in neural.PACKS:
         from deepthort_local.triad_job import verify_root_cap
         verify_root_cap(include_cpu=True)

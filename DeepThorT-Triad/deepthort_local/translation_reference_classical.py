@@ -1,0 +1,260 @@
+"""Full independently licensed classical lexica; offline source-backed entries.
+
+Preserves original published source files and complete entry XML/text. Normalized
+headwords are retrieval aids, not linguistic equivalence or automatic translation.
+"""
+from contextlib import closing
+from pathlib import Path
+import csv, html, io, json, os, re, shutil, sqlite3, unicodedata, urllib.request, xml.etree.ElementTree as ET, zipfile, zlib
+from .translation_reference_db import ROOT, _safe_root, _verified, _NoRedirect, linked, key
+
+MANIFEST=Path(__file__).with_name("translation_reference_classical_manifest.json")
+SCHEMA=4
+def sources():return json.loads(MANIFEST.read_text(encoding="utf8"))
+def _dir(name,root):
+    if name not in sources():raise ValueError("Unknown classical dictionary")
+    return Path(root)/"classical-lexica"/name
+def _meta(name):return json.dumps({"schema":SCHEMA,"source":sources()[name]},sort_keys=True)
+def _local(base,rel):
+    p=base/rel
+    if linked(p) or any(linked(x) for x in p.parents if x==base or base in x.parents):raise ValueError("Linked classical source")
+    return p
+
+def acquire(name,root=ROOT,reserve_bytes=1024**3):
+    spec=sources()[name];base=_safe_root(_dir(name,root));op=urllib.request.build_opener(_NoRedirect())
+    for rel,info in spec["files"].items():
+        path=_local(base,rel);_safe_root(path.parent)
+        if _verified(path,info):continue
+        if path.exists():raise ValueError("Changed classical source")
+        stage=path.with_name(path.name+".download")
+        if linked(stage):raise ValueError("Linked classical download")
+        if shutil.disk_usage(base).free<reserve_bytes+info["bytes"]:raise ValueError("Insufficient classical reference storage")
+        url="https://raw.githubusercontent.com/"+spec["repo"]+"/"+spec["revision"]+"/"+rel
+        with op.open(urllib.request.Request(url,headers={"User-Agent":"Cobble offline language references"}),timeout=120) as r,stage.open("wb") as w:
+            if r.geturl()!=url:raise ValueError("Unexpected classical source location")
+            n=0
+            for block in iter(lambda:r.read(1024*1024),b""):
+                n+=len(block)
+                if n>info["bytes"]:raise ValueError("Oversized classical source")
+                w.write(block)
+        if not _verified(stage,info):raise ValueError("Classical source hash mismatch")
+        os.replace(stage,path)
+    return base
+
+_BETA=str.maketrans("abgdezhqiklmncoprstufxyw","αβγδεζηθικλμνξοπρστυφχψω")
+_SLP=dict(zip("aAiIuUfFxXeEoOkKgGNcCjJYwWqQRtTdDnpPbBmyrlvSzshMH",
+    ("a","ā","i","ī","u","ū","ṛ","ṝ","ḷ","ḹ","e","ai","o","au","k","kh","g","gh","ṅ","c","ch","j","jh","ñ","ṭ","ṭh","ḍ","ḍh","ṇ","t","th","d","dh","n","p","ph","b","bh","m","y","r","l","v","ś","ṣ","s","h","ṃ","ḥ"),strict=True))
+def _bare(text):
+    return "".join(c for c in unicodedata.normalize("NFD",key(text)) if not unicodedata.combining(c)).replace("ς","σ")
+def _beta(text):
+    # Beta-code diacritics are retained in raw source; this is only a broad index.
+    return re.sub(r"[^a-z -]","",text.lower()).translate(_BETA)
+def _slp(text):return "".join(_SLP.get(c,c) for c in text)
+def _tag(e):return e.tag.split("}")[-1]
+def _text(e):return " ".join("".join(e.itertext()).split())
+def _entries(path,fmt,lang):
+    if fmt=="tei":
+        for _,e in ET.iterparse(path,events=["end"]):
+            if _tag(e) not in {"entry","entryFree"}:continue
+            head=e.get("key","") or e.get("n","").split("|")[0]
+            orth=[_text(x) for x in e if _tag(x)=="orth"]
+            if lang=="cop":
+                orth=[_text(x) for form in e if _tag(form)=="form" for x in form if _tag(x)=="orth"]
+            head=head or next(iter(orth),"")
+            aliases=set(orth+[head])
+            if lang=="grc":
+                aliases={(_beta(x) if not any("\u0370"<=c<="\u03ff" or "\u1f00"<=c<="\u1fff" for c in x) else x) for x in aliases}
+            if lang=="la":aliases|={re.sub(r"[0-9]+$","",x) for x in aliases}
+            aliases|={_bare(x) for x in aliases}
+            glosses=[]
+            if lang=="la":
+                for sense in e.iter():
+                    if _tag(sense)!="sense":continue
+                    for child in sense:
+                        if _tag(child)=="hi" and child.get("rend")=="ital" and _text(child):
+                            val=_text(child)
+                            if len(val)>4 and val not in glosses:glosses.append(val)
+                            break
+            for x in e.iter():
+                if (lang=="cop" and _tag(x)=="quote") or (lang!="cop" and _tag(x) in {"tr","trans","def","gloss"}):
+                    val=_text(x)
+                    if lang=="cop" and x.get("{http://www.w3.org/XML/1998/namespace}lang"):
+                        val="["+x.get("{http://www.w3.org/XML/1998/namespace}lang")+"] "+val
+                    if val and val not in glosses:glosses.append(val)
+            if not glosses:glosses=[_text(e)]
+            detail={"glosses":glosses,"etymologies":[_text(x) for x in e.iter() if _tag(x)=="etym"],"grammar":[_text(x) for x in e.iter() if _tag(x) in {"gramGrp","itype","gen","pos"}]}
+            yield head,aliases,detail,ET.tostring(e,encoding="utf8")
+            e.clear()
+    elif fmt=="bdb":
+        csv.field_size_limit(max(csv.field_size_limit(),16*1024*1024))
+        with zipfile.ZipFile(path) as archive,io.TextIOWrapper(archive.open("unabridged-BDB-Hebrew-lexicon.csv"),encoding="utf8",newline="") as f:
+            reader=csv.reader(f,delimiter="\t")
+            if next(reader)!=["BDBid","StrongNumber","content"]:raise ValueError("Unexpected BDB header")
+            for ident,strong,raw in reader:
+                nav=re.search(r"BIBLICAL (HEBREW|ARAMAIC)",raw)
+                code="arc" if nav and nav.group(1)=="ARAMAIC" else "he" if nav else ""
+                tag="bdbarc" if code=="arc" else "bdbheb"
+                match=re.search(r"<"+tag+r">([^<]+)</"+tag+r">",raw)
+                head=html.unescape(match.group(1)) if match else ""
+                aliases={head,_bare(head),ident}|set(re.findall(r"H[0-9]+",strong)) if code else set()
+                body=raw.split("</div>",1)[-1]
+                excerpt=html.unescape(re.sub(r"<[^>]+>"," ",body))
+                mentions={}
+                for hit in re.finditer(r"<"+tag+r">([^<]+)</"+tag+r">",body):
+                    if code and len(hit.group(1))<120:mentions.setdefault(_bare(html.unescape(hit.group(1))),hit.start())
+                yield head or ident,aliases,{"glosses":[" ".join(excerpt.split())],"entry_language":code,"strong":strong,"mentions":sorted(mentions.items())},raw.encode()
+    else:
+        block=[];head=None
+        with path.open(encoding="utf8") as f:
+            for line in f:
+                if line.startswith("<L>"):
+                    if block:raise ValueError("Unterminated Sanskrit lexical entry")
+                    hit=re.search(r"<k1>([^<]+)",line)
+                    if not hit:raise ValueError("Sanskrit entry missing headword")
+                    head=hit.group(1);block=[line]
+                elif block:
+                    block.append(line)
+                    if line.startswith("<LEND>"):
+                        raw="".join(block);body=" ".join(block[1:-1])
+                        # Preserve Sanskrit source transcription and German/English definitions.
+                        gloss=re.sub(r"<[^>]+>","",body)
+                        aliases={_slp(head)}
+                        yield head,aliases,{"glosses":[gloss.strip()],"definition_language":"en" if path.stem=="lan" else "de"},raw.encode()
+                        head=None;block=[]
+        if block:raise ValueError("Unterminated Sanskrit lexical entry")
+
+def _open(name,root):
+    base=_dir(name,root);p=base/"reference.sqlite";db=None
+    if not p.is_file() or linked(base) or linked(p):return None
+    try:
+        db=sqlite3.connect(p.resolve().as_uri()+"?mode=ro&immutable=1",uri=True)
+        db.execute("PRAGMA trusted_schema=OFF")
+        meta=dict(db.execute("SELECT k,v FROM meta"))
+        if meta.get("source")==_meta(name) and meta.get("complete")=="1":return db
+    except (ValueError,OSError,sqlite3.Error):pass
+    if db is not None:db.close()
+    return None
+
+def ready(root=ROOT):
+    for name,spec in sources().items():
+        base=_dir(name,root)
+        if not all((base/rel).is_file() and not linked(base/rel) and (base/rel).stat().st_size==info["bytes"] for rel,info in spec["files"].items()):return False
+        db=_open(name,root)
+        if db is None:return False
+        db.close()
+    return True
+
+def verify(name,root=ROOT):
+    spec=sources()[name];base=_dir(name,root)
+    if not all(_verified(_local(base,rel),info) for rel,info in spec["files"].items()):raise ValueError("Classical source mismatch")
+    db=_open(name,root)
+    if db is None:raise ValueError("Classical index incomplete")
+    with closing(db):
+        counts=dict(db.execute("SELECT file,COUNT(*) FROM entries GROUP BY file"))
+        if counts!=spec["counts"] or db.execute("PRAGMA quick_check").fetchone()[0]!="ok":raise ValueError("Classical index count or integrity mismatch")
+        return {"entries":sum(counts.values()),"forms":db.execute("SELECT COUNT(*) FROM forms").fetchone()[0]}
+def verify_all(root=ROOT):return {name:verify(name,root) for name in sources()}
+
+def build(name,root=ROOT,reserve_bytes=1024**3,progress=None):
+    spec=sources()[name];base=_dir(name,root);final=base/"reference.sqlite";stage=base/"reference.sqlite.part"
+    if any(linked(x) for x in (base,final,stage)):raise ValueError("Linked classical index")
+    if not all(_verified(_local(base,rel),info) for rel,info in spec["files"].items()):raise ValueError("Classical source mismatch")
+    if final.exists():return verify(name,root)
+    if stage.exists():stage.unlink() # raw assets remain verified; rebuild only the incomplete index
+    with closing(sqlite3.connect(stage)) as db,db:
+        db.executescript("""CREATE TABLE meta(k TEXT PRIMARY KEY,v TEXT);
+          CREATE TABLE entries(id INTEGER PRIMARY KEY,file TEXT,head TEXT,gloss TEXT,raw BLOB);
+          CREATE TABLE forms(term TEXT,id INTEGER,PRIMARY KEY(term,id)) WITHOUT ROWID;
+          CREATE TABLE mentions(term TEXT,id INTEGER,rank INTEGER,PRIMARY KEY(term,id)) WITHOUT ROWID;""")
+        db.executemany("INSERT INTO meta VALUES(?,?)",[("source",_meta(name)),("complete","0")])
+        total=0
+        for rel,expected in spec["counts"].items():
+            n=0
+            for n,(head,aliases,glosses,raw) in enumerate(_entries(base/rel,spec["format"],spec["language"]),1):
+                total+=1
+                mentions=glosses.pop("mentions",[])
+                db.execute("INSERT INTO entries VALUES(?,?,?,?,?)",(total,rel,head,json.dumps(glosses,ensure_ascii=False),zlib.compress(raw,3)))
+                db.executemany("INSERT INTO mentions VALUES(?,?,?)",((a,total,rank) for a,rank in mentions if a))
+                keys={key(a) for a in aliases if a.strip()}
+                db.executemany("INSERT INTO forms VALUES(?,?)",((a,total) for a in keys))
+                if total%10000==0:
+                    if shutil.disk_usage(base).free<reserve_bytes:raise ValueError("Classical import stopped at storage reserve")
+                    db.commit()
+                    if progress:progress(name,total)
+            if n!=expected:raise ValueError("Classical source entry count mismatch")
+        db.execute("UPDATE meta SET v='1' WHERE k='complete'")
+        if db.execute("PRAGMA quick_check").fetchone()[0]!="ok":raise ValueError("Classical index integrity failure")
+        db.commit()
+    os.replace(stage,final)
+    return verify(name,root)
+
+def install_all(root=ROOT,reserve_bytes=1024**3,progress=None):
+    return {name:(acquire(name,root,reserve_bytes),build(name,root,reserve_bytes,progress))[1] for name in sources()}
+
+_CODES={"ancient greek":"grc","classical greek":"grc","latin":"la","lat":"la","coptic":"cop","sanskrit":"sa","san":"sa","vedic sanskrit":"sa","koine greek":"grc","biblical hebrew":"he","hebrew":"he","heb":"he","biblical aramaic":"arc","aramaic":"arc"}
+def lookup(language,term,root=ROOT,limit=6):
+    code=_CODES.get(key(language),key(language));query=key(term);out=[]
+    if code=="sa" and any("\u0900"<=c<="\u097f" for c in term):
+        from .script_transliteration import devanagari_iast
+        try:query=key(devanagari_iast(term))
+        except ValueError:return []
+    cap=max(1,min(20,limit))
+    for name,spec in sources().items():
+        if code!=spec["language"] and not (spec["language"]=="he-arc" and code in {"he","arc"}):continue
+        db=_open(name,root)
+        if db is None:continue
+        with closing(db):
+            queries=[query]
+            if code in {"grc","la","he","arc"} and _bare(query)!=query:queries.append(_bare(query))
+            rows=[];seen=set()
+            for q in queries:
+                for n,file,head,gloss in db.execute("SELECT e.id,e.file,e.head,e.gloss FROM forms f JOIN entries e ON f.id=e.id WHERE f.term=? LIMIT ?",(q,cap)):
+                    if n in seen:continue
+                    payload=json.loads(gloss)
+                    if payload.get("entry_language",code)!=code:continue
+                    seen.add(n);rows.append({"head":head,**json.loads(gloss),"source":spec["citation"],"license":spec["license"],"revision":spec["revision"],"file":file,"match":"normalized headword; Greek Beta-code accents not preserved in index" if code=="grc" else ("normalized headword" if q==query else "accent-insensitive; potentially ambiguous")})
+                    if len(rows)>=cap:break
+                if len(rows)>=cap:break
+            if not rows and spec["language"]=="he-arc":
+                for n,file,head,gloss,raw,rank in db.execute("SELECT e.id,e.file,e.head,e.gloss,e.raw,f.rank FROM mentions f JOIN entries e ON f.id=e.id WHERE f.term=? ORDER BY f.rank LIMIT 100",(_bare(query),)):
+                    payload=json.loads(gloss)
+                    if payload.get("entry_language")!=code:continue
+                    body=zlib.decompress(raw).decode().split("</div>",1)[-1]
+                    start=max(0,rank-220);end=min(len(body),rank+650)
+                    if body.rfind("<",0,start)>body.rfind(">",0,start):start=body.rfind("<",0,start)
+                    if body.rfind("<",0,end)>body.rfind(">",0,end):
+                        close=body.find(">",end)
+                        if close!=-1:end=close+1
+                    excerpt=body[start:end]
+                    payload["glosses"]=["Article excerpt around the cited form: "+" ".join(html.unescape(re.sub(r"<[^>]+>"," ",excerpt)).split())]
+                    rows.append({"head":head,**payload,"source":spec["citation"],"license":spec["license"],"revision":spec["revision"],"file":file,"match":"article mentions this form; not a headword or verified meaning"})
+                    if len(rows)>=cap:break
+            out.extend(rows[:max(1,cap//2)])
+    return out[:cap]
+
+def hint(language,term,root=ROOT,max_chars=1200,category="senses"):
+    if max_chars<220:return ""
+    rows=lookup(language,term,root)
+    prefix=" Local classical dictionary lookup (headword candidates, not contextual translation): "
+    for row in rows:
+        row.pop("file",None);row.pop("revision",None)
+        row["glosses"]=[x[:300] for x in row["glosses"][:5 if category=="senses" else 2]]
+        if category=="etymology_text":row["etymologies"]=[x[:500] for x in row.get("etymologies",[])[:2]]
+        else:row.pop("etymologies",None)
+        if category=="forms":row["grammar"]=[x[:200] for x in row.get("grammar",[])[:3]]
+        else:row.pop("grammar",None)
+    while rows:
+        value=prefix+json.dumps(rows,ensure_ascii=False)
+        if len(value)<=max_chars:return value+" "
+        if len(rows)==1 and len(rows[0]["glosses"])>1:rows[0]["glosses"].pop();continue
+        rows.pop()
+    return ""
+def translation_hint(language,text,root=ROOT,max_chars=1000):
+    if _CODES.get(key(language),key(language)) not in {"grc","la","sa","cop","he","arc"}:return ""
+    # Include combining signs, which are essential to classical scripts.
+    from .classical_lexicon import words
+    terms=words(text)
+    for term in sorted(set([text.strip()] if len(text.split())==1 else terms[:30]),key=len,reverse=True):
+        result=hint(language,term,root,max_chars)
+        if result:return result
+    return ""
