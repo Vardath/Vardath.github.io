@@ -291,8 +291,11 @@ def answer_classical_attachment(original, packet, ask, *, source_records=None, c
     # are not enough to infer the language of a genuinely translated phrase.
     import unicodedata
     def normalized_source_echo(text):
-        normalized=unicodedata.normalize('NFKC',text).casefold()
-        return ''.join(ch for ch in normalized if ch.isalnum() or unicodedata.category(ch).startswith('M'))
+        # Romanized classical sources may differ only in diacritics (e.g.
+        # the two common anusvara transcriptions). This comparison is only
+        # for detecting untranslated echoes, not for replacing source forms.
+        normalized=unicodedata.normalize('NFKD',text).casefold()
+        return ''.join(ch for ch in normalized if ch.isalnum())
     source_texts=[rec['content'] for rec in source_records or () if rec.get('kind')=='text' and isinstance(rec.get('content'),str)]
     explicit_english=bool(re.search(r'\binto\s+(?:modern\s+)?English\b',original,re.I))
     from .classical_lexicon import language as classical_source_language
@@ -308,7 +311,7 @@ def answer_classical_attachment(original, packet, ask, *, source_records=None, c
         'transliteration':'Return only the complete source transliteration in the requested scheme, using verified orthographic aids where present. Do not translate or invent vowels/readings. ',
         'gloss':'Return contextual individual word meanings, with the source forms and their distinct grammatical roles. Do not repeat a separate subject inside a verb gloss. ',
         'grammar':'Return grammatical notes on actual source forms and dependency relationships, with contextual justification and uncertainty where appropriate. ',
-        'interpretation':'Return interpretation separately from literal meaning, clearly marking speculation and uncertainty. ',
+        'interpretation':'Explain the contextual meaning, relationships or teaching in your own words, separately from literal meaning. Do not restate the published translation or produce another translation. Clearly mark speculation and uncertainty. ',
     }
     for phase,heading,terms in classical_review_plan(original,source_records):
         category='gloss' if phase.startswith('gloss') else phase
@@ -339,6 +342,11 @@ def answer_classical_attachment(original, packet, ask, *, source_records=None, c
             section_context+=('Semitic morphology: distinguish the absolute noun, article and object-marker prefixes. Number inflection alone does not fix contextual sense; check verb agreement and the exact aligned witness. Preserve an explicit noun subject, even when a verb inflects for person. Gloss each occurrence in place. ')
         if re.search(r'\b(?:Vedic|Sanskrit)\b',original,re.I):
             section_context+=('Vedic and Sanskrit: source annotations of person and number are primary grammatical evidence. Vocative addresses, nominative subjects and accusative objects are distinct; an attested plural verb is not singular. A missing lexicon entry does not erase an attested contextually glossable word; separate uncertainty about an etymology from attested contextual sense. ')
+        from .translation_memory import handling_cues
+        source_kind=classical_source_language(original)
+        memory=handling_cues('classical.'+str(source_kind), 'classical.'+category)
+        if memory:
+            section_context+='Reviewed local translation handling: '+' '.join(memory)+' '
         base=instructions[category]+specific+section_context+(
             'Return a SINGLE JSON object with exactly status (corrected, agrees, or uncertain), answer, note (brief uncertainty or corrections). '
             'No markdown fence, extra object, trailing text or repeated JSON.\nREVIEW DATA:\n'+json.dumps(data_in,ensure_ascii=False))
@@ -365,13 +373,19 @@ def answer_classical_attachment(original, packet, ask, *, source_records=None, c
                         missing=[ident for ident in expected if not isinstance(value,dict) or ident not in value or not isinstance(value.get(ident),str) or not value[ident].strip()]
                         raise ValueError('Classical gloss review did not cover every source form. Required IDs exactly '+json.dumps(expected)+ '; missing or invalid IDs '+json.dumps(missing)+'. Put note outside answer.')
                     # Identical full phrases pasted into distinct word entries are not individual glosses.
-                    seen_gloss={}
+                    seen_gloss={};source_echo_glosses=[]
                     for row in terms:
                         gloss=' '.join(value[row['id']].casefold().split())
                         surface=normalized_source_echo(row['surface'])
                         if len(gloss.split())>=5 and gloss in seen_gloss and seen_gloss[gloss]!=surface:
                             raise ValueError('Repeated full clause in different word glosses; give each exact ID its own contextual word sense and grammar.')
                         seen_gloss[gloss]=surface
+                        if explicit_english and classical_source_language(original) and len(surface)>=3 and normalized_source_echo(value[row['id']])==surface:
+                            source_echo_glosses.append(row['id'])
+                    # A single name/cognate may legitimately remain unchanged.
+                    # A cluster of unchanged lexical entries is not glossing.
+                    if len(source_echo_glosses)>=2:
+                        raise ValueError('Untranslated source forms in contextual gloss IDs '+json.dumps(source_echo_glosses)+'. Explain the meaning and role of the exact form in English.')
                 elif not isinstance(value,str) or not value.strip():
                     raise ValueError('Missing classical section')
                 elif phase=='literal' and normalized_source_echo(value) in source_echoes:

@@ -45,3 +45,27 @@ def reviewed_cues(code):
         # A damaged optional memory must not prevent ordinary translation.
         # Independent checks remain active; no unknown entries are trusted.
         return ()
+
+
+@lru_cache(maxsize=1)
+def _load_handling():
+    data = json.loads(MEMORY.read_text(encoding="utf8"))
+    if data.get("schema") != 1 or not isinstance(data.get("handling", {}), dict):
+        raise ValueError("Invalid local translation handling schema")
+    result = {}
+    for key, rows in data.get("handling", {}).items():
+        if not isinstance(key, str) or not re.fullmatch(r"(?:classical|target|modern)\.[a-z0-9 ()-]{1,100}", key) or not isinstance(rows, list):
+            raise ValueError("Invalid translation handling scope")
+        if any(not isinstance(cue, str) or not 1 <= len(cue) <= 400 for cue in rows):
+            raise ValueError("Invalid translation handling cue")
+        result[key] = tuple(rows)
+    return result
+
+
+def handling_cues(*scopes):
+    """Return reviewed advice only for explicitly requested handling scopes."""
+    try:
+        table = _load_handling()
+        return tuple(dict.fromkeys(cue for scope in scopes if isinstance(scope, str) for cue in table.get(scope.casefold(), ())))
+    except (OSError, ValueError, TypeError, re.error):
+        return ()

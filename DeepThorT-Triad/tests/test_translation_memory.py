@@ -37,3 +37,14 @@ class TranslationMemoryTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class TranslationHandlingTests(unittest.TestCase):
+    def test_regional_and_classical_scopes_are_distinct(self):
+        self.assertIn("Traditional Chinese", book._lexical_review_hint("The clock is in the hall.", {"source_language":"en"}, target="Chinese (Han (Traditional variant))"))
+        self.assertNotIn("Traditional Chinese", book._lexical_review_hint("The clock is in the hall.", {"source_language":"en"}, target="French"))
+        self.assertTrue(memory.handling_cues("classical.pali", "classical.gloss"))
+        self.assertFalse(memory.handling_cues("classical.unknown"))
+    def test_antecedent_advice_is_source_bound(self):
+        self.assertIn("omits an already established subject", book._lexical_review_hint("Mariana chegou ao jardim. Voltou à casa.", {"source_language":"pt"}))
+        self.assertNotIn("omits an already established subject", book._lexical_review_hint("Mariana chegou ao jardim. Voltou à casa.", {"source_language":"es"}))

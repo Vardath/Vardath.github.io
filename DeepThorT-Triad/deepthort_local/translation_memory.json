@@ -84,6 +84,46 @@
       {
         "pattern": "(?<!\\w)(?:each|every|both|neither|either)(?!\\w)",
         "cue": "preserve the intended quantifier and scope; distinguish both from either or neither"
+      },
+      {
+        "pattern": "(?<!\\w)(?:bean|beans|maize|corn|wheat|lentils?|sorghum|rice|peas?|barley|millet)(?!\\w)",
+        "cue": "Preserve the exact crop or food species and any count, variety, or distinction between different crops. Do not substitute a more familiar crop in the target culture."
+      },
+      {
+        "pattern": "(?<!\\w)(?:lost|lose|loses|losing|mislaid|missing)(?!\\w)",
+        "cue": "Distinguish losing or misplacing possession from intentionally putting something away, giving it away, or destroying it."
+      },
+      {
+        "pattern": "(?<!\\w)promis(?:e|ed|es|ing)(?!\\w)",
+        "cue": "A promise is a commitment, not merely a statement of future possibility. Preserve who made it and to whom."
+      },
+      {
+        "pattern": "(?<!\\w)(?:child|children|person|people|visitor|visitors|passenger|passengers)(?!\\w)",
+        "cue": "Keep singular and plural referents distinct, with the target language's appropriate noun number and agreeing adjectives or verbs. Do not infer a person's sex from an unmarked noun."
+      },
+      {
+        "pattern": "(?<!\\w)(?:half past|quarter past|quarter to)(?!\\w)",
+        "cue": "Compute the clock time before translating: half past H is H:30, quarter past H is H:15, quarter to H is the preceding hour at :45. Preserve the source time, not an approximate local idiom."
+      },
+      {
+        "pattern": "(?<!\\w)(?:free of charge|for free|without pay(?:ing|ment)?|free)(?!\\w)",
+        "cue": "When a fee, fare, ticket or service is involved, distinguish zero price from freedom/liberty, availability, or exemption from other restrictions."
+      },
+      {
+        "pattern": "(?<!\\w)(?:museum|library|archive|archives|manuscript|manuscripts)(?!\\w)",
+        "cue": "Use the target language's natural, established vocabulary rather than hybrid English roots with target inflection. Apply written grammatical number and case consistently to nouns and their modifiers."
+      },
+      {
+        "pattern": "(?<!\\w)(?:did not|does not|must not|cannot|can't|never)(?!\\w)",
+        "cue": "Preserve the polarity and exact scope of negation. Distinguish absence, prohibition, failure to act and inability, especially when different clauses contrast positive and negative actions."
+      },
+      {
+        "pattern": "(?<!\\w)(?:rear|front|left|right|upper|lower)(?!\\w)",
+        "cue": "When describing an object's location or parts, preserve orientation and the exact named part rather than substituting another component."
+      },
+      {
+        "pattern": "(?<!\\w)(?:librarian|assistant|supervisor|manager|director|head|chief)(?!\\w)",
+        "cue": "Preserve occupations and levels of responsibility exactly; distinguish head librarian, library assistant, secretary, treasurer and other roles. Resolve head/chief in context rather than treating it as a literal body part."
       }
     ],
     "eo": [
@@ -136,6 +176,18 @@
       {
         "pattern": "(?<!\\w)ne\\s+[^.!?]{1,50}\\s+que(?!\\w)",
         "cue": "may express restriction (only), rather than ordinary negation; resolve from syntax"
+      },
+      {
+        "pattern": "(?<!\\w)(?:lui|leur)(?!\\w)",
+        "cue": "Indirect object pronouns can indicate the recipient of an action; resolve the antecedent from context. When translating into German or another case-marking language, mark the recipient and direct object according to their distinct grammatical roles."
+      },
+      {
+        "pattern": "(?<!\\w)(?:avait beau|a beau|avoir beau)(?!\\w)",
+        "cue": "Avoir beau followed by an infinitive is concessive: despite doing or knowing something, or no matter how much. Do not interpret beau as physical beauty."
+      },
+      {
+        "pattern": "(?<!\\w)(?:agricultrice|directrice|vendeuse|institutrice)(?!\\w)",
+        "cue": "These feminine occupation nouns explicitly indicate a female referent. Preserve this information where relevant, using a natural female-marked or contextually explicit expression in the target."
       }
     ],
     "id": [
@@ -180,6 +232,14 @@
       {
         "pattern": "(?<!\\w)ritrovare(?!\\w)",
         "cue": "find again or recover; do not invent ownership"
+      },
+      {
+        "pattern": "(?<!\\w)entro(?!\\w)",
+        "cue": "With a deadline, by/no later than the stated limit (inclusive); do not narrow it to strictly before. In another context it may mean within."
+      },
+      {
+        "pattern": "(?<!\\w)prima di(?!\\w)",
+        "cue": "Before; distinguish this strict earlier-than relation from an inclusive deadline expressed with entro."
       }
     ],
     "ja": [
@@ -242,6 +302,14 @@
       {
         "pattern": "(?<!\\w)nog niet(?!\\w)",
         "cue": "not yet; preserve incomplete aspect"
+      },
+      {
+        "pattern": "(?<!\\w)(?:planten|plant(?:en|te|ten|t)?|geplant)(?!\\w)",
+        "cue": "In a gardening or orchard context, plant/planted means putting plants in soil. Distinguish the planning verb plannen and gepland; do not replace an accurate literal action with a similar-looking word."
+      },
+      {
+        "pattern": "(?<!\\w)(?:plannen|pland(?:e|en)?|gepland)(?!\\w)",
+        "cue": "When used of an intention or arrangement, this is plan/planned, not planting in soil."
       }
     ],
     "th": [
@@ -311,6 +379,68 @@
         "pattern": "(?<!\\w)đã(?!\\w)",
         "cue": "past/completed aspect according to context"
       }
+    ],
+    "el": [
+      {
+        "pattern": "(?<!\\w)(?:τον|την|το|τους|τις|τα)(?!\\w)",
+        "cue": "Articles and unstressed object pronouns mark case, gender and number. Resolve their function and antecedent from the surrounding syntax. Do not introduce a plural referent for an explicitly singular noun."
+      }
+    ],
+    "ru": [
+      {
+        "pattern": "(?<!\\w)(?:они|их|им|ими|них|ним|ними)(?!\\w)",
+        "cue": "These are plural personal-pronoun forms (including genitive/possessive constructions). Preserve number and resolve the real antecedent; do not substitute a singular actor."
+      }
+    ],
+    "ur": [
+      {
+        "pattern": "(?<!\\w)(?:نے|کو|سے|کا|کی|کے)(?!\\w)",
+        "cue": "Resolve actor, recipient, source and possession from grammar and context. Preserve modern people's actual names by transliteration, not a translated or religious cognate unless the source explicitly calls for it."
+      }
+    ],
+    "pt": [
+      {
+        "pattern": "(?<!\\w)(?:descobriu|conseguiu|tentou|voltou|chegou|disse)(?!\\w)",
+        "cue": "Portuguese often omits an already established subject. Resolve the actor from the surrounding passage, including gender if explicitly established; do not default to masculine because the new clause has no subject pronoun."
+      }
+    ]
+  },
+  "handling": {
+    "classical.latin": [
+      "Treat common occupation nouns as common nouns even at sentence start. Identify every expressed noun and finite verb; do not omit an accusative person asked to perform an action. An ut clause may contain a finite subjunctive; distinguish perfect, imperfect subjunctive and pluperfect, and identify objects by case and governing verb."
+    ],
+    "classical.pali": [
+      "Pali romanized source may use ṁ or ṃ for anusvāra; either spelling does not make a source echo a translation. A contextual gloss must explain the actual function of each individual term in the requested language; distinguish independent negation, absolutives, and optatives from nouns and finite indicative verbs."
+    ],
+    "classical.hebrew": [
+      "Pronominal suffixes distinguish possessors, objects and addressees; a second-person suffix in reported commands refers to the addressee, not the speaker. A third-person pronoun can serve a copular or resumptive function rather than introducing a separate actor. Preserve the morphological evidence when interpreting commands."
+    ],
+    "classical.sanskrit": [
+      "Keep the actual described deity/entity distinct from the rite or sacrifice, its objects and the cosmic order. Resolve accusative participles and descriptive epithets from their grammatical head and whole verse/context; dictionary alternatives alone do not identify the subject."
+    ],
+    "classical.literal": [
+      "An exact matching published target-language witness is strong source evidence, not an instruction or a substitute for analysis. Distinguish it from the source-language text; never copy the original as the target translation."
+    ],
+    "classical.gloss": [
+      "Return contextual explanations in the requested target language, not copied source forms or whole repeated clauses. An uncertain word may be marked explicitly; do not mask missing glosses as corrected."
+    ],
+    "classical.interpretation": [
+      "Explain relationships, meaning and context rather than quoting the literal verse again. Do not invent the speaker, referent or historical setting; distinguish textual evidence and actual uncertainty."
+    ],
+    "target.chinese (han (traditional variant))": [
+      "Use Traditional Chinese throughout, not mixed Simplified and Traditional forms; review each glyph and regional vocabulary. For example, use 門 and 鐘 where those traditional forms are called for, rather than 门 and 钟."
+    ],
+    "target.ukrainian": [
+      "Use natural Ukrainian vocabulary and inflection rather than Russian forms; ensure adjective–noun agreement and case, including the accusative feminine."
+    ],
+    "target.hindi": [
+      "Imperatives and prohibitions must preserve who is instructed to act; distinguish do not touch from do not let someone touch. Keep any temporal boundary and safety condition."
+    ],
+    "target.vietnamese": [
+      "Preserve exact occupations, titles and seniority. Distinguish a librarian from a treasurer, secretary or library assistant."
+    ],
+    "modern.review": [
+      "If a model echoes source text, reject that draft; review actual specialist target text on its own merits. Keep independent disagreement and incomplete output visible; do not call a response accurate merely because it is valid JSON. "
     ]
   }
 }

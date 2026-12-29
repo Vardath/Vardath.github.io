@@ -405,9 +405,12 @@ def _check_source_copy(source,draft,language,receipt=None):
 # advisory lexical senses, not candidate translations or acceptance answers.
 # A source model may still need context to distinguish a kinship use from
 # an honorific or to resolve a referent. Never infer sex from a person's name.
-from .translation_memory import reviewed_cues
-def _lexical_review_hint(source,receipt):
-    if not isinstance(receipt,dict):return ''
+from .translation_memory import reviewed_cues, handling_cues
+def _lexical_review_hint(source,receipt,*,target=None):
+    target=target or (receipt.get('target_language') if isinstance(receipt,dict) else None)
+    handling=handling_cues('target.'+str(target))
+    suffix=('Reviewed target-language handling: '+' '.join(handling)+' ') if handling else ''
+    if not isinstance(receipt,dict):return suffix
     codes=set(receipt.get('source_language_candidates') or ())
     explicit=receipt.get('source_language')
     if explicit:codes.add(explicit)
@@ -418,7 +421,7 @@ def _lexical_review_hint(source,receipt):
     # cues shared by both; other ambiguous source families are not assumed.
     if codes and codes <= {'id','ms'} and 'id' in codes:code='id'
     elif len(codes)==1:code=next(iter(codes))
-    else:return ''
+    else:return suffix
     if code=='fil':code='tl'
     hits=[]
     for pattern,cue in reviewed_cues(code):
@@ -426,8 +429,8 @@ def _lexical_review_hint(source,receipt):
             if code=='ko' and match.group()=='동생' and match.start() and source[match.start()-1] in '남여':continue
             item=(match.group(),cue)
             if item not in hits:hits.append(item)
-    if not hits:return ''
-    return ('Source-language lexical cues (context-dependent; not target candidates): '+json.dumps(hits,ensure_ascii=False)+'. Preserve these distinctions when the surrounding source supports them. ')
+    if not hits:return suffix
+    return suffix+('Source-language lexical cues (context-dependent; not target candidates): '+json.dumps(hits,ensure_ascii=False)+'. Preserve these distinctions when the surrounding source supports them. ')
 
 
 def _independent_specialist_draft(client,session,language,source,names,cancelled,*,parent_source=None,lexical_hint=""):
@@ -672,7 +675,7 @@ def _sentence_postedits(client,session,language,source,raw,independent,names,can
             end=start+len(original);source_cursor=end
             if grammar_evidence is not None:
                 local_grammar=scoped_grammar_hint(source,grammar_evidence,span=(start,end))
-        local_grammar+=_lexical_review_hint(original,local_receipt)
+        local_grammar+=_lexical_review_hint(original,local_receipt,target=language)
         local_names=[name for name in names or [] if re.search(r'(?<!\w)'+re.escape(name)+r'(?!\w)',original)]
         local_disputes=[n for n in disputed_names if re.search(r'(?<!\w)'+re.escape(n)+r'(?!\w)',original)]
         alignment_instruction=('Candidate names requiring source-grammar verification: '+json.dumps(local_disputes,ensure_ascii=False)+'. Treat sentence-initial verbs, pronouns, titles, occupations, German common nouns, days and ordinary objects as translatable words, not names. If a candidate truly names a person or place, restore its exact spelling. In note explicitly classify each listed candidate using its original spelling, even if no edit is needed. ' if local_disputes else '')
@@ -836,7 +839,9 @@ def _review_specialist_draft(client,session,language,source,result,cancelled,*,s
         provenance+='Source morphology '+grammar['model']+'; evidence SHA-256 '+sha256(json.dumps(grammar,sort_keys=True,ensure_ascii=True).encode()).hexdigest()+'; advisory only. '
     def content_review(reviewed):
         return _check_roundtrip_content(client,session,language,source,reviewed,result,grammar,cancelled)
-    lexical_hint=_lexical_review_hint(source,result)
+    lexical_hint=_lexical_review_hint(source,result,target=language)
+    memory_review=handling_cues('modern.review')
+    if memory_review:lexical_hint+='Reviewed translation handling: '+' '.join(memory_review)+' '
     name_guesses=_protected_names(client,session,language,source,cancelled,**({'source_context':source_context} if source_context else {}),**({'grammar_hint':grammar_hint} if grammar_hint else {}))
     if language in LATIN_TARGETS:name_guesses=_grammar_review_names(source,name_guesses,raw,grammar)
     names,disputed_names=_corroborate_names(source,raw,name_guesses)
@@ -850,7 +855,7 @@ def _review_specialist_draft(client,session,language,source,result,cancelled,*,s
         for index,row in enumerate(rows):
             original=row['source']
             local_names=[n for n in names or [] if re.search(r'(?<!\w)'+re.escape(n)+r'(?!\w)',original)]
-            independent.append(_independent_specialist_draft(client,session+'-native-unit-'+str(index),language,original,local_names,cancelled,parent_source=context,**({'lexical_hint':_lexical_review_hint(original,result)} if _lexical_review_hint(original,result) else {})))
+            independent.append(_independent_specialist_draft(client,session+'-native-unit-'+str(index),language,original,local_names,cancelled,parent_source=context,**({'lexical_hint':_lexical_review_hint(original,result,target=language)} if _lexical_review_hint(original,result,target=language) else {})))
     else:
         independent=_independent_specialist_draft(client,session,language,source,names,cancelled,**({'parent_source':source_context} if source_context and len(source)<100 else {}),**({'lexical_hint':lexical_hint} if lexical_hint else {}))
     roundtrip=result.get('roundtrip')
