@@ -51,10 +51,19 @@ def lexical_conflicts(source,target,language,receipt,*,context=None):
             contradiction(r'\bkapatid\b',r'\b(?:brother|sister)(?:s)?\b',
                           'sibling does not itself specify sex; check context',
                           except_source=r'\b(?:lalaki|babae|ate|kuya)\b')
+            contradiction(r'\b(?:niya|siya)\b',r'\b(?:he|she|him|her|his|hers)\b',
+                          'third-person singular pronoun does not specify sex; check antecedent',
+                          except_source=r'\b(?:lalaki|babae|ate|kuya|ama|ina|nanay|tatay)\b')
             neg=find(r'\bhindi\s+pa\b',source)
             if neg and not find(r"\b(?:not|never|yet\s+to|no\s+[^.!?]{0,30}yet)\b|n['’]t\b",target):
                 hits.append(f'Source {neg.group()!r} requires negation or incomplete-aspect equivalent; check target')
         elif code=='tr':
+            # Third-person reflexive kendisi is not inherently male/female;
+            # restrict this to neutral personal context and an explicit
+            # gendered reflexive in the output of the same span.
+            contradiction(r'\bkendisi(?:ne|ni|nin|nden|yle|nde)?\b',r'\b(?:himself|herself)\b',
+                          'third-person reflexive does not specify sex; check antecedent',
+                          except_source=r'\b(?:erkek|kız|kadın|adam|abi|abla|ağabey|birader|baba|anne|oğlan)\w*\b')
             # Possessive and case suffixes do not themselves specify sex.
             # This is a review cue for a narrowed kinship noun, not a
             # rewrite, and explicit surrounding sex descriptions override it.
@@ -101,6 +110,23 @@ def lexical_conflicts(source,target,language,receipt,*,context=None):
             contradiction(r'\b(?:gedoofd|uitgedoofd)\b',r'\b(?:dimmed|dimmer|dim)\b',
                           'extinguished is not merely reduced in brightness',
                           except_source=r'\b(?:gedimd|dimmen|zwakker)\b')
+    if code=='en' and lang in ('malay','indonesian'):
+        # English double-object 'show [people] [thing]' means the people
+        # see the thing. In Malay/Indonesian showing people *to* the thing
+        # reverses the relationship. Scope to explicit counted recipients,
+        # and avoid English constructions that actually use 'to'.
+        recipient=r'(?:one|two|three|four|five|six|seven|eight|nine|ten|[1-9]|a)\s+(?:children|child|students?|pupils?|visitors?)'
+        wrong=r'\bmenunjukkan\s+(?:\w+\s+){0,3}(?:kanak-kanak|anak-anak|murid|pelajar|pengunjung|tetamu)\s+kepada\b'
+        contradiction(r'\bshow(?:ed|ing|s)?\s+'+recipient+r'\s+(?!to\b)\w+',wrong,
+                      'the people receiving the demonstration are not the displayed object',
+                      except_source=r'\bshow(?:ed|ing|s)?\s+'+recipient+r'\s+to\b',except_context=False)
+    if code=='en' and lang=='swahili':
+        # An explicitly counted orange fruit is chungwa, not the colour
+        # yellow (njano). Do not flag colour descriptions or passages
+        # mentioning yellow in their wider context.
+        contradiction(r'\b(?:an|one)\s+orange(?=\s*(?:[,.!?;:]|$|\b(?:and|or|from|for|each|before|after|at|on|in|with)\b))|\boranges\b',
+                      r'\bnjano\b','counted orange fruit is not the colour yellow',
+                      except_source=r'\byellow\b')
     if code=='en' and lang=='indonesian':
         # A generic technician is not necessarily a plumber. Permit an
         # explicit plumbing qualifier and genuine extra technician context.

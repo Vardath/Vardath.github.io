@@ -326,6 +326,27 @@ def roundtrip_fact_diagnostics(source,receipt):
     ga,gb=personal_subjects(source),personal_subjects(en)
     if len(ga)==len(gb)==1 and ga!=gb:
         diagnostics['explicit_personal_subject_pronouns']={'source':sorted(ga),'reverse_diagnostic':sorted(gb)}
+    # Explicit incompatible lexical senses anchored to source context. This
+    # is a review signal even for one changed material fact, not a word
+    # substitution, and never treats a synonymous reverse as failure.
+    # Exclude passages containing both alternatives, where mere word
+    # presence cannot establish which thing or action belongs to which role.
+    contrasts=(
+        ('drying_vs_wetting',r"\b(?:dried|drying|dry)\b",r"\b(?:wet|wetted|wetting|moisten(?:ed|ing)?)\b"),
+        ('net_vs_pole',r"\b(?:fishing\s+)?nets?\b",r"\b(?:fishing\s+)?(?:poles?|rods?)\b"),
+        ('basket_vs_pole',r"\bbaskets?\b",r"\b(?:bamboo\s+)?poles?\b"),
+        ('basket_vs_rice_sack',r"\bbaskets?\b",r"\b(?:bags?|sacks?)\s+of\s+rice\b"),
+        ('orange_fruit_vs_apple',r"\b(?:an|one)\s+orange(?=\s*(?:[,.!?;:]|$|\b(?:and|or|from|for|each|before|after|at|on|in|with)\b))|\boranges\b",r"\bapples?\b"),
+    )
+    for label,left,right in contrasts:
+        a,b=_normalize(source),_normalize(en)
+        # Orange alone can denote the colour; the source pattern above
+        # requires a fruit-compatible count or a plural noun.
+        for first,second in ((left,right),(right,left)):
+            sa,rb=re.search(first,a),re.search(second,b)
+            if sa and rb and not re.search(second,a) and not re.search(first,b):
+                diagnostics[label]={'source':sa.group(),'reverse_diagnostic':rb.group()}
+                break
     return diagnostics
 
 

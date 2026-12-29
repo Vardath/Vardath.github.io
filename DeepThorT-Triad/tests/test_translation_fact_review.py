@@ -63,3 +63,39 @@ class FactReview(unittest.TestCase):
         self.assertEqual(result[1],draft)
         self.assertEqual(client.chat.call_count,2)
         self.assertEqual(client.chat.call_args.kwargs['triad_role'],'receptionist')
+
+    def test_single_reverse_lexical_contrast(self):
+        source='The sailor dried the nets.'
+        r=en_receipt(source,'foreign draft','The sailor wetted the fishing rods.')
+        self.assertIn('drying_vs_wetting',c.roundtrip_fact_diagnostics(source,r))
+        self.assertIn('net_vs_pole',c.roundtrip_fact_diagnostics(source,r))
+        self.assertTrue(c.conflict(source,'foreign draft','Burmese',r))
+        self.assertFalse(c.conflict(source,'changed draft','Burmese',r))
+        source='She dried the net and wetted the pole.'
+        r=en_receipt(source,'foreign draft','She wetted the pole and dried the net.')
+        self.assertNotIn('drying_vs_wetting',c.roundtrip_fact_diagnostics(source,r))
+        self.assertNotIn('net_vs_pole',c.roundtrip_fact_diagnostics(source,r))
+        source='Bring two oranges.'
+        self.assertIn('orange_fruit_vs_apple',c.roundtrip_fact_diagnostics(source,en_receipt(source,'draft','Bring two apples.')))
+        source='The orange sign is visible.'
+        self.assertFalse(c.roundtrip_fact_diagnostics(source,en_receipt(source,'draft','The orange sign is visible.')))
+    def test_swahili_fruit_not_colour(self):
+        r={'pair':'hymt3','source_language_candidates':['en']}
+        self.assertTrue(l.lexical_conflicts('Buy three oranges.','Nunua njano tatu.','Swahili',r))
+        self.assertFalse(l.lexical_conflicts('Buy three oranges.','Nunua machungwa matatu.','Swahili',r))
+        self.assertFalse(l.lexical_conflicts('Buy orange paint.','Nunua rangi ya njano.','Swahili',r))
+        self.assertFalse(l.lexical_conflicts('Buy three oranges and yellow paint.','Nunua machungwa matatu na rangi ya njano.','Swahili',r))
+
+    def test_gender_neutral_reflexive_and_tagalog(self):
+        r={'source_language_candidates':['tr']}
+        self.assertTrue(l.lexical_conflicts('Birini kendisi için alacak.','They will buy one for himself.','English',r,context='Kardeşim geldi.'))
+        self.assertFalse(l.lexical_conflicts('Birini kendisi için alacak.','They will buy one for themself.','English',r,context='Kardeşim geldi.'))
+        self.assertFalse(l.lexical_conflicts('Birini kendisi için alacak.','He will buy one for himself.','English',r,context='Babam geldi.'))
+        r={'source_language_candidates':['tl']}
+        self.assertTrue(l.lexical_conflicts('Ibabalik niya ang tiket.','She will return the ticket.','English',r))
+        self.assertFalse(l.lexical_conflicts('Ibabalik niya ang tiket.','They will return the ticket.','English',r))
+    def test_malay_recipient_role(self):
+        r={'source_language_candidates':['en']}
+        self.assertTrue(l.lexical_conflicts('The teacher showed five students the map.','Guru menunjukkan lima pelajar kepada peta.','Malay',r))
+        self.assertFalse(l.lexical_conflicts('The teacher showed five students the map.','Guru menunjukkan peta kepada lima pelajar.','Malay',r))
+        self.assertFalse(l.lexical_conflicts('The teacher showed five students to their seats.','Guru menunjukkan lima pelajar kepada tempat duduk.','Malay',r))

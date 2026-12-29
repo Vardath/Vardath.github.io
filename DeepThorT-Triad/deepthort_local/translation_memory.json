@@ -646,7 +646,8 @@
     "target.malay": [
       "A human tour guide is pemandu pelancong or an equivalent human role, not panduan (guidance). Preserve action, people and destination.",
       "In Malaysian Malay use syiling for a coin and wang for money; do not generalize a specific coin to currency or use Indonesian uang. A museum guide is a human pemandu, not panduan (guidance/manual).",
-      "For showing an object to a person, use menunjukkan [object] kepada [person] or the equivalent recipient construction. Do not reverse what is shown and the person who sees it."
+      "For showing an object to a person, use menunjukkan [object] kepada [person] or the equivalent recipient construction. Do not reverse what is shown and the person who sees it.",
+      "Distinguish showing something to an audience from showing the audience to an object. The object of menunjukkan is the displayed thing; recipients may follow kepada. Preserve prohibition, quantities and roles; avoid confusing a guidebook with a human guide."
     ],
     "target.afrikaans": [
       "Check standard Afrikaans comparative/adjective forms and native vocabulary, not mechanically imported Dutch. Retain older/younger kinship, possession, and both objects.",
@@ -690,12 +691,14 @@
     "target.burmese": [
       "Retain concrete transport and occupational vocabulary, directions and boarding/disembarking actions. Avoid redundant compounds and incorrect kinship or gender; review the complete text rather than declaring a missing result verified.",
       "For transport or unloading, verify the item and direction of transfer: baskets unloaded from a boat are not nets being set up. Preserve temporal overlap while someone stays aboard.",
-      "Keep nets, hooks, lines and baskets distinct. If a reverse diagnostic contradicts a plausible target, explicitly compare the source and the actual target before making any edit; a faulty reverse alone is not proof the forward translation is wrong."
+      "Keep nets, hooks, lines and baskets distinct. If a reverse diagnostic contradicts a plausible target, explicitly compare the source and the actual target before making any edit; a faulty reverse alone is not proof the forward translation is wrong.",
+      "Keep the identity of fishing equipment and containers distinct, and preserve opposite actions such as drying versus wetting. If distinct specialist drafts conflict on these facts, reject the wrong sense rather than paraphrasing it; review each complete clause against the exact source."
     ],
     "target.swahili": [
       "Preserve distinct fruit names (orange/chungwa, pear/pea, apple/tufaha) and relative age rather than oldness, with correct human noun classes. Check per-person distributions and extra quantities.",
       "Use chungwa for orange, not nazi (coconut); verify each named fruit, distribution and explicit relative superlative rather than reducing youngest to simply young.",
-      "Use singular chungwa moja for one orange, machungwa for plural. Preserve youngest as a relative superlative, not merely young; keep each object and singular/plural concord."
+      "Use singular chungwa moja for one orange, machungwa for plural. Preserve youngest as a relative superlative, not merely young; keep each object and singular/plural concord.",
+      "When an orange is a counted fruit, distinguish chungwa/machungwa from njano (yellow); distinguish embe/maembe (mango) and noun-class agreement. If the initial specialist changes a fruit or number, request another source-based translation rather than accepting the same mistaken draft."
     ],
     "target.khmer": [
       "In ordinary commercial context a receipt is proof of payment (បង្កាន់ដៃ), distinct from a certificate. Preserve exclusions from prices and the duration to keep the document.",
@@ -766,15 +769,18 @@
       "When no trustworthy source language can be selected, consult the written language evidence, declared source language if supplied, and available specialist coverage; do not reinterpret a personal name as a common place or invent new nouns when the source is Marathi."
     ],
     "modern.fi-english": [
-      "Finnish hän does not identify sex; use a natural gender-neutral English referent. Preserve the modal ability or availability expressed by ehtiä and temporal restrictions rather than converting it to simple absence."
+      "Finnish hän does not identify sex; use a natural gender-neutral English referent. Preserve the modal ability or availability expressed by ehtiä and temporal restrictions rather than converting it to simple absence.",
+      "In the absence of explicit gender, Finnish hän can be rendered by singular they in an English sentence, preserving the verb’s tense and temporal restriction. Review the actual target pronoun, not a generic claim of neutrality."
     ],
     "modern.tr-english": [
       "Turkish sibling words and reflexive possessives do not encode sex. Use neutral English pronouns and kinship terms; a correction note that acknowledges neutral meaning must apply it in the delivered draft.",
       "A Turkish person's name alone or a third-person possessive suffix is not evidence for he/his or she/her. For an explicitly named actor, repeat the name or use natural neutral references where necessary.",
-      "In third-person Turkish narrative, a name or possessive suffix alone cannot identify the owner’s sex. Translate naturally using the name or gender-neutral pronouns; preserve reciprocal person references and quantities rather than treating a neutral choice as an error."
+      "In third-person Turkish narrative, a name or possessive suffix alone cannot identify the owner’s sex. Translate naturally using the name or gender-neutral pronouns; preserve reciprocal person references and quantities rather than treating a neutral choice as an error.",
+      "Turkish third-person verbs and kendisi do not establish personal sex. Preserve the antecedent across sentence boundaries; use a neutral English reflexive where warranted, maintaining who keeps or receives each item."
     ],
     "modern.tl-english": [
-      "In Tagalog, keep a borrowed object's identity and future return aspect; kapatid and niya do not specify sex. Distinguish payong (umbrella) from unrelated objects."
+      "In Tagalog, keep a borrowed object's identity and future return aspect; kapatid and niya do not specify sex. Distinguish payong (umbrella) from unrelated objects.",
+      "Tagalog siya and niya are not male-specific. Preserve neutral antecedents from earlier sentences. Translate ordinary verb phrases and weekdays rather than treating capitalized sentence starts as proper names."
     ],
     "modern.it-english": [
       "Italian possessive ambiguity is not resolved merely by sentence position. Preserve the possible possessor in a clearly labelled ambiguity note or a faithful neutral construction; do not select formal second person without supporting address context.",
