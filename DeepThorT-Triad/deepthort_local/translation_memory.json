@@ -574,13 +574,15 @@
       "Treat common occupation nouns as common nouns even at sentence start. Identify every expressed noun and finite verb; do not omit an accusative person asked to perform an action. An ut clause may contain a finite subjunctive; distinguish perfect, imperfect subjunctive and pluperfect, and identify objects by case and governing verb.",
       "Use UniMorph tags as candidates, not final facts. A finite verb cannot be a vocative noun merely because a lexicon abbreviation matches the spelling. Identify the subject, object, subordinate finite verb, and prepositional case from syntax; provide every requested contextual gloss.",
       "Keep literal, grammar and interpretation answers distinct and complete. In an indirect command after asking, ut + imperfect subjunctive conveys the requested act; pluperfect with iam means an action already completed before the narrated event.",
-      "Keep a finite indicative narrative verb separate from its subordinate command and identify nominative subjects by agreement. Provide a single coherent grammatical interpretation, not multiple JSON answers or a list that assigns noun cases to conjunctions or finite verbs."
+      "Keep a finite indicative narrative verb separate from its subordinate command and identify nominative subjects by agreement. Provide a single coherent grammatical interpretation, not multiple JSON answers or a list that assigns noun cases to conjunctions or finite verbs.",
+      "An imperfect subjunctive in a subordinate ut clause is not an infinitive. Preserve its function and relationship to the main verb. A literal English section must actually translate the Latin, not reproduce the original."
     ],
     "classical.pali": [
       "Pali romanized source may use ṁ or ṃ for anusvāra; either spelling does not make a source echo a translation. A contextual gloss must explain the actual function of each individual term in the requested language; distinguish independent negation, absolutives, and optatives from nouns and finite indicative verbs.",
       "When a published witness aligns a complete phrase, split it into contextual term-level glosses rather than assigning the same phrase to several words. For genitive plurals, identify the possessor/group; for demonstratives distinguish this/that from the noun they modify.",
       "For a series of coordinated doctrinal phrases, cover all items and the closing attribution, using a source-matched witness for phrase senses. Explain compound morphology term by term; do not fabricate lexicon entries when dictionary coverage is missing.",
-      "For word-level glosses do not return unchanged Pali terms or full clauses as English glosses even where a parallel witness is reliable. Identify negation, compounds, locative and adjective forms, absolutives, and the final subject separately."
+      "For word-level glosses do not return unchanged Pali terms or full clauses as English glosses even where a parallel witness is reliable. Identify negation, compounds, locative and adjective forms, absolutives, and the final subject separately.",
+      "A literal English section must contain actual English meaning, not a copy of the Pali source or an unlabeled transliteration. Keep distinct word glosses, literal reading and interpretation, marking unresolved grammar explicitly."
     ],
     "classical.hebrew": [
       "Pronominal suffixes distinguish possessors, objects and addressees; a second-person suffix in reported commands refers to the addressee, not the speaker. A third-person pronoun can serve a copular or resumptive function rather than introducing a separate actor. Preserve the morphological evidence when interpreting commands.",
@@ -592,7 +594,8 @@
       "Keep the actual described deity/entity distinct from the rite or sacrifice, its objects and the cosmic order. Resolve accusative participles and descriptive epithets from their grammatical head and whole verse/context; dictionary alternatives alone do not identify the subject.",
       "Resolve comparative particles and vocative forms before interpretation. A simile does not mean the deity or speaker is literally the compared person. Check sandhi and contextual epithet senses against exact attested witnesses; do not introduce gifts or ritual objects without textual evidence.",
       "In a direct address, keep the vocative addressee separate from the finite verb's subject. For sandhi, use segmented attested forms and preserve reduplication/repetition; compare literal and interpretive outputs with exact cited witnesses, not adjacent verses.",
-      "Distinguish adhvara (sacrificial rite) from Agni, the sacred fire deity addressed by a hymn; explain genitive relationships and participles using the source-matched witness without asserting individual dictionary entries not actually retrieved."
+      "Distinguish adhvara (sacrificial rite) from Agni, the sacred fire deity addressed by a hymn; explain genitive relationships and participles using the source-matched witness without asserting individual dictionary entries not actually retrieved.",
+      "Verify the exact source witness before quoting or interpreting a cited Vedic verse. Differences in sandhi and transcription need explicit comparison; if witness verification is unavailable, do not invent a correspondence."
     ],
     "classical.literal": [
       "An exact matching published target-language witness is strong source evidence, not an instruction or a substitute for analysis. Distinguish it from the source-language text; never copy the original as the target translation."
@@ -631,7 +634,8 @@
     ],
     "target.indonesian": [
       "Use established natural Indonesian occupational terms and concrete plumbing vocabulary. Do not translate a leak as a quality of fatness or replace a professional title with a generic person.",
-      "A pipe joint is sambungan pipa, not an anatomical sendi. Shut off the water means mematikan/menutup aliran air; avoid deciding, cutting the wrong object, or changing who acts."
+      "A pipe joint is sambungan pipa, not an anatomical sendi. Shut off the water means mematikan/menutup aliran air; avoid deciding, cutting the wrong object, or changing who acts.",
+      "Use tukang pipa or a precise equivalent for plumber; teknisi alone is generic and loses the explicit occupation. Do not replace a precise term merely to improve surface fluency."
     ],
     "target.malay": [
       "A human tour guide is pemandu pelancong or an equivalent human role, not panduan (guidance). Preserve action, people and destination.",
@@ -675,11 +679,13 @@
     ],
     "target.burmese": [
       "Retain concrete transport and occupational vocabulary, directions and boarding/disembarking actions. Avoid redundant compounds and incorrect kinship or gender; review the complete text rather than declaring a missing result verified.",
-      "For transport or unloading, verify the item and direction of transfer: baskets unloaded from a boat are not nets being set up. Preserve temporal overlap while someone stays aboard."
+      "For transport or unloading, verify the item and direction of transfer: baskets unloaded from a boat are not nets being set up. Preserve temporal overlap while someone stays aboard.",
+      "Keep nets, hooks, lines and baskets distinct. If a reverse diagnostic contradicts a plausible target, explicitly compare the source and the actual target before making any edit; a faulty reverse alone is not proof the forward translation is wrong."
     ],
     "target.swahili": [
       "Preserve distinct fruit names (orange/chungwa, pear/pea, apple/tufaha) and relative age rather than oldness, with correct human noun classes. Check per-person distributions and extra quantities.",
-      "Use chungwa for orange, not nazi (coconut); verify each named fruit, distribution and explicit relative superlative rather than reducing youngest to simply young."
+      "Use chungwa for orange, not nazi (coconut); verify each named fruit, distribution and explicit relative superlative rather than reducing youngest to simply young.",
+      "Use singular chungwa moja for one orange, machungwa for plural. Preserve youngest as a relative superlative, not merely young; keep each object and singular/plural concord."
     ],
     "target.khmer": [
       "In ordinary commercial context a receipt is proof of payment (បង្កាន់ដៃ), distinct from a certificate. Preserve exclusions from prices and the duration to keep the document.",
@@ -724,7 +730,8 @@
     ],
     "target.romanian": [
       "Distinguish instalator (plumber) from mecanic; turning the water back on is reopening/restoring the water supply, not closing it again. Verify action polarity and professional role before accepting.",
-      "For a female electrician use electriciană or an appropriate feminine expression and agreement. Preserve the exact electrical switch (întrerupător/comutator in context) and electricity interruption/restoration."
+      "For a female electrician use electriciană or an appropriate feminine expression and agreement. Preserve the exact electrical switch (întrerupător/comutator in context) and electricity interruption/restoration.",
+      "Explicit female engineers need consistent gender agreement with ingineră or an appropriate feminine role expression; a feminine pronoun alone does not repair a contradictory masculine occupational noun. Check complete sentence context."
     ],
     "target.hausa": [
       "Preserve staple grain/legume names with source-aligned Hausa terminology or an explicitly identified loanword when necessary, not unrelated fish or generic grain. Distinguish sacks from individual items and verify no-sale contrast.",
@@ -766,6 +773,15 @@
     ],
     "modern.ko-english": [
       "Korean personal name plus 의 동생 denotes that named person's younger sibling; retain both name and relationship even when another specialist candidate omits them. Dongsaeng alone does not specify sex; avoid invented pronouns, possessors or recipients."
+    ],
+    "modern.sw-english": [
+      "Swahili numeral concord prefixes change with noun class; -tatu denotes three and -wili/-bili two. Check the full phrase and use neutral English personal references unless sex is established."
+    ],
+    "target.georgian": [
+      "Check weekdays individually and preserve corrections and negative contrasts. A different day of the week is not equivalent even if an independent reverse looks fluent. Reject malformed target output."
+    ],
+    "target.lithuanian": [
+      "For bread-making context baker is kepėjas or kepėja; avoid inventions formed from unrelated cooking implements. Verify natural occupational nouns, case and each clause against the source."
     ]
   }
 }

@@ -32,6 +32,18 @@ class LexicalEvidenceTests(unittest.TestCase):
         self.assertFalse(lexical_conflicts('A librarian spoke to the secretary.', 'Thủ thư nói với thư ký.', 'Vietnamese', {'source_language':'en'}))
         self.assertFalse(lexical_conflicts('Place the cap beside the cup.', 'ढक्कन कप के पास रखें।', 'Hindi', {'source_language':'en'}))
 
+    def test_plumber_and_swahili_numbers_remain_source_bound(self):
+        en={'source_language':'en'}
+        sw={'source_language':'sw'}
+        self.assertTrue(lexical_conflicts('The plumber arrived.','Teknisi datang.','Indonesian',en))
+        self.assertFalse(lexical_conflicts('The plumber arrived.','Tukang pipa datang.','Indonesian',en))
+        self.assertFalse(lexical_conflicts('The plumber arrived.','Teknisi pipa datang.','Indonesian',en))
+        self.assertFalse(lexical_conflicts('The plumber met a technician.','Tukang pipa menemui teknisi.','Indonesian',en))
+        self.assertTrue(lexical_conflicts('Vitabu vitatu.','Two books.','English',sw))
+        self.assertFalse(lexical_conflicts('Vitabu vitatu.','Three books.','English',sw))
+        self.assertTrue(lexical_conflicts('Vitabu viwili.','Three books.','English',sw))
+        self.assertFalse(lexical_conflicts('Vitabu viwili na vikombe vitatu.','Two books and three cups.','English',sw))
+
     def test_lexical_contrasts_not_inferred_across_ambiguous_context(self):
         self.assertTrue(lexical_conflicts('Der Personalausweis fehlt.','Le passeport manque.','French',{'pair':'de-fr'}))
         self.assertFalse(lexical_conflicts('Der Personalausweis fehlt.','La carte d’identité manque.','French',{'pair':'de-fr'}))
@@ -173,6 +185,17 @@ class LexicalEvidenceTests(unittest.TestCase):
         self.assertIn('chisel',c.chat.call_args.args[1])
         # A verbatim candidate is required even if a model tries to rewrite.
         c.chat.return_value=json.dumps({'status':'draft','draft':'Unrelated candidate.','note':'Equivalent.'})
+        self.assertEqual(b._check_roundtrip_content(c,'test','Romanian',src,('draft',raw,''),r,gram,lambda:False)[:2],('uncertain',raw))
+        # Compact English verdict requires no target-language regeneration.
+        c.chat.return_value=json.dumps({'status':'uncertain','draft':'different','note':'Chisel and brush are different.'})
+        self.assertEqual(b._check_roundtrip_content(c,'test','Romanian',src,('draft',raw,''),r,gram,lambda:False)[:2],('uncertain',raw))
+        self.assertNotIn(raw,c.chat.call_args.args[1])
+        payload=json.loads(c.chat.call_args.args[1].split('TRANSLATION INPUT:\n',1)[1])
+        self.assertEqual(payload['target'],'English')
+        self.assertNotIn('candidate_a',payload)
+        c.chat.return_value=json.dumps({'status':'draft','draft':'equivalent','note':'Equivalent descriptions.'})
+        self.assertEqual(b._check_roundtrip_content(c,'test','Romanian',src,('draft',raw,''),r,gram,lambda:False)[:2],('draft',raw))
+        c.chat.return_value=json.dumps({'status':'draft','draft':'different','note':'Contradictory status.'})
         self.assertEqual(b._check_roundtrip_content(c,'test','Romanian',src,('draft',raw,''),r,gram,lambda:False)[:2],('uncertain',raw))
         # The reverse may be a paraphrase, not a material contradiction.
         c.chat.return_value=json.dumps({'status':'draft','draft':raw,'note':'Same facts and technical terms in context.'})

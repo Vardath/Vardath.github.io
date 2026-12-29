@@ -25,6 +25,36 @@ class IndependentTranslationReview(unittest.TestCase):
         self.assertEqual(data['source'],self.source)
         self.assertEqual(self.client.chat.call_args.kwargs['triad_role'],'receptionist')
         self.assertIn('not human-verified',note)
+    def test_compact_keep_preserves_exact_machine_sentence(self):
+        status,draft,note=self.review([{'status':'draft','draft':'KEEP_A','note':''}])
+        self.assertEqual((status,draft),('draft',self.raw))
+        self.assertIn('KEEP_A',self.client.chat.call_args.args[1])
+        self.assertNotIn('KEEP_A',draft)
+
+    def test_compact_selection_cannot_create_or_replace_target_text(self):
+        pack=lambda status,draft,note:json.dumps({'status':status,'draft':draft,'note':note})
+        options=('Le chat est noir.','Le chat est gris.')
+        for choice,expected in [('A',options[0]),('B',options[1]),(options[0],options[0])]:
+            self.assertEqual(b._selected_existing_candidate(pack('draft',choice,'chat'),*options),('draft',expected,'chat'))
+        self.assertEqual(b._selected_existing_candidate(pack('uncertain','B','I cannot determine it.'),*options)[0],'uncertain')
+        for choice in ('C','The cat is black.','A or B'):
+            with self.assertRaises(ValueError):b._selected_existing_candidate(pack('draft',choice,'chat'),*options)
+        with self.assertRaises(ValueError):b._selected_existing_candidate(pack('draft','A',''),*options)
+        self.assertEqual(b._parse_postedit(pack('draft','KEEP_A',''),*options)[1],options[0])
+        self.assertEqual(b._parse_postedit(pack('draft','USE_B','gris'),*options)[1],options[1])
+        with self.assertRaises(ValueError):b._parse_postedit(pack('draft','USE_B',''),*options)
+        with self.assertRaises(ValueError):b._parse_postedit(pack('draft','USE_B','reason'),options[0],None)
+        self.assertEqual(b._parse_postedit(pack('draft','Le chat est blanc.','blanc'),*options)[1],'Le chat est blanc.')
+
+    def test_compact_adjudicator_calls_source_checks_before_selecting(self):
+        source='The gate must remain closed.'
+        raw='Le portail doit rester fermé.'
+        proposed='Le portail doit rester ouvert.'
+        self.client.chat.return_value=json.dumps({'status':'draft','draft':'A','note':'remain closed, not open.'})
+        result=b._adjudicate_edit(self.client,'a','French',source,raw,proposed,None,[],lambda:False)
+        self.assertEqual(result[:2],('draft',raw))
+        self.assertIn('one uppercase letter A or B ONLY',self.client.chat.call_args.args[1])
+
     def test_correction_requires_note_and_preserves_sentence_count(self):
         revised=self.raw.replace('tasse rouge','tasse bleue')
         self.receipt['draft']=revised

@@ -67,6 +67,15 @@ def lexical_conflicts(source,target,language,receipt,*,context=None):
             contradiction(r'\bhän(?:en|elle|eltä|estä|ellä)?\b',r'\b(?:he|she|him|her|his|hers)\b',
                           'Finnish personal pronoun does not specify sex; check context',
                           except_source=r'\b(?:mies|nainen|poika|tyttö|äiti|isä|veli|sisko|sisar)\w*\b')
+        elif code=='sw':
+            # Only flag the explicit two/three contrast for a single
+            # unambiguous numeral; the full sentence remains the evidence.
+            contradiction(r'\b(?:vitatu|watatu|mitatu|matatu|tatu)\b',
+                          r'\b(?:two|2)\b','three is not two',
+                          except_source=r'\b(?:viwili|wawili|miwili|mawili|mbili)\b')
+            contradiction(r'\b(?:viwili|wawili|miwili|mawili|mbili)\b',
+                          r'\b(?:three|3)\b','two is not three',
+                          except_source=r'\b(?:vitatu|watatu|mitatu|matatu|tatu)\b')
         elif code=='hy':
             contradiction(r'(?<!\w)մատիտ\w*',r'\bfingers?\b',
                           'pencil is not a finger; check the complete Armenian word',
@@ -75,6 +84,13 @@ def lexical_conflicts(source,target,language,receipt,*,context=None):
             contradiction(r'\b(?:gedoofd|uitgedoofd)\b',r'\b(?:dimmed|dimmer|dim)\b',
                           'extinguished is not merely reduced in brightness',
                           except_source=r'\b(?:gedimd|dimmen|zwakker)\b')
+    if code=='en' and lang=='indonesian':
+        # A generic technician is not necessarily a plumber. Permit an
+        # explicit plumbing qualifier and genuine extra technician context.
+        if not find(r'\b(?:teknisi|teknisyen)\s+(?:pipa|saluran air|perpipaan)\b|\btukang\s+(?:pipa|ledeng)\b',target):
+            contradiction(r'\bplumbers?\b',r'\bteknisi\b',
+                          'generic technician loses the plumbing occupation',
+                          except_source=r'\btechnicians?\b')
     if code=='en' and lang=='vietnamese':
         contradiction(r'\blibrarians?\b',r'\bthư ký\b','librarian is not a secretary',
                       except_source=r'\bsecretar(?:y|ies)\b',except_context=False)
