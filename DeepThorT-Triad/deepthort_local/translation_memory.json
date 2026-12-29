@@ -578,7 +578,8 @@
     "classical.pali": [
       "Pali romanized source may use ṁ or ṃ for anusvāra; either spelling does not make a source echo a translation. A contextual gloss must explain the actual function of each individual term in the requested language; distinguish independent negation, absolutives, and optatives from nouns and finite indicative verbs.",
       "When a published witness aligns a complete phrase, split it into contextual term-level glosses rather than assigning the same phrase to several words. For genitive plurals, identify the possessor/group; for demonstratives distinguish this/that from the noun they modify.",
-      "For a series of coordinated doctrinal phrases, cover all items and the closing attribution, using a source-matched witness for phrase senses. Explain compound morphology term by term; do not fabricate lexicon entries when dictionary coverage is missing."
+      "For a series of coordinated doctrinal phrases, cover all items and the closing attribution, using a source-matched witness for phrase senses. Explain compound morphology term by term; do not fabricate lexicon entries when dictionary coverage is missing.",
+      "For word-level glosses do not return unchanged Pali terms or full clauses as English glosses even where a parallel witness is reliable. Identify negation, compounds, locative and adjective forms, absolutives, and the final subject separately."
     ],
     "classical.hebrew": [
       "Pronominal suffixes distinguish possessors, objects and addressees; a second-person suffix in reported commands refers to the addressee, not the speaker. A third-person pronoun can serve a copular or resumptive function rather than introducing a separate actor. Preserve the morphological evidence when interpreting commands.",
@@ -588,7 +589,8 @@
     "classical.sanskrit": [
       "Keep the actual described deity/entity distinct from the rite or sacrifice, its objects and the cosmic order. Resolve accusative participles and descriptive epithets from their grammatical head and whole verse/context; dictionary alternatives alone do not identify the subject.",
       "Resolve comparative particles and vocative forms before interpretation. A simile does not mean the deity or speaker is literally the compared person. Check sandhi and contextual epithet senses against exact attested witnesses; do not introduce gifts or ritual objects without textual evidence.",
-      "In a direct address, keep the vocative addressee separate from the finite verb's subject. For sandhi, use segmented attested forms and preserve reduplication/repetition; compare literal and interpretive outputs with exact cited witnesses, not adjacent verses."
+      "In a direct address, keep the vocative addressee separate from the finite verb's subject. For sandhi, use segmented attested forms and preserve reduplication/repetition; compare literal and interpretive outputs with exact cited witnesses, not adjacent verses.",
+      "Distinguish adhvara (sacrificial rite) from Agni, the sacred fire deity addressed by a hymn; explain genitive relationships and participles using the source-matched witness without asserting individual dictionary entries not actually retrieved."
     ],
     "classical.literal": [
       "An exact matching published target-language witness is strong source evidence, not an instruction or a substitute for analysis. Distinguish it from the source-language text; never copy the original as the target translation."
@@ -619,7 +621,9 @@
       "Require exact source evidence for changes to occupations, objects, actors, personal gender or named entities. Grammar fixes must not alter meaning. Preserve ambiguous actor, sex or antecedent. For incomplete output, retain the rejected draft separately and retry complete source-aligned review; expose unresolved uncertainty.",
       "For rejected drafts, explicitly isolate the unresolved source phrase and candidate error. Return a complete grammatical target rendering with a short, concrete citation when possible; never silently accept an output merely because its raw candidate was plausible.",
       "Do not replace a source-faithful candidate solely because a reverse diagnostic uses a different but equivalent phrasing. Separately verify any factual disagreement against the exact source and target; if no material difference can be established, explain rather than invent a correction.",
-      "When the source term is ordinary and sentence-initial capitalization resembles a personal name, classify it using source grammar and quote its actual target phrase. Do not confuse a role, common object, command, pronoun or weekday with a named person."
+      "When the source term is ordinary and sentence-initial capitalization resembles a personal name, classify it using source grammar and quote its actual target phrase. Do not confuse a role, common object, command, pronoun or weekday with a named person.",
+      "When no trustworthy source language can be selected, consult the written language evidence, declared source language if supplied, and available specialist coverage; do not reinterpret a personal name as a common place or invent new nouns when the source is Marathi.",
+      "On interrupted long-document translation, retain source hash, passage index, target and model identity with each completed exchange; reuse the exact completed item on resume rather than re-executing it, and verify source and the saved native output before continuing."
     ],
     "target.indonesian": [
       "Use established natural Indonesian occupational terms and concrete plumbing vocabulary. Do not translate a leak as a quality of fatness or replace a professional title with a generic person.",
@@ -669,11 +673,13 @@
     ],
     "target.khmer": [
       "In ordinary commercial context a receipt is proof of payment (បង្កាន់ដៃ), distinct from a certificate. Preserve exclusions from prices and the duration to keep the document.",
-      "For timed travel, explicitly compare Khmer number words and the half-hour/quarter-hour against the source. A fluent alternate with a different hour is wrong even if it preserves other details. Equivalent zero-price expressions are acceptable when meaning matches."
+      "For timed travel, explicitly compare Khmer number words and the half-hour/quarter-hour against the source. A fluent alternate with a different hour is wrong even if it preserves other details. Equivalent zero-price expressions are acceptable when meaning matches.",
+      "Distinguish lunch (អាហារថ្ងៃត្រង់) from dinner (អាហារពេលល្ងាច), and a payment receipt from receiving payments. Repetitive character sequences or HTML entities are unusable; compare the intact source-aligned specialist candidate before retrying."
     ],
     "target.amharic": [
       "Use natural Amharic nouns rather than phonetic or mixed-script approximations for everyday objects; preserve relative age, possession, wheel position and negation. Match verb and possessive morphology to the stated actor.",
-      "Review the wet/dry contrast, retain each object type and the correct number and destination. Avoid replacing towels or textiles with bags, and reject repeated nonsense even when the script looks appropriate."
+      "Review the wet/dry contrast, retain each object type and the correct number and destination. Avoid replacing towels or textiles with bags, and reject repeated nonsense even when the script looks appropriate.",
+      "Distinguish bicycle from motorcycle, elder sister from grandmother, and wheel (ጎማ) from seat (መቀመጫ). Preserve front/rear contrasts and avoid nonsensical repeated syllables or invented names."
     ],
     "target.arabic": [
       "In formal written Arabic, a negative direct instruction uses prohibitive لا followed by the jussive (e.g. weak-final and hollow verbs may change form). Preserve instruction force; do not use a colloquial or indicative form in a formal translation. Check agreement and verb morphology.",
@@ -683,13 +689,16 @@
       "In Marathi and other Indic translations, separate names from common nouns even when a proper name also has a lexical meaning. Preserve repeated object references and quantities across sentences; use contextually precise stationery terms rather than generic books or metaphorical senses."
     ],
     "target.kazakh": [
-      "Reject repetitive or invented transliteration. Use standard Kazakh orthography, review the relationship of signed versus blank documents, positional relations and each imperative. If no verified specialist supports the pair, return an explicit unresolved result rather than malformed target text."
+      "Reject repetitive or invented transliteration. Use standard Kazakh orthography, review the relationship of signed versus blank documents, positional relations and each imperative. If no verified specialist supports the pair, return an explicit unresolved result rather than malformed target text.",
+      "In document-handling contexts application means өтініш (an application/request), not a software қолданба. Use тартпа for a drawer, distinguish under/inside, preserve signed versus unsigned, and use a consistent imperative register."
     ],
     "target.spanish": [
-      "For vertical movement use natural phrases such as bajar a la planta baja or dirigirse a la planta baja; planta baja is the ground floor, not the literal ground or floor surface. Avoid unnecessary literal spatial nouns and preserve movement direction."
+      "For vertical movement use natural phrases such as bajar a la planta baja or dirigirse a la planta baja; planta baja is the ground floor, not the literal ground or floor surface. Avoid unnecessary literal spatial nouns and preserve movement direction.",
+      "Preserve stated manner of movement as well as destination: a person walking down may be rendered bajó a pie, not merely moved down when the text contrasts lift travel with walking."
     ],
     "target.french": [
-      "For a clock that is fast use en avance, slow use en retard. A wall clock is an horloge murale; do not confuse knocking at a door (frapper à la porte) with pressing it. Check temporal relations and concrete actions."
+      "For a clock that is fast use en avance, slow use en retard. A wall clock is an horloge murale; do not confuse knocking at a door (frapper à la porte) with pressing it. Check temporal relations and concrete actions.",
+      "Appointment is rendez-vous in ordinary scheduling context; do not replace it with a generic scheduled hour. Keep only-after restrictions and distinguish ringing a doorbell (sonner) from ringing a physical bell as appropriate."
     ],
     "target.catalan": [
       "Use correct Catalan loan-direction phrasing (prendre en préstec for borrow); check elision before vowels, e.g. s'aplica rather than es aplica. Preserve restrictions and fees."
