@@ -1,9 +1,0 @@
-{
-  "source_commit": "45dc0e10d377efb0f2c9ac1518a034d0d6592b4f",
-  "source_tree": "599b156eedac6a0914d92b60d05112cf58930440",
-  "setup_sha256": "880f9735df3f726e5731571f632d5eb4acf31979874b04bd0ce7067890298871",
-  "files": {
-    "ci_neural_translation_probe.py": "71b3517f390179b740183a1bb2afe3aa5a2d92defd9da3a6f0070fe5137bf2de",
-    "ci_translation_pack_acquisition.py": "498a584f81ca6d46cfe035cd955aa9a74139c7f12b3ccaf852bb00632d6ba025"
-  }
-}
