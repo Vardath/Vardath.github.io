@@ -13,6 +13,25 @@ class LexicalEvidenceTests(unittest.TestCase):
         self.assertFalse(lexical_conflicts('남동생이 왔다.','My younger brother came.','English',{'source_language':'ko'}))
         self.assertFalse(lexical_conflicts('동생이 왔다.','My younger brother came.','English',{'source_language_candidates':['ko','ja']}))
 
+    def test_specific_source_bound_person_and_object_contrasts(self):
+        cases = [
+            ('fi', 'Hän osti kirjan.', 'He bought a book.', 'They bought a book.', 'English', 'Hän on mies.'),
+            ('tr', 'Komşusuna kitap verdi.', 'He gave a book to his neighbor.', 'They gave a book to their neighbor.', 'English', 'Bir adam.'),
+            ('hy', 'Երկու մատիտ վերցրին։', 'They took two fingers.', 'They took two pencils.', 'English', None),
+            ('en', 'The librarian returned.', 'Thư ký đã trở lại.', 'Thủ thư đã trở lại.', 'Vietnamese', None),
+            ('en', 'Tighten the cap.', 'कप कसें।', 'ढक्कन कसें।', 'Hindi', None),
+            ('en', 'She bought a shirt.', "Sy koop ’n hemde.", "Sy koop ’n hemp.", 'Afrikaans', None),
+        ]
+        for code, source, bad, good, target, context in cases:
+            with self.subTest(code=code, target=target):
+                receipt={'source_language':code}
+                self.assertTrue(lexical_conflicts(source,bad,target,receipt))
+                self.assertFalse(lexical_conflicts(source,good,target,receipt))
+                if context:
+                    self.assertFalse(lexical_conflicts(source,bad,target,receipt,context=context))
+        self.assertFalse(lexical_conflicts('A librarian spoke to the secretary.', 'Thủ thư nói với thư ký.', 'Vietnamese', {'source_language':'en'}))
+        self.assertFalse(lexical_conflicts('Place the cap beside the cup.', 'ढक्कन कप के पास रखें।', 'Hindi', {'source_language':'en'}))
+
     def test_lexical_contrasts_not_inferred_across_ambiguous_context(self):
         self.assertTrue(lexical_conflicts('Der Personalausweis fehlt.','Le passeport manque.','French',{'pair':'de-fr'}))
         self.assertFalse(lexical_conflicts('Der Personalausweis fehlt.','La carte d’identité manque.','French',{'pair':'de-fr'}))

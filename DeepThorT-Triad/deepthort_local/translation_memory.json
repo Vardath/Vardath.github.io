@@ -611,11 +611,13 @@
     ],
     "target.hindi": [
       "Imperatives and prohibitions must preserve who is instructed to act; distinguish do not touch from do not let someone touch. Keep any temporal boundary and safety condition.",
-      "When translating safety instructions, maintain exact prohibition scope, completion before action, and protective equipment. Distinguish भाप (steam) from incorrect phonetic बाफ; do not change an instruction into a general observation."
+      "When translating safety instructions, maintain exact prohibition scope, completion before action, and protective equipment. Distinguish भाप (steam) from incorrect phonetic बाफ; do not change an instruction into a general observation.",
+      "In equipment contexts distinguish cap or lid (ढक्कन) from cup (कप), and loosen (ढीला करना) from completely open or remove. Match masculine कपड़ा with सूखा; preserve temporal conditions and use instructions."
     ],
     "target.vietnamese": [
       "Preserve exact occupations, titles and seniority. Distinguish a librarian from a treasurer, secretary or library assistant.",
-      "A senior professional librarian is a librarian (thủ thư), not thư ký (secretary). Distinguish professional rank from administrative support; do not invent a title. Preserve specific workplace roles in both sentences."
+      "A senior professional librarian is a librarian (thủ thư), not thư ký (secretary). Distinguish professional rank from administrative support; do not invent a title. Preserve specific workplace roles in both sentences.",
+      "For library and archive roles verify the profession against its function. Thủ thư is a librarian; thư ký is a secretary. Preserve seniority without replacing the profession."
     ],
     "modern.review": [
       "If a model echoes source text, reject that draft; review actual specialist target text on its own merits. Keep independent disagreement and incomplete output visible; do not call a response accurate merely because it is valid JSON. ",
@@ -633,19 +635,23 @@
     ],
     "target.malay": [
       "A human tour guide is pemandu pelancong or an equivalent human role, not panduan (guidance). Preserve action, people and destination.",
-      "In Malaysian Malay use syiling for a coin and wang for money; do not generalize a specific coin to currency or use Indonesian uang. A museum guide is a human pemandu, not panduan (guidance/manual)."
+      "In Malaysian Malay use syiling for a coin and wang for money; do not generalize a specific coin to currency or use Indonesian uang. A museum guide is a human pemandu, not panduan (guidance/manual).",
+      "For showing an object to a person, use menunjukkan [object] kepada [person] or the equivalent recipient construction. Do not reverse what is shown and the person who sees it."
     ],
     "target.afrikaans": [
       "Check standard Afrikaans comparative/adjective forms and native vocabulary, not mechanically imported Dutch. Retain older/younger kinship, possession, and both objects.",
-      "Use native standard adjective and comparative morphology (ouer, jonger); check lexical gender and do not add a part of the day to a weekday unless the source specifies it."
+      "Use native standard adjective and comparative morphology (ouer, jonger); check lexical gender and do not add a part of the day to a weekday unless the source specifies it.",
+      "Check countable noun number with indefinite articles. A singular cotton shirt is a katoenhemp; a plural hemde cannot agree with 'n as singular. Check the source count before accepting."
     ],
     "target.belarusian": [
       "Match adjective gender, number and case to each noun. Specifically feminine road nouns require feminine modifying adjectives, not masculine singular forms.",
-      "Check adjectival gender specifically: a feminine noun such as дарога requires corresponding feminine modifiers. Retain specific vehicle class and travel restriction."
+      "Check adjectival gender specifically: a feminine noun such as дарога requires corresponding feminine modifiers. Retain specific vehicle class and travel restriction.",
+      "Мост is masculine; use its corresponding adjective and case (вузкі мост in nominative/accusative inanimate context). Preserve west versus north and active permission rather than changing a directional side into a different part."
     ],
     "target.esperanto": [
       "Distinguish completed passive participles (-ita) from simple adjectives and use document vocabulary that preserves folder versus file; retain the original/revised distinction.",
-      "Translate architectural terms specifically; distinguish a floor plan from a general plan, drawing (desegno) from a file or unrecognized word, and folder (dosierujo) from file (dosiero)."
+      "Translate architectural terms specifically; distinguish a floor plan from a general plan, drawing (desegno) from a file or unrecognized word, and folder (dosierujo) from file (dosiero).",
+      "Use the actual supported local specialist route; if a candidate is only a correct raw engine draft without completed output, retain it for review, not as a verified translation. Konstruplano and skizaĵo preserve plan and sketch distinctions."
     ],
     "target.fijian": [
       "If unsupported local specialists lose concrete nouns, payment polarity or hospitality roles, do not publish the raw draft as verified. Use source-aligned reference-assisted review and explicitly report unresolved terms.",
@@ -656,7 +662,8 @@
     ],
     "target.basque": [
       "Use idiomatic Basque noun morphology and cases with definite articles, retaining actor, location and purpose. Check the noun and auxiliary agreement; do not accept malformed fragments.",
-      "For purpose clauses use idiomatic subjunctive or purpose morphology, and eguerdia for noon; distinguish a carpenter from unrelated nouns and a bench from a bed or chair. Check locative postpositions and noun case."
+      "For purpose clauses use idiomatic subjunctive or purpose morphology, and eguerdia for noon; distinguish a carpenter from unrelated nouns and a bench from a bed or chair. Check locative postpositions and noun case.",
+      "Distinguish bench (eserleku/aulki luze as appropriate) from table (mahai), shade (itzal) from sun (eguzki), and evening from night. Retain purpose and location without swapping participant or object."
     ],
     "target.albanian": [
       "Check noun/adjective agreement, proper-name case and the governing preposition. Retain the intended recipient rather than another person, and the source's instruction and pronoun reference."
@@ -689,7 +696,14 @@
       "For formal written Arabic, check adjective and noun agreement including indefinite direct-object accusative spelling (tanwin al-fatḥ with supporting alif when required). When a cloth means a countable piece, a phrase with قطعة is natural; preserve the definite/indefinite distinction."
     ],
     "target.english": [
-      "In Marathi and other Indic translations, separate names from common nouns even when a proper name also has a lexical meaning. Preserve repeated object references and quantities across sentences; use contextually precise stationery terms rather than generic books or metaphorical senses."
+      "In Marathi and other Indic translations, separate names from common nouns even when a proper name also has a lexical meaning. Preserve repeated object references and quantities across sentences; use contextually precise stationery terms rather than generic books or metaphorical senses.",
+      "Finnish hän does not identify sex; use a natural gender-neutral English referent. Preserve the modal ability or availability expressed by ehtiä and temporal restrictions rather than converting it to simple absence.",
+      "Turkish sibling words and reflexive possessives do not encode sex. Use neutral English pronouns and kinship terms; a correction note that acknowledges neutral meaning must apply it in the delivered draft.",
+      "In Tagalog, keep a borrowed object's identity and future return aspect; kapatid and niya do not specify sex. Distinguish payong (umbrella) from unrelated objects.",
+      "A Turkish person's name alone or a third-person possessive suffix is not evidence for he/his or she/her. For an explicitly named actor, repeat the name or use natural neutral references where necessary.",
+      "Italian possessive ambiguity is not resolved merely by sentence position. Preserve the possible possessor in a clearly labelled ambiguity note or a faithful neutral construction; do not select formal second person without supporting address context.",
+      "Armenian մատիտ is a pencil; մատ is a finger. Preserve the complete word and its inflection, not a shorter matching stem. Do not infer the sex of possessors from իր.",
+      "Danish først with a clock time conveys not until/only then; weekday plurals or recurring expressions should remain recurring. In library context afleveres means returned or handed back; inden is strictly before the stated deadline."
     ],
     "target.kazakh": [
       "Reject repetitive or invented transliteration. Use standard Kazakh orthography, review the relationship of signed versus blank documents, positional relations and each imperative. If no verified specialist supports the pair, return an explicit unresolved result rather than malformed target text.",

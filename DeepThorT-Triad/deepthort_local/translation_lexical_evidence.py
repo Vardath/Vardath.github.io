@@ -57,10 +57,34 @@ def lexical_conflicts(source,target,language,receipt,*,context=None):
                           r'\b(?:brother|sister)(?:s)?\b',
                           'sibling does not itself specify sex; check context',
                           except_source=r'\b(?:erkek|kız|kadın|adam|abi|abla|ağabey|birader)\b')
+            # A named participant and possessive suffixes are not evidence
+            # for natural gender. Only flag nearby common-person cues; the
+            # reviewer may resolve them from explicit wider context.
+            contradiction(r'\bkomşu\w*\b',r'\b(?:he|she|him|her|his|hers)\b',
+                          'neighbor and possessives do not specify sex; check context',
+                          except_source=r'\b(?:erkek|kız|kadın|adam|abi|abla|ağabey|birader|baba|anne|oğlan)\b')
+        elif code=='fi':
+            contradiction(r'\bhän(?:en|elle|eltä|estä|ellä)?\b',r'\b(?:he|she|him|her|his|hers)\b',
+                          'Finnish personal pronoun does not specify sex; check context',
+                          except_source=r'\b(?:mies|nainen|poika|tyttö|äiti|isä|veli|sisko|sisar)\w*\b')
+        elif code=='hy':
+            contradiction(r'(?<!\w)մատիտ\w*',r'\bfingers?\b',
+                          'pencil is not a finger; check the complete Armenian word',
+                          except_source=r'(?<!\w)մատ(?!իտ)\w*',except_context=False)
         elif code=='nl':
             contradiction(r'\b(?:gedoofd|uitgedoofd)\b',r'\b(?:dimmed|dimmer|dim)\b',
                           'extinguished is not merely reduced in brightness',
                           except_source=r'\b(?:gedimd|dimmen|zwakker)\b')
+    if code=='en' and lang=='vietnamese':
+        contradiction(r'\blibrarians?\b',r'\bthư ký\b','librarian is not a secretary',
+                      except_source=r'\bsecretar(?:y|ies)\b',except_context=False)
+    if code=='en' and lang=='hindi':
+        contradiction(r'\bcaps?\b',r'(?<![\w\u0900-\u097f])कप(?![\w\u0900-\u097f])',
+                      'cap is not a cup',except_source=r'\bcups?\b',except_context=False)
+    if code=='en' and lang=='afrikaans':
+        contradiction(r'\b(?:a|one)\s+(?:\w+\s+){0,3}shirt\b',r"(?<!\w)(?:['’]n|een)\s+(?:\w+\s+){0,3}(?:katoen)?hemde\b",
+                      'singular shirt needs singular target agreement',
+                      except_source=r'\bshirts\b',except_context=False)
     if code=='de' and lang in ('english','french'):
         # A sentence with both document types requires human/model analysis of
         # their roles; presence/order alone cannot tell which one is negated.
