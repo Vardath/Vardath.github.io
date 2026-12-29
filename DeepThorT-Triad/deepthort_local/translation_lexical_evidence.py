@@ -164,7 +164,19 @@ def lexical_conflicts(source,target,language,receipt,*,context=None):
     if code=='en' and lang=='hindi':
         contradiction(r'\bcaps?\b',r'(?<![\w\u0900-\u097f])कप(?![\w\u0900-\u097f])',
                       'cap is not a cup',except_source=r'\bcups?\b',except_context=False)
+    if code=='en' and lang=='icelandic':
+        contradiction(r'\bpaintings?\b',r'\bsýning(?:in|ar|um|u|una|arnar)?\b',
+                      'a physical painting is not an exhibition',
+                      except_source=r'\b(?:exhibitions?|shows?|displays?)\b')
+    if code=='en' and lang=='lithuanian':
+        # dailidės can also be genitive singular; require direct subject
+        # followed by an action verb rather than a possession construction.
+        contradiction(r'\b(?:the|a|one)\s+carpenter\b',r'\bdailidės\s+(?:nunešė|atnešė|nešė|padėjo|pastatė)\b',
+                      'singular carpenter as subject cannot become plural carpenters',
+                      except_source=r'\bcarpenters\b')
     if code=='en' and lang=='afrikaans':
+        contradiction(r'\bscarves?\b|\bscarf\b',r'\b(?:katoen)?hemp(?:de)?\b',
+                      'a scarf is not a shirt',except_source=r'\bshirts?\b')
         contradiction(r'\b(?:a|one)\s+(?:\w+\s+){0,3}shirt\b',r"(?<!\w)(?:['’]n|een)\s+(?:\w+\s+){0,3}(?:katoen)?hemde\b",
                       'singular shirt needs singular target agreement',
                       except_source=r'\bshirts\b',except_context=False)

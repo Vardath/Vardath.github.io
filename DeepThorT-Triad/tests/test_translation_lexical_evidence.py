@@ -229,4 +229,18 @@ class LexicalEvidenceTests(unittest.TestCase):
         self.assertEqual(b._check_roundtrip_content(c,'test','Romanian',src,('draft',raw,''),{**r,'roundtrip':src},gram,lambda:False)[:2],('draft',raw))
         c.chat.assert_not_called()
 
+class RecentLexicalContrasts(unittest.TestCase):
+    def test_material_object_and_number(self):
+        from deepthort_local.translation_lexical_evidence import lexical_conflicts as f
+        r={'source_language':'en'}
+        for src,bad,good,lang in [
+            ('A blue scarf lay on the chair.','n Blou hemp lê op die stoel.','n Blou serp lê op die stoel.','Afrikaans'),
+            ('The painting stayed in storage.','Sýningin var í geymslu.','Málverkið var í geymslu.','Icelandic'),
+            ('A carpenter carried a table.','Dailidės nešė stalą.','Dailidė nešė stalą.','Lithuanian'),
+        ]:
+            self.assertTrue(f(src,bad,lang,r))
+            self.assertFalse(f(src,good,lang,r))
+        self.assertFalse(f('The painting was in an exhibition.','Málverkið var á sýningu.','Icelandic',r))
+        self.assertFalse(f('The carpenter’s son carried the chair.','Dailidės sūnus nešė kėdę.','Lithuanian',r))
+        self.assertFalse(f('A shirt and a scarf were on the bench.','n Hemp en n serp was op die bank.','Afrikaans',r))
 if __name__=='__main__':unittest.main()
