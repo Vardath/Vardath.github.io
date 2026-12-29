@@ -47,6 +47,13 @@ def lexical_conflicts(source,target,language,receipt,*,context=None):
                 contradiction(r'(?<![남여])동생',r'\b(?:brother|sister)(?:s)?\b',
                               'younger sibling does not itself specify sex; check context',
                               except_source=r'남동생|여동생|남자|여자|형제|자매|형|오빠|누나|언니')
+            # With a bringing/returning verb, the place marked 에서 is
+            # the point of departure, not the destination. Only flag the
+            # English contrast when the source has no explicit destination.
+            for place,english in (('학교','school'),('사무실','office'),('도서관','library'),('역','station')):
+                if find(place+r'에서[^.!?]{0,45}(?:가져오|가져왔|돌아오|돌아왔)',source):
+                    if find(r'\b(?:brought|came|returned)\b[^.!?]{0,55}\bto\s+(?:the\s+)?'+english+r'\b',target) and not find(place+r'(?:에|으로|로)(?!서)',source):
+                        hits.append('With a motion verb, Korean 에서 marks the source/departure, not a destination. Check the place and direction.')
         elif code in ('tl','fil'):
             contradiction(r'\bkapatid\b',r'\b(?:brother|sister)(?:s)?\b',
                           'sibling does not itself specify sex; check context',
@@ -92,6 +99,10 @@ def lexical_conflicts(source,target,language,receipt,*,context=None):
                           except_source=r'\b(?:vitatu|watatu|mitatu|matatu|tatu)\b')
             contradiction(r'\b(?:embe|maembe)\b',r'\bapples?\b',
                           'mango is not an apple',except_source=r'\b(?:tufaha|matufaha)\b',except_context=False)
+            contradiction(r'\b(?:embe|maembe)\b',r'\b(?:meat|beef|mutton|pork)\b',
+                          'mango fruit is not meat',except_source=r'\bnyama\b',except_context=False)
+            contradiction(r'\b(?:kikapu|vikapu)\b',r'\b(?:bundles?|bunches?)\b',
+                          'a basket is a container, not a bundle',except_source=r'\b(?:fungu|mafungu|furushi|mafurushi)\b',except_context=False)
         elif code=='da':
             # A single inden + weekday explicitly excludes that day; by/on
             # can include it. Only compare the same calendar day.

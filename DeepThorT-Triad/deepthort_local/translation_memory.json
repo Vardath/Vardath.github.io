@@ -364,6 +364,14 @@
       {
         "pattern": "(?<![가-힣])(?:동생|가방)(?:은|는|이|을|를|의|에|도|과)?(?![가-힣])",
         "cue": "For Korean subject omissions and unmarked kinship, maintain the same actor across sentences without inventing his/her possession. A bag left behind can be 'their bag' or 'the bag' if the source leaves sex unspecified."
+      },
+      {
+        "pattern": "에서",
+        "cue": "Korean 에서 can mark the place of an action or the source of movement. With a bringing, coming or returning verb it can mean from that place. Distinguish destination 에/으로; preserve the named actor and the source's direction."
+      },
+      {
+        "pattern": "빌려\\s*주",
+        "cue": "빌려 주 and 빌려주 are spacing variants: lend to another, not merely give permanently or borrow. Preserve the recipient and unstated continuing subject; avoid switching to first person."
       }
     ],
     "nl": [
@@ -520,6 +528,14 @@
       {
         "pattern": "(?<!\\w)(?:mwalimu|walimu)(?!\\w)",
         "cue": "Mwalimu (teacher) and walimu (teachers) do not encode sex. Human subject prefixes and possessive concord do not establish masculine/feminine gender; when English requires a pronoun, use neutral wording unless the surrounding source identifies sex."
+      },
+      {
+        "pattern": "(?<!\\w)(?:embe|maembe|kikapu|vikapu)(?!\\w)",
+        "cue": "In Swahili, embe/maembe denotes mango fruit; kikapu/vikapu is a basket or baskets. Preserve the object, container and number; do not replace fruit with meat or baskets with bundles."
+      },
+      {
+        "pattern": "(?<!\\w)(?:alibakiza|akabakiza|kubakiza|bakiza|alibaki|akabaki)(?!\\w)",
+        "cue": "Bakiza means leave/reserve some remainder; it does not itself mean the item has been given away or sold. Distinguish keeping something for someone from delivering it. Swahili human subject markers do not determine sex."
       }
     ],
     "ka": [

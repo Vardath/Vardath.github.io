@@ -44,6 +44,19 @@ class LexicalEvidenceTests(unittest.TestCase):
         self.assertTrue(lexical_conflicts('Vitabu viwili.','Three books.','English',sw))
         self.assertFalse(lexical_conflicts('Vitabu viwili na vikombe vitatu.','Two books and three cups.','English',sw))
 
+    def test_swahili_crop_and_container_contrasts(self):
+        r={'source_language':'sw'}
+        self.assertTrue(lexical_conflicts('Vikapu vya maembe.','Bundles of meat.','English',r))
+        self.assertFalse(lexical_conflicts('Vikapu vya maembe.','Baskets of mangoes.','English',r))
+        self.assertFalse(lexical_conflicts('Maembe na nyama.','Mangoes and meat.','English',r))
+        self.assertFalse(lexical_conflicts('Vikapu na mafungu.','Baskets and bundles.','English',r))
+
+    def test_korean_motion_direction(self):
+        r={'source_language':'ko'}
+        self.assertTrue(lexical_conflicts('도서관에서 책을 가져왔다.','They brought a book to the library.','English',r))
+        self.assertFalse(lexical_conflicts('도서관에서 책을 가져왔다.','They brought a book from the library.','English',r))
+        self.assertFalse(lexical_conflicts('집에서 학교로 가져왔다.','They brought it to school.','English',r))
+
     def test_lexical_contrasts_not_inferred_across_ambiguous_context(self):
         self.assertTrue(lexical_conflicts('Der Personalausweis fehlt.','Le passeport manque.','French',{'pair':'de-fr'}))
         self.assertFalse(lexical_conflicts('Der Personalausweis fehlt.','La carte d’identité manque.','French',{'pair':'de-fr'}))
