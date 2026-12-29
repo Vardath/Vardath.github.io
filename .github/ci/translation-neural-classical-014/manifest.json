@@ -1,0 +1,10 @@
+{
+  "source_commit": "91f9048f19ae59cf4ba7d431d2bdd11ef5e356a3",
+  "source_tree": "0d63f2758b14a8262b3030c996b36107ebf24abe",
+  "setup_sha256": "f21e9f18175c3772f4a6b7582f2dce1d377f7e54d14beeec3997008cc46fd4e8",
+  "files": {
+    "reviewed_classical_source.py": "ec5472957803a8dfe2c60d8086017e004fc433086c368a09a03abf4624466c38",
+    "ci_translation_repair_provision.py": "c7eab34a44a7d7620d0faeb79b251ec29c5011183beaf9d05dd9309e2e59a65c",
+    "ci_native_classical_reviewed.py": "6a2862f9cfaa605d258056739eaf069f479190cd8c6f678079a4a5c2eb3fa117"
+  }
+}
