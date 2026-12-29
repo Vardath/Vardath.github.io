@@ -1,0 +1,905 @@
+{
+  "schema": 1,
+  "purpose": "Reviewed, context-dependent linguistic cues for recurring translation difficulties. Not a cache of acceptance answers, not automatic substitutions.",
+  "languages": {
+    "af": [
+      {
+        "pattern": "(?<!\\w)nog nie(?!\\w)",
+        "cue": "not yet; preserve incomplete aspect and any clause-final negation"
+      },
+      {
+        "pattern": "(?<!\\w)nie\\s+[^.!?]{1,70}\\s+nie(?!\\w)",
+        "cue": "Afrikaans bipartite negation normally expresses one negation, not two cancelling negatives"
+      }
+    ],
+    "ca": [
+      {
+        "pattern": "(?<!\\w)manllev\\w*",
+        "cue": "borrow or take on loan; check the direction of transfer"
+      },
+      {
+        "pattern": "(?<!\\w)prestar\\w*",
+        "cue": "lend or provide a service; distinguish lending an object from borrowing it"
+      },
+      {
+        "pattern": "(?<!\\w)encara no(?!\\w)",
+        "cue": "not yet; preserve both negation and temporal aspect"
+      }
+    ],
+    "de": [
+      {
+        "pattern": "(?<!\\w)Personalausweis(?:es|e|en)?(?!\\w)",
+        "cue": "identity card, not passport"
+      },
+      {
+        "pattern": "(?<!\\w)Reisepass(?:es|e|en)?(?!\\w)",
+        "cue": "passport, not identity card"
+      },
+      {
+        "pattern": "(?<!\\w)Schwester(?:n)?(?!\\w)",
+        "cue": "sister, or nurse in occupational context"
+      },
+      {
+        "pattern": "(?<!\\w)Bruder(?:s)?(?!\\w)",
+        "cue": "brother"
+      },
+      {
+        "pattern": "(?<!\\w)erst dann(?!\\w)",
+        "cue": "only then; preceding restriction matters"
+      },
+      {
+        "pattern": "(?<!\\w)Personalausweis(?:es|e|en)?(?!\\w)",
+        "cue": "Personalausweis is a national identity card, distinct from a Reisepass (passport). Preserve original-versus-copy document requirements."
+      }
+    ],
+    "en": [
+      {
+        "pattern": "(?<!\\w)only then(?!\\w)",
+        "cue": "action takes place only after preceding event"
+      },
+      {
+        "pattern": "(?<!\\w)not yet(?!\\w)",
+        "cue": "state has not occurred so far, not never"
+      },
+      {
+        "pattern": "(?<!\\w)until(?!\\w)",
+        "cue": "preserve the temporal boundary and whether the previous state continues until it"
+      },
+      {
+        "pattern": "(?<!\\w)borrow(?:ed|s|ing)?(?!\\w)",
+        "cue": "receive temporarily, not lend or buy"
+      },
+      {
+        "pattern": "(?<!\\w)lent(?!\\w)",
+        "cue": "give temporarily, not borrow or gift"
+      },
+      {
+        "pattern": "(?<!\\w)twice(?!\\w)",
+        "cue": "two times exactly; not merely again or repeatedly without a number"
+      },
+      {
+        "pattern": "(?<!\\w)(?:cardboard|wooden|metal|glass|plastic)(?!\\w)",
+        "cue": "preserve the material specified for an object; do not replace a material-qualified noun with a generic object"
+      },
+      {
+        "pattern": "(?<!\\w)(?:dry|dries|dried|drying)(?!\\w)",
+        "cue": "retain drying as an action or state where explicitly stated; do not omit it during a sequence"
+      },
+      {
+        "pattern": "(?<!\\w)(?:each|every|both|neither|either)(?!\\w)",
+        "cue": "preserve the intended quantifier and scope; distinguish both from either or neither"
+      },
+      {
+        "pattern": "(?<!\\w)(?:bean|beans|maize|corn|wheat|lentils?|sorghum|rice|peas?|barley|millet)(?!\\w)",
+        "cue": "Preserve the exact crop or food species and any count, variety, or distinction between different crops. Do not substitute a more familiar crop in the target culture."
+      },
+      {
+        "pattern": "(?<!\\w)(?:lost|lose|loses|losing|mislaid|missing)(?!\\w)",
+        "cue": "Distinguish losing or misplacing possession from intentionally putting something away, giving it away, or destroying it."
+      },
+      {
+        "pattern": "(?<!\\w)promis(?:e|ed|es|ing)(?!\\w)",
+        "cue": "A promise is a commitment, not merely a statement of future possibility. Preserve who made it and to whom."
+      },
+      {
+        "pattern": "(?<!\\w)(?:child|children|person|people|visitor|visitors|passenger|passengers)(?!\\w)",
+        "cue": "Keep singular and plural referents distinct, with the target language's appropriate noun number and agreeing adjectives or verbs. Do not infer a person's sex from an unmarked noun."
+      },
+      {
+        "pattern": "(?<!\\w)(?:half past|quarter past|quarter to)(?!\\w)",
+        "cue": "Compute the clock time before translating: half past H is H:30, quarter past H is H:15, quarter to H is the preceding hour at :45. Preserve the source time, not an approximate local idiom."
+      },
+      {
+        "pattern": "(?<!\\w)(?:free of charge|for free|without pay(?:ing|ment)?|free)(?!\\w)",
+        "cue": "When a fee, fare, ticket or service is involved, distinguish zero price from freedom/liberty, availability, or exemption from other restrictions."
+      },
+      {
+        "pattern": "(?<!\\w)(?:museum|library|archive|archives|manuscript|manuscripts)(?!\\w)",
+        "cue": "Use the target language's natural, established vocabulary rather than hybrid English roots with target inflection. Apply written grammatical number and case consistently to nouns and their modifiers."
+      },
+      {
+        "pattern": "(?<!\\w)(?:did not|does not|must not|cannot|can't|never)(?!\\w)",
+        "cue": "Preserve the polarity and exact scope of negation. Distinguish absence, prohibition, failure to act and inability, especially when different clauses contrast positive and negative actions."
+      },
+      {
+        "pattern": "(?<!\\w)(?:rear|front|left|right|upper|lower)(?!\\w)",
+        "cue": "When describing an object's location or parts, preserve orientation and the exact named part rather than substituting another component."
+      },
+      {
+        "pattern": "(?<!\\w)(?:librarian|assistant|supervisor|manager|director|head|chief)(?!\\w)",
+        "cue": "Preserve occupations and levels of responsibility exactly; distinguish head librarian, library assistant, secretary, treasurer and other roles. Resolve head/chief in context rather than treating it as a literal body part."
+      },
+      {
+        "pattern": "(?<!\\w)(?:tap|faucet|washer|washers)(?!\\w)",
+        "cue": "In plumbing, a tap/faucet is the water outlet, distinct from an internal valve; a rubber washer is a sealing ring or gasket, not a washing machine, stamp, plug or generic tooling. Use established target vocabulary for the actual component."
+      },
+      {
+        "pattern": "(?<!\\w)(?:litres?|liters?|kilograms?|grams?|millilitres?|milliliters?)(?!\\w)",
+        "cue": "Preserve each exact numerical quantity and physical unit, including measurement ratios. A litre is volume, not a metre or length; never silently convert or invent a unit."
+      },
+      {
+        "pattern": "(?<!\\w)(?:drawer|drawers|forms?|shelves|shelf)(?!\\w)",
+        "cue": "Distinguish a pull-out drawer from a shelf; in a paperwork context, a signed form is a document, not a geometric shape. Preserve the source's inventory and instructions."
+      },
+      {
+        "pattern": "(?<!\\w)(?:coat|coats|downstairs|upstairs)(?!\\w)",
+        "cue": "Keep the named garment type and floor level or direction of travel; downstairs/upstairs means to a lower/higher storey, not merely general motion down/up."
+      },
+      {
+        "pattern": "(?<!\\w)(?:clock|clocks|knock|knocked|knocking)(?!\\w)",
+        "cue": "Distinguish a wall clock from a wristwatch; in a door context knock means strike the door to attract attention, not press a doorbell or push against the door. If a timepiece is slow, its indicated time is behind actual time."
+      },
+      {
+        "pattern": "(?<!\\w)(?:plumber|plumbers|guide|guides|host|hosts)(?!\\w)",
+        "cue": "Distinguish occupations and people from abstractions, replacements, manuals, commands or guests. In the stated professional role, plumber repairs pipes, and a guide is a person who leads visitors."
+      },
+      {
+        "pattern": "(?<!\\w)(?:plate|plates|fruit|fruits|blanket|blankets)(?!\\w)",
+        "cue": "Preserve concrete objects and food categories: tableware plates, fruit, bedding blanket, not generic preparations, snacks, sheets or payments. Check target pronoun agreement with the actual noun."
+      },
+      {
+        "pattern": "(?<!\\w)(?:corrected|sketch|sketches|folder|folders)(?!\\w)",
+        "cue": "Corrected describes a completed revision, distinct from merely correct. In document context distinguish a folder from an individual file and a sketch from a final diagram."
+      },
+      {
+        "pattern": "(?<!\\w)(?:umbrella|umbrellas|aunt|aunts|storm|storms)(?!\\w)",
+        "cue": "Preserve exact countable umbrella, kinship aunt and weather storm rather than substituting unrelated garments, relatives or events; retain who borrowed, damaged, or returned the object."
+      },
+      {
+        "pattern": "(?<!\\w)(?:switch|switches|electrician|electricians|power)(?!\\w)",
+        "cue": "In electrical-work context distinguish a physical switch from changing/alternating, and shutting/restoring electricity from generic power or authority. Preserve stated professional role and person gender across clauses."
+      },
+      {
+        "pattern": "(?<!\\w)(?:pond|ponds|waterfall|waterfalls)(?!\\w)",
+        "cue": "Maintain water-body type: small standing water versus a falling stream or large artificial reservoir."
+      }
+    ],
+    "eo": [
+      {
+        "pattern": "(?<!\\w)ankoraŭ\\s+ne(?!\\w)",
+        "cue": "not yet; retain negation and temporal aspect"
+      },
+      {
+        "pattern": "(?<!\\w)prunt(?:i|as|is|os|u|us)(?!\\w)",
+        "cue": "lend or borrow depending on direction and phrasing; resolve agent and recipient from syntax"
+      }
+    ],
+    "es": [
+      {
+        "pattern": "(?<!\\w)pedir prestad[oa]s?(?!\\w)",
+        "cue": "ask to borrow, rather than offer to lend"
+      },
+      {
+        "pattern": "(?<!\\w)todavía no(?!\\w)",
+        "cue": "not yet; preserve elapsed-time meaning"
+      },
+      {
+        "pattern": "(?<!\\w)hasta que(?!\\w)",
+        "cue": "until; preserve the condition or time boundary"
+      }
+    ],
+    "fi": [
+      {
+        "pattern": "(?<!\\w)hän(?:en|elle|eltä|essä|et|estä|ellä)?(?!\\w)",
+        "cue": "third-person singular personal pronoun has no grammatical sex; keep neutral unless the wider source explicitly supplies sex"
+      },
+      {
+        "pattern": "(?<!\\w)vasta(?!\\w)",
+        "cue": "in a temporal expression can indicate only then, not until, or as late as; preserve the restriction rather than a bare time"
+      },
+      {
+        "pattern": "(?<!\\w)vielä(?!\\w)",
+        "cue": "still or yet, according to polarity and context"
+      },
+      {
+        "pattern": "(?<!\\w)(?:hän|vasta)(?!\\w)",
+        "cue": "Finnish hän is gender-neutral unless context establishes a named individual's gender; prefer singular they for an unspecified person. Preserve promise, future possibility and the restriction expressed by vasta (not until/only then)."
+      }
+    ],
+    "fr": [
+      {
+        "pattern": "(?<!\\w)emprunt\\w*",
+        "cue": "borrow or take on loan in a lending context; distinguish the lender from the borrower"
+      },
+      {
+        "pattern": "(?<!\\w)prêt(?:er|e|ent|ait|é|ée)(?!\\w)",
+        "cue": "lend or loan when used as a verb; distinguish from the adjective meaning ready"
+      },
+      {
+        "pattern": "(?<!\\w)ne\\s+[^.!?]{1,50}\\s+que(?!\\w)",
+        "cue": "may express restriction (only), rather than ordinary negation; resolve from syntax"
+      },
+      {
+        "pattern": "(?<!\\w)(?:lui|leur)(?!\\w)",
+        "cue": "Indirect object pronouns can indicate the recipient of an action; resolve the antecedent from context. When translating into German or another case-marking language, mark the recipient and direct object according to their distinct grammatical roles."
+      },
+      {
+        "pattern": "(?<!\\w)(?:avait beau|a beau|avoir beau)(?!\\w)",
+        "cue": "Avoir beau followed by an infinitive is concessive: despite doing or knowing something, or no matter how much. Do not interpret beau as physical beauty."
+      },
+      {
+        "pattern": "(?<!\\w)(?:agricultrice|directrice|vendeuse|institutrice)(?!\\w)",
+        "cue": "These feminine occupation nouns explicitly indicate a female referent. Preserve this information where relevant, using a natural female-marked or contextually explicit expression in the target."
+      }
+    ],
+    "id": [
+      {
+        "pattern": "(?<!\\w)adik(?:nya|ku|mu)?(?!\\w)",
+        "cue": "younger sibling; sex unspecified by this term"
+      },
+      {
+        "pattern": "(?<!\\w)kakak(?:nya|ku|mu)?(?!\\w)",
+        "cue": "older sibling; sex unspecified by this term"
+      },
+      {
+        "pattern": "(?<!\\w)saudara(?:nya|ku|mu)?(?!\\w)",
+        "cue": "sibling/relative or form of address; sex not inherent"
+      },
+      {
+        "pattern": "(?<!\\w)belum(?!\\w)",
+        "cue": "not yet, rather than never or already"
+      },
+      {
+        "pattern": "(?<!\\w)masih(?!\\w)",
+        "cue": "still, continuing state"
+      },
+      {
+        "pattern": "(?<!\\w)meminjamkan(?!\\w)",
+        "cue": "lend to another, not borrow or give permanently"
+      },
+      {
+        "pattern": "(?<!\\w)meminjam(?!\\w)",
+        "cue": "borrow, not lend to another"
+      },
+      {
+        "pattern": "(?<!\\w)(?:kakak|adik)(?:nya|ku|mu)?(?!\\w)",
+        "cue": "Kakak and adik identify an older and younger sibling respectively without sex unless further specified. Preserve relative age and avoid assigning gender."
+      },
+      {
+        "pattern": "(?<!\\w)(?:kakak|adik)nya(?!\\w)",
+        "cue": "The suffix -nya is a third-person possessive or anaphoric suffix; it does not mean his rather than her. Use their or another neutral phrase when the source does not identify the possessor's sex."
+      },
+      {
+        "pattern": "(?<!\\w)tetangganya(?!\\w)",
+        "cue": "Neighbor with third-person possessive suffix; no grammatical gender and no plural unless context supplies it."
+      }
+    ],
+    "it": [
+      {
+        "pattern": "(?<!\\w)vicina(?!\\w)",
+        "cue": "female neighbor when used as a personal noun; distinguish female referent from the nearby adjective"
+      },
+      {
+        "pattern": "(?<!\\w)(?:la|una|sua)\\s+collega(?!\\w)",
+        "cue": "female colleague; article or possessive marks the referent, not the spelling of collega alone"
+      },
+      {
+        "pattern": "(?<!\\w)ritrovare(?!\\w)",
+        "cue": "find again or recover; do not invent ownership"
+      },
+      {
+        "pattern": "(?<!\\w)entro(?!\\w)",
+        "cue": "With a deadline, by/no later than the stated limit (inclusive); do not narrow it to strictly before. In another context it may mean within."
+      },
+      {
+        "pattern": "(?<!\\w)prima di(?!\\w)",
+        "cue": "Before; distinguish this strict earlier-than relation from an inclusive deadline expressed with entro."
+      },
+      {
+        "pattern": "(?<!\\w)(?:suo|sua|suoi|sue)(?!\\w)",
+        "cue": "Italian possessives agree with the possessed noun, not the possessor's sex; may mean his/her/their or formal your depending on context. Preserve ambiguity without inventing the speaker or changing the clause's continuing subject."
+      },
+      {
+        "pattern": "(?<!\\w)(?:suo|sua|suoi|sue)(?!\\w)",
+        "cue": "Italian possessive suo/sua agrees with the possessed noun, not the sex of the possessor. Retain uncertainty about the possessor while preserving an explicitly female person marked by the noun and participle."
+      }
+    ],
+    "ja": [
+      {
+        "pattern": "だけを",
+        "cue": "restrict the object marked by を; do not move the restriction onto an unrelated direction or destination"
+      },
+      {
+        "pattern": "まで",
+        "cue": "may mark an endpoint or until; preserve the boundary"
+      },
+      {
+        "pattern": "まだ",
+        "cue": "still or yet depending on polarity; preserve temporal aspect"
+      }
+    ],
+    "ko": [
+      {
+        "pattern": "동생",
+        "cue": "younger sibling; sex unspecified unless another word supplies it"
+      },
+      {
+        "pattern": "남동생",
+        "cue": "younger brother explicitly male"
+      },
+      {
+        "pattern": "여동생",
+        "cue": "younger sister explicitly female"
+      },
+      {
+        "pattern": "오빠",
+        "cue": "older brother of female speaker (also familiar address)"
+      },
+      {
+        "pattern": "(?<![가-힣])형(?=은|는|이|가|을|를|에게|의|과|도|만|께|\\W|$)",
+        "cue": "older brother of male speaker when used as kinship term"
+      },
+      {
+        "pattern": "언니",
+        "cue": "older sister of female speaker (also familiar address)"
+      },
+      {
+        "pattern": "누나",
+        "cue": "older sister of male speaker"
+      },
+      {
+        "pattern": "빌려주",
+        "cue": "lend to another; distinguish borrow"
+      },
+      {
+        "pattern": "아직",
+        "cue": "still or yet; preserve accompanying polarity"
+      },
+      {
+        "pattern": "(?<!\\w)동생(?:은|이|을|의|과|에게|도)?(?!\\w)",
+        "cue": "동생 means younger sibling, not necessarily brother or sister. Korean frequently omits continuing subjects; avoid switching the actor to I or another person without contextual evidence."
+      },
+      {
+        "pattern": "(?<![가-힣])(?:동생|가방)(?:은|는|이|을|를|의|에|도|과)?(?![가-힣])",
+        "cue": "For Korean subject omissions and unmarked kinship, maintain the same actor across sentences without inventing his/her possession. A bag left behind can be 'their bag' or 'the bag' if the source leaves sex unspecified."
+      },
+      {
+        "pattern": "에서",
+        "cue": "Korean 에서 can mark the place of an action or the source of movement. With a bringing, coming or returning verb it can mean from that place. Distinguish destination 에/으로; preserve the named actor and the source's direction."
+      },
+      {
+        "pattern": "빌려\\s*주",
+        "cue": "빌려 주 and 빌려주 are spacing variants: lend to another, not merely give permanently or borrow. Preserve the recipient and unstated continuing subject; avoid switching to first person."
+      },
+      {
+        "pattern": "잡지",
+        "cue": "잡지 denotes a magazine or periodical; distinguish from 책 (book). A counted publication must retain its type as well as its number."
+      },
+      {
+        "pattern": "공책",
+        "cue": "공책 denotes a notebook or exercise book; preserve its function rather than replacing it with an ordinary book or magazine."
+      }
+    ],
+    "nl": [
+      {
+        "pattern": "(?<!\\w)gedoofd(?!\\w)",
+        "cue": "extinguished or put out, not merely dimmed"
+      },
+      {
+        "pattern": "(?<!\\w)nog niet(?!\\w)",
+        "cue": "not yet; preserve incomplete aspect"
+      },
+      {
+        "pattern": "(?<!\\w)(?:planten|plant(?:en|te|ten|t)?|geplant)(?!\\w)",
+        "cue": "In a gardening or orchard context, plant/planted means putting plants in soil. Distinguish the planning verb plannen and gepland; do not replace an accurate literal action with a similar-looking word."
+      },
+      {
+        "pattern": "(?<!\\w)(?:plannen|pland(?:e|en)?|gepland)(?!\\w)",
+        "cue": "When used of an intention or arrangement, this is plan/planned, not planting in soil."
+      }
+    ],
+    "th": [
+      {
+        "pattern": "ส่วน",
+        "cue": "can introduce a contrast or alternate topic in discourse; do not omit a contrast when supported by the syntax"
+      }
+    ],
+    "tl": [
+      {
+        "pattern": "(?<!\\w)kapatid(?:ng|an|in)?(?!\\w)",
+        "cue": "sibling; sex unspecified unless explicitly qualified"
+      },
+      {
+        "pattern": "(?<!\\w)(?:siya|niya|kaniya|kanya)(?!\\w)",
+        "cue": "third-person pronouns are not sex-specific; preserve source ambiguity"
+      },
+      {
+        "pattern": "(?<!\\w)hindi\\s+pa(?!\\w)",
+        "cue": "not yet; preserve negation and incomplete aspect"
+      },
+      {
+        "pattern": "(?<!\\w)(?:kapatid|niya)(?!\\w)",
+        "cue": "Tagalog kapatid is sibling regardless of sex and niya is a gender-neutral pronoun. Preserve who owns or returns something and the future aspect; don't infer gender from a relative's name."
+      },
+      {
+        "pattern": "(?<!\\w)hiniram(?!\\w)",
+        "cue": "Completed borrowing (receive a loan); not lending outward. The capitalized form at sentence start is an ordinary finite verb."
+      },
+      {
+        "pattern": "(?<!\\w)ibabalik(?!\\w)",
+        "cue": "Future return or bringing back; preserve the actor and what is returned."
+      },
+      {
+        "pattern": "(?<!\\w)silid[- ]aklatan(?!\\w)",
+        "cue": "Library or reading room, not a bookshelf (istante)."
+      }
+    ],
+    "tr": [
+      {
+        "pattern": "(?<!\\w)kardeş\\w*",
+        "cue": "sibling, or familiar address; sex and relative age not inherent without explicit context"
+      },
+      {
+        "pattern": "(?<!\\w)(?:o|onu|onun|ona|ondan)(?!\\w)",
+        "cue": "Turkish third-person pronoun has no grammatical sex; use a neutral English referent unless explicit wording supplies sex"
+      },
+      {
+        "pattern": "(?<!\\w)komşu\\w*",
+        "cue": "neighbor; neither this noun nor Turkish possessive suffixes identify a person as male or female"
+      },
+      {
+        "pattern": "(?<!\\w)geri\\s+al\\w*",
+        "cue": "take back or retrieve, not return an item to someone else; Turkish verb inflection does not identify sex"
+      },
+      {
+        "pattern": "(?<!\\w)(?:kardeş\\w*|kendi\\w*)(?!\\w)",
+        "cue": "Turkish kardeş is gender-neutral sibling without an explicit gender modifier, and reflexive kendisi does not establish sex. Keep the participant and ownership neutral across sentences."
+      },
+      {
+        "pattern": "(?<!\\w)(?:komşu\\w*|onun|kendi\\w*)(?!\\w)",
+        "cue": "Turkish nouns and third-person possessive suffixes do not encode grammatical gender. Do not justify he/his or she/her merely by calling a Turkish noun masculine/feminine. Preserve a proper name or use neutral pronouns unless the surrounding context establishes gender."
+      }
+    ],
+    "vi": [
+      {
+        "pattern": "(?<!\\w)chị gái(?!\\w)",
+        "cue": "older sister explicitly female"
+      },
+      {
+        "pattern": "(?<!\\w)anh trai(?!\\w)",
+        "cue": "older brother explicitly male"
+      },
+      {
+        "pattern": "(?<!\\w)em gái(?!\\w)",
+        "cue": "younger sister explicitly female"
+      },
+      {
+        "pattern": "(?<!\\w)em trai(?!\\w)",
+        "cue": "younger brother explicitly male"
+      },
+      {
+        "pattern": "(?<!\\w)chưa(?!\\w)",
+        "cue": "not yet in declarative negative usage; preserve temporal aspect"
+      },
+      {
+        "pattern": "(?<!\\w)vẫn(?!\\w)",
+        "cue": "still, continuing state"
+      },
+      {
+        "pattern": "(?<!\\w)đã(?!\\w)",
+        "cue": "past/completed aspect according to context"
+      }
+    ],
+    "el": [
+      {
+        "pattern": "(?<!\\w)(?:τον|την|το|τους|τις|τα)(?!\\w)",
+        "cue": "Articles and unstressed object pronouns mark case, gender and number. Resolve their function and antecedent from the surrounding syntax. Do not introduce a plural referent for an explicitly singular noun."
+      }
+    ],
+    "ru": [
+      {
+        "pattern": "(?<!\\w)(?:они|их|им|ими|них|ним|ними)(?!\\w)",
+        "cue": "These are plural personal-pronoun forms (including genitive/possessive constructions). Preserve number and resolve the real antecedent; do not substitute a singular actor."
+      },
+      {
+        "pattern": "(?<!\\w)паром\\w*",
+        "cue": "Паром and inflected forms denote a ferry, not any generic ship. Preserve the vessel type and passenger transport context."
+      }
+    ],
+    "ur": [
+      {
+        "pattern": "(?<!\\w)(?:نے|کو|سے|کا|کی|کے)(?!\\w)",
+        "cue": "Resolve actor, recipient, source and possession from grammar and context. Preserve modern people's actual names by transliteration, not a translated or religious cognate unless the source explicitly calls for it."
+      }
+    ],
+    "pt": [
+      {
+        "pattern": "(?<!\\w)(?:descobriu|conseguiu|tentou|voltou|chegou|disse)(?!\\w)",
+        "cue": "Portuguese often omits an already established subject. Resolve the actor from the surrounding passage, including gender if explicitly established; do not default to masculine because the new clause has no subject pronoun."
+      }
+    ],
+    "is": [
+      {
+        "pattern": "(?<!\\w)(?:skila|skilum|skilið|skilaði|skilað)(?!\\w)",
+        "cue": "In a library, loan, or possession context, skila means return or hand back; distinguish it from skilja (understand). Check the noun's case and governing verb."
+      },
+      {
+        "pattern": "(?<!\\w)(?:bók|bókin|bækur|bókum|bókunum|bækurnar)(?!\\w)",
+        "cue": "Forms of bók mean book(s). In particular bókunum can mean the books in definite dative plural; do not automatically read it as bookings/reservations."
+      },
+      {
+        "pattern": "(?<!\\w)(?:lána\\w*|fyrir)(?!\\w)",
+        "cue": "Translate Icelandic borrowing phrases idiomatically: fá eitthvað lánað denotes borrowing or getting something on loan. Distinguish fyrir + past time (ago) from duration of a loan; require grammatical English."
+      }
+    ],
+    "mr": [
+      {
+        "pattern": "(?<!\\w)[\\u0900-\\u097f]+ने(?!\\w)",
+        "cue": "The Marathi ergative agent suffix ने does not identify the agent as male or female. Past verb agreement can reflect the object instead. Avoid adding gendered English pronouns or possessives for an ambiguous named person."
+      }
+    ],
+    "sw": [
+      {
+        "pattern": "(?<!\\w)(?:mgeni|wageni|yeye|lake|yake)(?!\\w)",
+        "cue": "Swahili noun classes and concord do not specify human sex. Mgeni is a guest/visitor; possessive forms agree with the possessed noun, not the possessor's sex. Use gender-neutral English unless explicitly indicated."
+      },
+      {
+        "pattern": "(?<!\\w)(?:mwalimu|walimu)(?!\\w)",
+        "cue": "Mwalimu (teacher) and walimu (teachers) do not encode sex. Human subject prefixes and possessive concord do not establish masculine/feminine gender; when English requires a pronoun, use neutral wording unless the surrounding source identifies sex."
+      },
+      {
+        "pattern": "(?<!\\w)(?:embe|maembe|kikapu|vikapu)(?!\\w)",
+        "cue": "In Swahili, embe/maembe denotes mango fruit; kikapu/vikapu is a basket or baskets. Preserve the object, container and number; do not replace fruit with meat or baskets with bundles."
+      },
+      {
+        "pattern": "(?<!\\w)(?:alibakiza|akabakiza|kubakiza|bakiza|alibaki|akabaki)(?!\\w)",
+        "cue": "Bakiza means leave/reserve some remainder; it does not itself mean the item has been given away or sold. Distinguish keeping something for someone from delivering it. Swahili human subject markers do not determine sex."
+      },
+      {
+        "pattern": "(?<!\\w)(?:pera|mapera)(?!\\w)",
+        "cue": "Pera/mapera denotes guava fruit, not pear, maize, wheat or mango. Retain the fruit type and the count of its containers."
+      },
+      {
+        "pattern": "(?<!\\w)(?:mkulima|wakulima)(?!\\w)",
+        "cue": "Mkulima/wakulima denotes farmer/farmers as an occupation; initial capitalisation does not turn it into a personal name. Translate as a common noun unless context establishes a name."
+      },
+      {
+        "pattern": "(?<!\\w)(?:aliuza|akauza|waliuza|wakauza)(?!\\w)",
+        "cue": "Aliuza/akauza and plural forms are finite verbs meaning sold/and sold; subject concord does not establish sex. Do not treat initial capitalisation as a proper name."
+      },
+      {
+        "pattern": "(?<!\\w)(?:vinne|vitano|sita|viwili)(?!\\w)",
+        "cue": "Vinne is four; vitano is five; sita is six; viwili is two. Keep each numeral attached to its own noun and action; distinguish sold quantities from stored remainder."
+      },
+      {
+        "pattern": "(?<!\\w)kwa\\s+jirani(?!\\w)",
+        "cue": "Kwa jirani can mean for or to/at a neighbor depending on the verb; with a retained remainder, distinguish keeping it for the neighbor from an already completed delivery."
+      }
+    ],
+    "ka": [
+      {
+        "pattern": "(?<!\\w)(?:მან|მისი|ის|მას)(?!\\w)",
+        "cue": "Georgian third-person personal pronouns and possessives lack gender. Preserve ambiguity about gender and antecedent when the source does not disambiguate; don't choose an actor simply because of the previous noun."
+      }
+    ],
+    "lt": [
+      {
+        "pattern": "(?<!\\w)kvietin\\w*",
+        "cue": "Kvietinis and its inflections mean wheat-based, not sourdough; distinguish grain type from leavening or fermentation method."
+      },
+      {
+        "pattern": "(?<!\\w)rugini\\w*",
+        "cue": "Ruginis and its inflections denote rye-based material, distinct from wheat, pea, and other flours. Preserve the type of grain even if the reverse diagnostic replaces it."
+      }
+    ],
+    "he": [
+      {
+        "pattern": "(?<!\\w)(?:אותה|אותו|עליה|עליו)(?!\\w)",
+        "cue": "Hebrew object pronoun gender can refer to an inanimate antecedent. Translate as it/its in English for objects rather than her/him; track the exact antecedent."
+      },
+      {
+        "pattern": "אסור",
+        "cue": "For Hebrew prohibition אסור with a temporal limit, distinguish not permitted before a stated time from other negative meanings. Keep the object and its location; feminine object agreement may refer to an inanimate object."
+      }
+    ],
+    "hy": [
+      {
+        "pattern": "(?<!\\w)(?:իր|նա|նրա|նրան)(?!\\w)",
+        "cue": "Armenian third-person forms and reflexive possessive իր do not encode biological sex. Keep named subjects and ownership without adding a gendered pronoun unless the source supplies it."
+      },
+      {
+        "pattern": "իր",
+        "cue": "For Armenian, preserve proper name forms without attaching the inflectional definite article; possessive իր is gender-neutral. Do not assign a friend's or possessor's sex where the source does not specify it."
+      }
+    ],
+    "da": [
+      {
+        "pattern": "(?<!\\w)først(?!\\w)",
+        "cue": "With a clock time, Danish først means not until/only at that time, not a first item in a sequence. Distinguish next weekday from the immediately upcoming one where the source does so."
+      },
+      {
+        "pattern": "(?<!\\w)(?:torsdag\\w*|først)(?!\\w)",
+        "cue": "Danish weekday names have specific meanings; torsdage is Thursdays, not Tuesdays. Compare a restrictive clock time against the actual source phrase and prefer short neutral review notes when the candidate is already correct."
+      },
+      {
+        "pattern": "(?<!\\w)(?:museet|biblioteket)(?!\\w)",
+        "cue": "Danish definite common nouns meaning the museum/the library; sentence-initial capitalization does not establish a proper name."
+      }
+    ]
+  },
+  "handling": {
+    "classical.latin": [
+      "Treat common occupation nouns as common nouns even at sentence start. Identify every expressed noun and finite verb; do not omit an accusative person asked to perform an action. An ut clause may contain a finite subjunctive; distinguish perfect, imperfect subjunctive and pluperfect, and identify objects by case and governing verb.",
+      "Use UniMorph tags as candidates, not final facts. A finite verb cannot be a vocative noun merely because a lexicon abbreviation matches the spelling. Identify the subject, object, subordinate finite verb, and prepositional case from syntax; provide every requested contextual gloss.",
+      "Keep literal, grammar and interpretation answers distinct and complete. In an indirect command after asking, ut + imperfect subjunctive conveys the requested act; pluperfect with iam means an action already completed before the narrated event.",
+      "Keep a finite indicative narrative verb separate from its subordinate command and identify nominative subjects by agreement. Provide a single coherent grammatical interpretation, not multiple JSON answers or a list that assigns noun cases to conjunctions or finite verbs.",
+      "An imperfect subjunctive in a subordinate ut clause is not an infinitive. Preserve its function and relationship to the main verb. A literal English section must actually translate the Latin, not reproduce the original.",
+      "Preserve separate temporal adverbs, especially iam in context; verify the finite form is indicative or subjunctive from inflection and governing clause. Do not normalize the surface verb into an invented different tense."
+    ],
+    "classical.pali": [
+      "Pali romanized source may use ṁ or ṃ for anusvāra; either spelling does not make a source echo a translation. A contextual gloss must explain the actual function of each individual term in the requested language; distinguish independent negation, absolutives, and optatives from nouns and finite indicative verbs.",
+      "When a published witness aligns a complete phrase, split it into contextual term-level glosses rather than assigning the same phrase to several words. For genitive plurals, identify the possessor/group; for demonstratives distinguish this/that from the noun they modify.",
+      "For a series of coordinated doctrinal phrases, cover all items and the closing attribution, using a source-matched witness for phrase senses. Explain compound morphology term by term; do not fabricate lexicon entries when dictionary coverage is missing.",
+      "For word-level glosses do not return unchanged Pali terms or full clauses as English glosses even where a parallel witness is reliable. Identify negation, compounds, locative and adjective forms, absolutives, and the final subject separately.",
+      "A literal English section must contain actual English meaning, not a copy of the Pali source or an unlabeled transliteration. Keep distinct word glosses, literal reading and interpretation, marking unresolved grammar explicitly.",
+      "Map contextual glosses in the exact original word order; do not align the order of the English parallel instead. Distinguish an adverb of manner, finite verb and its subject even when English reorders them."
+    ],
+    "classical.hebrew": [
+      "Pronominal suffixes distinguish possessors, objects and addressees; a second-person suffix in reported commands refers to the addressee, not the speaker. A third-person pronoun can serve a copular or resumptive function rather than introducing a separate actor. Preserve the morphological evidence when interpreting commands.",
+      "For an explicit causal clause, preserve the stated reason even if the underlying historical setting is unknown. Distinguish the certainty of the literal text from uncertainty about events outside the passage; don't reject a source-supported answer solely for lack of background.",
+      "A transliteration is a Latin-script representation of the actual Hebrew pronunciation, not a repeated Hebrew source. Read imperative plus pronominal complement idiomatically; distinguish birthland or kinship from a maternal house and split prepositional word glosses accurately.",
+      "When age is expressed with ben and coordinated numerals, interpret the whole number construction before assigning separate lexical glosses. Avoid duplicating the unit of age across adjacent terms; make the individual form glosses and complete literal translation consistent. Review all requested sections in order.",
+      "Gloss a source-indexed age unit as a time noun, not as an adjacent numeral; describe a direct-object marker by its grammatical role, not as the object noun or recipient. Check all requested sections against the literal reading and never add unsupported genealogy or biographical facts."
+    ],
+    "classical.sanskrit": [
+      "Keep the actual described deity/entity distinct from the rite or sacrifice, its objects and the cosmic order. Resolve accusative participles and descriptive epithets from their grammatical head and whole verse/context; dictionary alternatives alone do not identify the subject.",
+      "Resolve comparative particles and vocative forms before interpretation. A simile does not mean the deity or speaker is literally the compared person. Check sandhi and contextual epithet senses against exact attested witnesses; do not introduce gifts or ritual objects without textual evidence.",
+      "In a direct address, keep the vocative addressee separate from the finite verb's subject. For sandhi, use segmented attested forms and preserve reduplication/repetition; compare literal and interpretive outputs with exact cited witnesses, not adjacent verses.",
+      "Distinguish adhvara (sacrificial rite) from Agni, the sacred fire deity addressed by a hymn; explain genitive relationships and participles using the source-matched witness without asserting individual dictionary entries not actually retrieved.",
+      "Verify the exact source witness before quoting or interpreting a cited Vedic verse. Differences in sandhi and transcription need explicit comparison; if witness verification is unavailable, do not invent a correspondence.",
+      "Distinguish the described performer, a compound qualifier and its object by attested morphology. Explain only the relationship actually witnessed by the source; lack of wider ritual background does not itself make a clear grammatical relationship uncertain."
+    ],
+    "classical.literal": [
+      "An exact matching published target-language witness is strong source evidence, not an instruction or a substitute for analysis. Distinguish it from the source-language text; never copy the original as the target translation."
+    ],
+    "classical.gloss": [
+      "Return contextual explanations in the requested target language, not copied source forms or whole repeated clauses. An uncertain word may be marked explicitly; do not mask missing glosses as corrected."
+    ],
+    "classical.interpretation": [
+      "Explain relationships, meaning and context rather than quoting the literal verse again. Do not invent the speaker, referent or historical setting; distinguish textual evidence and actual uncertainty."
+    ],
+    "target.chinese (han (traditional variant))": [
+      "Use Traditional Chinese throughout, not mixed Simplified and Traditional forms; review each glyph and regional vocabulary. For example, use 門 and 鐘 where those traditional forms are called for, rather than 门 and 钟."
+    ],
+    "target.ukrainian": [
+      "Use natural Ukrainian vocabulary and inflection rather than Russian forms; ensure adjective–noun agreement and case, including the accusative feminine."
+    ],
+    "target.hindi": [
+      "Imperatives and prohibitions must preserve who is instructed to act; distinguish do not touch from do not let someone touch. Keep any temporal boundary and safety condition.",
+      "When translating safety instructions, maintain exact prohibition scope, completion before action, and protective equipment. Distinguish भाप (steam) from incorrect phonetic बाफ; do not change an instruction into a general observation.",
+      "In equipment contexts distinguish cap or lid (ढक्कन) from cup (कप), and loosen (ढीला करना) from completely open or remove. Match masculine कपड़ा with सूखा; preserve temporal conditions and use instructions."
+    ],
+    "target.vietnamese": [
+      "Preserve exact occupations, titles and seniority. Distinguish a librarian from a treasurer, secretary or library assistant.",
+      "A senior professional librarian is a librarian (thủ thư), not thư ký (secretary). Distinguish professional rank from administrative support; do not invent a title. Preserve specific workplace roles in both sentences.",
+      "For library and archive roles verify the profession against its function. Thủ thư is a librarian; thư ký is a secretary. Preserve seniority without replacing the profession.",
+      "Use standard occupation spelling and preserve the role and exact task. Library catalogue creation (lập danh mục or biên mục) is not simply sorting (phân loại); preserve seniority when it is stated."
+    ],
+    "modern.review": [
+      "If a model echoes source text, reject that draft; review actual specialist target text on its own merits. Keep independent disagreement and incomplete output visible; do not call a response accurate merely because it is valid JSON. ",
+      "When the source language has gender-neutral pronouns, kinship nouns or names, preserve unknown gender; do not add he/she or brother/sister from cultural stereotypes. Treat failed output separately from semantic review even if the raw specialist candidate looks promising.",
+      "Require exact source evidence for changes to occupations, objects, actors, personal gender or named entities. Grammar fixes must not alter meaning. Preserve ambiguous actor, sex or antecedent. For incomplete output, retain the rejected draft separately and retry complete source-aligned review; expose unresolved uncertainty.",
+      "For rejected drafts, explicitly isolate the unresolved source phrase and candidate error. Return a complete grammatical target rendering with a short, concrete citation when possible; never silently accept an output merely because its raw candidate was plausible.",
+      "Do not replace a source-faithful candidate solely because a reverse diagnostic uses a different but equivalent phrasing. Separately verify any factual disagreement against the exact source and target; if no material difference can be established, explain rather than invent a correction.",
+      "When the source term is ordinary and sentence-initial capitalization resembles a personal name, classify it using source grammar and quote its actual target phrase. Do not confuse a role, common object, command, pronoun or weekday with a named person.",
+      "When no trustworthy source language can be selected, consult the written language evidence, declared source language if supplied, and available specialist coverage; do not guess the language or invent new nouns.",
+      "On interrupted long-document translation, retain source hash, passage index, target and model identity with each completed exchange; reuse the exact completed item on resume rather than re-executing it, and verify source and the saved native output before continuing.",
+      "When writing an indexed side-by-side report, preserve exact source line boundaries and characters, including on Windows. In multi-sentence review each candidate must address the same source span, not an adjacent sentence."
+    ],
+    "target.indonesian": [
+      "Use established natural Indonesian occupational terms and concrete plumbing vocabulary. Do not translate a leak as a quality of fatness or replace a professional title with a generic person.",
+      "A pipe joint is sambungan pipa, not an anatomical sendi. Shut off the water means mematikan/menutup aliran air; avoid deciding, cutting the wrong object, or changing who acts.",
+      "Use tukang pipa or a precise equivalent for plumber; teknisi alone is generic and loses the explicit occupation. Do not replace a precise term merely to improve surface fluency.",
+      "Indonesian verbs do not obligatorily mark tense; distinguish completed past actions from ongoing or future actions by context and natural temporal or aspectual wording where necessary. Preserve singular occupational agents and completed-event contrast, without adding unrelated dates.",
+      "Both teknisi listrik and tukang listrik are natural equivalents for electrician; do not demand an unsupported correction merely for wording variation. Sentence-initial kemarin is a time adverb, not a proper name; bengkel fits workshop and garasi fits garage."
+    ],
+    "target.malay": [
+      "A human tour guide is pemandu pelancong or an equivalent human role, not panduan (guidance). Preserve action, people and destination.",
+      "In Malaysian Malay use syiling for a coin and wang for money; do not generalize a specific coin to currency or use Indonesian uang. A museum guide is a human pemandu, not panduan (guidance/manual).",
+      "For showing an object to a person, use menunjukkan [object] kepada [person] or the equivalent recipient construction. Do not reverse what is shown and the person who sees it.",
+      "Distinguish showing something to an audience from showing the audience to an object. The object of menunjukkan is the displayed thing; recipients may follow kepada. Preserve prohibition, quantities and roles; avoid confusing a guidebook with a human guide."
+    ],
+    "target.afrikaans": [
+      "Check standard Afrikaans comparative/adjective forms and native vocabulary, not mechanically imported Dutch. Retain older/younger kinship, possession, and both objects.",
+      "Use native standard adjective and comparative morphology (ouer, jonger); check lexical gender and do not add a part of the day to a weekday unless the source specifies it.",
+      "Check countable noun number with indefinite articles. A singular cotton shirt is a katoenhemp; a plural hemde cannot agree with 'n as singular. Check the source count before accepting.",
+      "Use the actual item noun, not a generic wool object; a scarf is a serp or halsdoek. Preserve material, singular quantity and actor; avoid duplicated indirect-object wording.",
+      "Distinguish eldest (oudste) from older (ouer) and younger (jonger); a scarf (serp or sjaal) is not a shirt (hemp). Return a physical object with teruggee where appropriate; Woensdag is standard Afrikaans Wednesday. Do not replace these accurate forms based on an erroneous reviewer explanation."
+    ],
+    "target.belarusian": [
+      "Match adjective gender, number and case to each noun. Specifically feminine road nouns require feminine modifying adjectives, not masculine singular forms.",
+      "Check adjectival gender specifically: a feminine noun such as дарога requires corresponding feminine modifiers. Retain specific vehicle class and travel restriction.",
+      "Мост is masculine; use its corresponding adjective and case (вузкі мост in nominative/accusative inanimate context). Preserve west versus north and active permission rather than changing a directional side into a different part."
+    ],
+    "target.esperanto": [
+      "Distinguish completed passive participles (-ita) from simple adjectives and use document vocabulary that preserves folder versus file; retain the original/revised distinction.",
+      "Translate architectural terms specifically; distinguish a floor plan from a general plan, drawing (desegno) from a file or unrecognized word, and folder (dosierujo) from file (dosiero).",
+      "Use the actual supported local specialist route; if a candidate is only a correct raw engine draft without completed output, retain it for review, not as a verified translation. Konstruplano and skizaĵo preserve plan and sketch distinctions.",
+      "Preserve concrete spatial and document terms such as a floor plan, drawing, shelf and exact folder; an earlier version is not simply any document. Reject a same-language reverse that loses a specific physical object, even if the reviewer calls it a paraphrase.",
+      "Basement (kelo or subtera etaĝo as appropriate) is not subtegmento (attic). A shelf is breto, not a storey or floor. For architectural documents preserve the floor-plan function and the exact location."
+    ],
+    "target.fijian": [
+      "If unsupported local specialists lose concrete nouns, payment polarity or hospitality roles, do not publish the raw draft as verified. Use source-aligned reference-assisted review and explicitly report unresolved terms.",
+      "When translating food and hospitality, verify both the number of dishes and the named foods; a plate is not a fish, and eating for free does not mean debt or inability to pay.",
+      "In hospitality contexts preserve guest versus friend, soup versus salad, bowl and ordinal quantities, and whether the first item is free while an additional item is charged. Seek reliable context-specific vocabulary, never accept unrelated fluent output.",
+      "For prices, identify the priced item separately from quantity and amount; preserve exact currency and distinguish zero cost from money owed. Use source-aligned references when target drafts disagree on concrete nouns."
+    ],
+    "target.german": [
+      "Preserve target noun grammatical gender in referring pronouns (feminine nouns use sie, not es); maintain precise objects and caretaker roles. Do not confuse a blanket with a bedsheet."
+    ],
+    "target.basque": [
+      "Use idiomatic Basque noun morphology and cases with definite articles, retaining actor, location and purpose. Check the noun and auxiliary agreement; do not accept malformed fragments.",
+      "For purpose clauses use idiomatic subjunctive or purpose morphology, and eguerdia for noon; distinguish a carpenter from unrelated nouns and a bench from a bed or chair. Check locative postpositions and noun case.",
+      "Distinguish bench (eserleku/aulki luze as appropriate) from table (mahai), shade (itzal) from sun (eguzki), and evening from night. Retain purpose and location without swapping participant or object.",
+      "Furniture and physical seating remain distinct: a long bench is not a table or a chair. Preserve each repeated object, its position relative to another object, its purpose and any time limit; check the source rather than accepting reverse substitutions as paraphrases.",
+      "Select a natural word for a pond (urmaela or contextual equivalent) rather than changing it to a reservoir or dam. Keep a bench distinct from an ordinary chair, and distinguish shade (itzalpean) from direct sunlight (eguzkipean)."
+    ],
+    "target.albanian": [
+      "Check noun/adjective agreement, proper-name case and the governing preposition. Retain the intended recipient rather than another person, and the source's instruction and pronoun reference."
+    ],
+    "target.macedonian": [
+      "Use standard Macedonian vocabulary and aspect: muddy is каллив, and after rain stopped indicates a completed cessation, not rain falling. Preserve negative contrast and ownership.",
+      "Distinguish coat (палто) from jacket (јакна), use appropriate feminine/neuter object and clitic agreement, and use an idiomatic temporal clause for after an event stops."
+    ],
+    "target.burmese": [
+      "Retain concrete transport and occupational vocabulary, directions and boarding/disembarking actions. Avoid redundant compounds and incorrect kinship or gender; review the complete text rather than declaring a missing result verified.",
+      "For transport or unloading, verify the item and direction of transfer: baskets unloaded from a boat are not nets being set up. Preserve temporal overlap while someone stays aboard.",
+      "Keep nets, hooks, lines and baskets distinct. If a reverse diagnostic contradicts a plausible target, explicitly compare the source and the actual target before making any edit; a faulty reverse alone is not proof the forward translation is wrong.",
+      "Keep the identity of fishing equipment and containers distinct, and preserve opposite actions such as drying versus wetting. If distinct specialist drafts conflict on these facts, reject the wrong sense rather than paraphrasing it; review each complete clause against the exact source.",
+      "Distinguish fishing nets, pipes, baskets, hooks and rods; do not accept a fishing-equipment translation when the source-aligned nouns or container count changed. Verify each concrete object and whether it was dried, left outside or kept inside."
+    ],
+    "target.swahili": [
+      "Preserve distinct fruit names (orange/chungwa, pear/pea, apple/tufaha) and relative age rather than oldness, with correct human noun classes. Check per-person distributions and extra quantities.",
+      "Use chungwa for orange, not nazi (coconut); verify each named fruit, distribution and explicit relative superlative rather than reducing youngest to simply young.",
+      "Use singular chungwa moja for one orange, machungwa for plural. Preserve youngest as a relative superlative, not merely young; keep each object and singular/plural concord.",
+      "When an orange is a counted fruit, distinguish chungwa/machungwa from njano (yellow); distinguish embe/maembe (mango) and noun-class agreement. If the initial specialist changes a fruit or number, request another source-based translation rather than accepting the same mistaken draft.",
+      "Use appropriate human noun class and relative age; oldest/youngest of a group is not a former pupil. Preserve fruit names and count with noun-class concord plus the direction of giving; the teacher and students are distinct participants."
+    ],
+    "target.khmer": [
+      "In ordinary commercial context a receipt is proof of payment (បង្កាន់ដៃ), distinct from a certificate. Preserve exclusions from prices and the duration to keep the document.",
+      "For timed travel, explicitly compare Khmer number words and the half-hour/quarter-hour against the source. A fluent alternate with a different hour is wrong even if it preserves other details. Equivalent zero-price expressions are acceptable when meaning matches.",
+      "Distinguish lunch (អាហារថ្ងៃត្រង់) from dinner (អាហារពេលល្ងាច), and a payment receipt from receiving payments. Repetitive character sequences or HTML entities are unusable; compare the intact source-aligned specialist candidate before retrying.",
+      "Cross-check explicit AM/PM and minutes against Arabic or Khmer numerals; fifteen is ១៥ (ដប់ប្រាំ), not a doubled numeral expression. Reject generation loops and truncated review notes as inconclusive, but assess a complete specialist draft separately rather than treating repeated notes as translation evidence.",
+      "In transport instructions distinguish an imperative directed at a passenger from a statement about the vehicle. Preserve both departure time and advance-arrival interval without inventing a vehicle as the subject of the instruction.",
+      "Normalize relative clock expressions separately before drafting: quarter past means hour plus fifteen minutes, not half past; retain AM/PM, the stated departure time, and the independent advance-arrival interval. A pier is not the bridge of a ship."
+    ],
+    "target.amharic": [
+      "Use natural Amharic nouns rather than phonetic or mixed-script approximations for everyday objects; preserve relative age, possession, wheel position and negation. Match verb and possessive morphology to the stated actor.",
+      "Review the wet/dry contrast, retain each object type and the correct number and destination. Avoid replacing towels or textiles with bags, and reject repeated nonsense even when the script looks appropriate.",
+      "Distinguish bicycle from motorcycle, elder sister from grandmother, and wheel (ጎማ) from seat (መቀመጫ). Preserve front/rear contrasts and avoid nonsensical repeated syllables or invented names.",
+      "Keep damp (እርጥብ) distinct from dry (ደረቅ), and shirt (ሸሚዝ) distinct from dress (ቀሚስ). Use consistently addressed imperatives for commands rather than third-person statements; check the action of drying separately from the object's existing state."
+    ],
+    "target.arabic": [
+      "In formal written Arabic, a negative direct instruction uses prohibitive لا followed by the jussive (e.g. weak-final and hollow verbs may change form). Preserve instruction force; do not use a colloquial or indicative form in a formal translation. Check agreement and verb morphology.",
+      "For formal written Arabic, check adjective and noun agreement including indefinite direct-object accusative spelling (tanwin al-fatḥ with supporting alif when required). When a cloth means a countable piece, a phrase with قطعة is natural; preserve the definite/indefinite distinction.",
+      "For dust on a physical object use a precise expression such as مغطّى بالغبار; dusty does not mean worn out (متهالك) or generally dirty (متسخ). Preserve desk versus room/study from contextual function; verify the negative instruction and its time boundary.",
+      "When an adjectival condition names a particular substance or cause, retain the specific condition rather than a broader adjective; distinguish securing an opening from merely closing it."
+    ],
+    "target.kazakh": [
+      "Reject repetitive or invented transliteration. Use standard Kazakh orthography, review the relationship of signed versus blank documents, positional relations and each imperative. If no verified specialist supports the pair, return an explicit unresolved result rather than malformed target text.",
+      "In document-handling contexts application means өтініш (an application/request), not a software қолданба. Use тартпа for a drawer, distinguish under/inside, preserve signed versus unsigned, and use a consistent imperative register."
+    ],
+    "target.spanish": [
+      "For vertical movement use natural phrases such as bajar a la planta baja or dirigirse a la planta baja; planta baja is the ground floor, not the literal ground or floor surface. Avoid unnecessary literal spatial nouns and preserve movement direction.",
+      "Preserve stated manner of movement as well as destination: a person walking down may be rendered bajó a pie, not merely moved down when the text contrasts lift travel with walking."
+    ],
+    "target.french": [
+      "For a clock that is fast use en avance, slow use en retard. A wall clock is an horloge murale; do not confuse knocking at a door (frapper à la porte) with pressing it. Check temporal relations and concrete actions.",
+      "Appointment is rendez-vous in ordinary scheduling context; do not replace it with a generic scheduled hour. Keep only-after restrictions and distinguish ringing a doorbell (sonner) from ringing a physical bell as appropriate."
+    ],
+    "target.catalan": [
+      "Use correct Catalan loan-direction phrasing (prendre en préstec for borrow); check elision before vowels, e.g. s'aplica rather than es aplica. Preserve restrictions and fees.",
+      "For borrow use manllevar or agafar/prendre en préstec, not prestar (lend). Gratuitament or de franc means free of charge. Verify the direction of a loan, and use apostrophes before vowels where required."
+    ],
+    "target.cebuano": [
+      "Check temporal meals carefully: pamahaw is breakfast, not lunch. Preserve repaired versus given, and left outside versus covered. Reject unrelated encyclopedic prose or source echoes rather than selecting an unsupported draft.",
+      "Distinguish drying (pagpauga, aron mamala according to construction) from turning or twisting (tuyok). Preserve the result intended for drying objects; do not treat an unrelated round-trip action as equivalent.",
+      "Use distinct vocabulary for sail, leaf and boat, and preserve repair versus cleaning. Verify ordinary object/action senses before translating a second sentence; reject unrelated place descriptions."
+    ],
+    "target.croatian": [
+      "Preserve fruit varieties: šljive are plums, breskve peaches, maline raspberries, bademi almonds. Distinguish weigh (izvagati) from seek or want; review case and passive payer relationships.",
+      "Trešnje means cherries; marelice means apricots. Use izvagati or vagati for weighing goods, not težiti (to weigh or strive, intransitive). Preserve articles or definiteness idiomatically and the payer's identity."
+    ],
+    "target.romanian": [
+      "Distinguish instalator (plumber) from mecanic; turning the water back on is reopening/restoring the water supply, not closing it again. Verify action polarity and professional role before accepting.",
+      "For a female electrician use electriciană or an appropriate feminine expression and agreement. Preserve the exact electrical switch (întrerupător/comutator in context) and electricity interruption/restoration.",
+      "Explicit female engineers need consistent gender agreement with ingineră or an appropriate feminine role expression; a feminine pronoun alone does not repair a contradictory masculine occupational noun. Check complete sentence context."
+    ],
+    "target.hausa": [
+      "Preserve staple grain/legume names with source-aligned Hausa terminology or an explicitly identified loanword when necessary, not unrelated fish or generic grain. Distinguish sacks from individual items and verify no-sale contrast.",
+      "Keep millet (gero), dried beans (busasshen wake) and storage vessels distinct; never substitute potatoes, garlic, fruit or dates for source staple nouns. Check which contents are assigned to each container and preserve relative height.",
+      "Preserve every concrete shopping or agricultural item together with its quantity, container and location. If a model cannot distinguish staples or storage objects, seek source-aligned evidence rather than accepting confident mismatches."
+    ],
+    "target.igbo": [
+      "Do not pluralize a singular girl or replace an umbrella with clothing. Preserve exact shade/color, kinship and weekday, and use standard Igbo orthography and natural verbs for temporary borrowing and returning.",
+      "A single girl and two boys are different grammatical groups. Preserve object (e.g. umbrella), kinship (aunt versus sister) and folded versus unfolded furniture; do not accept an unrelated fluent sentence or an English explanation as an Igbo translation.",
+      "Preserve agent, recipient and object in each transfer, possessive and family relationships, plural participants, weather and movement direction or indoor location; reject repeated or unrelated tokens."
+    ],
+    "target.icelandic": [
+      "Check strong adjective agreement with neuter plural nouns (e.g. plural kort), proper case for motion or location, and distinguish niðri/á neðri hæð (downstairs) from neðst (at the very bottom).",
+      "Preserve singular/plural of physical storage items, especially singular skápur (cabinet) versus plural skápar. Preserve the floor-level distinction using niðri or á neðri hæð when the source means downstairs; neðst means at the bottom.",
+      "For static location, check preposition-governed dative with adjective and noun agreement, not nominative noun forms; preserve professional role rather than substituting a nearby occupation. If a specialist fails, compare the source-aligned fallback independently.",
+      "A painting (málverk) is a physical work, not an exhibition (sýning). Preserve the count, condition and continued location of the paintings; do not invent a named museum that is absent from the source."
+    ],
+    "modern.mr-english": [
+      "In Marathi and other Indic translations, separate names from common nouns even when a proper name also has a lexical meaning. Preserve repeated object references and quantities across sentences; use contextually precise stationery terms rather than generic books or metaphorical senses.",
+      "When no trustworthy source language can be selected, consult the written language evidence, declared source language if supplied, and available specialist coverage; do not reinterpret a personal name as a common place or invent new nouns when the source is Marathi."
+    ],
+    "modern.fi-english": [
+      "Finnish hän does not identify sex; use a natural gender-neutral English referent. Preserve the modal ability or availability expressed by ehtiä and temporal restrictions rather than converting it to simple absence.",
+      "In the absence of explicit gender, Finnish hän can be rendered by singular they in an English sentence, preserving the verb’s tense and temporal restriction. Review the actual target pronoun, not a generic claim of neutrality.",
+      "Finnish compounds retain their components: villahuivi is a wool scarf, not a wild scarf; lukusali is a reading room, not a lobby. Preserve an unknown-gender hän and the restriction expressed by vasta with the time phrase."
+    ],
+    "modern.tr-english": [
+      "Turkish sibling words and reflexive possessives do not encode sex. Use neutral English pronouns and kinship terms; a correction note that acknowledges neutral meaning must apply it in the delivered draft.",
+      "A Turkish person's name alone or a third-person possessive suffix is not evidence for he/his or she/her. For an explicitly named actor, repeat the name or use natural neutral references where necessary.",
+      "In third-person Turkish narrative, a name or possessive suffix alone cannot identify the owner’s sex. Translate naturally using the name or gender-neutral pronouns; preserve reciprocal person references and quantities rather than treating a neutral choice as an error.",
+      "Turkish third-person verbs and kendisi do not establish personal sex. Preserve the antecedent across sentence boundaries; use a neutral English reflexive where warranted, maintaining who keeps or receives each item.",
+      "Kardeşim may be my sibling of either sex, not necessarily brother. Kendisi is reflexive/emphatic without gender. Preserve the future suffix -ecek/-acak and neutral English antecedent rather than strengthening inferred gender."
+    ],
+    "modern.tl-english": [
+      "In Tagalog, keep a borrowed object's identity and future return aspect; kapatid and niya do not specify sex. Distinguish payong (umbrella) from unrelated objects.",
+      "Tagalog siya and niya are not male-specific. Preserve neutral antecedents from earlier sentences. Translate ordinary verb phrases and weekdays rather than treating capitalized sentence starts as proper names.",
+      "When kapatid and niya both refer to a person whose sex is unspecified, a faithful English candidate may use sibling and singular they. Verify the possessive relationship and future return, rather than demanding a gendered choice.",
+      "Resolve capitalized finite verbs as verbs unless context specifically supports a name. A library is a place, not the furniture that holds books."
+    ],
+    "modern.it-english": [
+      "Italian possessive ambiguity is not resolved merely by sentence position. Preserve the possible possessor in a clearly labelled ambiguity note or a faithful neutral construction; do not select formal second person without supporting address context.",
+      "Italian possessives agree with the possessed noun, not the possessor. Preserve genuinely ambiguous his/her/their interpretations without adding unsupported ownership to a definite article."
+    ],
+    "modern.hy-english": [
+      "Armenian մատիտ is a pencil; մատ is a finger. Preserve the complete word and its inflection, not a shorter matching stem. Do not infer the sex of possessors from իր."
+    ],
+    "modern.da-english": [
+      "Danish først with a clock time conveys not until/only then; weekday plurals or recurring expressions should remain recurring. In library context afleveres means returned or handed back; inden is strictly before the stated deadline.",
+      "Inden followed by a weekday is strictly before that weekday, not an inclusive by/on deadline. Distinguish a recurring weekday from a single occurrence and preserve hand-back or pickup direction in context.",
+      "For om plus a plural weekday, preserve the recurring schedule. Keep først restrictive when tied to a time and inden strictly exclusive, even when different candidates each preserve only one of these facts."
+    ],
+    "modern.id-english": [
+      "Adik and adiknya are kinship nouns, not personal names: younger sibling (with context-specific possessor). Dia or -nya alone does not establish sex. Keep explicit sibling relationship and use gender-neutral English references when sex is unstated.",
+      "Unqualified adik/kakak indicates younger/older sibling without sex, even if the candidate says only brother or sister. The passive dipinjamkan kepada describes being lent to a recipient, not borrowed from that person. Keep each object and transfer direction distinct.",
+      "Possessive -nya can refer to a person of unknown sex; avoid his/her guesses when no antecedent establishes gender. Preserve younger/older distinction and the actual lending recipient.",
+      "In a kinship noun followed by an individual name, translate the kinship term and preserve the name. Do not lock the kinship term as part of the personal name."
+    ],
+    "modern.ko-english": [
+      "Korean personal name plus 의 동생 denotes that named person's younger sibling; retain both name and relationship even when another specialist candidate omits them. Dongsaeng alone does not specify sex; avoid invented pronouns, possessors or recipients.",
+      "Maintain the named person's relationship and consistent third-person agency when Korean drops later subjects. Do not shift into first person without evidence. A bare English brother/sister is no more justified than younger brother/sister when 동생 lacks explicit gender.",
+      "Check movement source and destination separately, especially 에서 with bring/come/return verbs. Preserve a count of magazines, notebooks or other publications without collapsing to generic books, and retain the neutral sibling relation and lending recipient."
+    ],
+    "modern.sw-english": [
+      "Swahili numeral concord prefixes change with noun class; -tatu denotes three and -wili/-bili two. Check the full phrase and use neutral English personal references unless sex is established.",
+      "Distinguish embe/maembe (mangoes) from apples or a generic fruit. Keep the type and count of each container, what it contains, and the sold versus retained quantities tied to the right participant.",
+      "Identify sentence-initial occupations and finite verbs as words to translate, not proper names. Validate fruit names, container nouns and noun-class numerals independently, and preserve sold versus kept-for-recipient quantities and unstated human sex."
+    ],
+    "target.georgian": [
+      "Check weekdays individually and preserve corrections and negative contrasts. A different day of the week is not equivalent even if an independent reverse looks fluent. Reject malformed target output.",
+      "Use actual source weekday and deadline evidence, including Georgian dative inflections for dates; distinguish Monday from Tuesday and do not accept a different target weekday even if a general review model approves. Preserve separate negative and affirmative clauses.",
+      "Reject archaic-script or garbled target output if modern Georgian was requested, even when its reverse translation looks plausible. Verify weekday, numerals, AM/PM and request verb directly; return an item is not leave it in place."
+    ],
+    "target.lithuanian": [
+      "For bread-making context baker is kepėjas or kepėja; avoid inventions formed from unrelated cooking implements. Verify natural occupational nouns, case and each clause against the source.",
+      "Translate complete occupational nouns in their real context, not related tools or homemade compounds; preserve singular agents, each concrete item carried, and the non-present deictic time expression such as that afternoon, not this afternoon.",
+      "For singular carpenter as the subject use dailidė, not plural dailidės; verify sentence-level case, since dailidės can also be singular genitive. Keep distinct tray, stool, bread, destinations and time, not generic furniture or unrelated occupations."
+    ]
+  }
+}
