@@ -68,3 +68,20 @@ class SyntaxReferenceTests(unittest.TestCase):
         self.assertEqual(s.translation_hint("af","She",self.root),"")
         with self.assertRaises(ValueError):
             s.verify("af",self.root)
+
+    def test_full_splits_aggregate_language_readings_not_other_languages(self):
+        first=dict(s.SOURCES["af"],code="af",tokens=5,sentences=2)
+        second=dict(first,repository="UD-Fake-Other")
+        with patch.dict(s.SOURCES,{"af":first,"af-split":second,"de-split":dict(second,code="de",name="German")},clear=True):
+            for k in s.SOURCES:
+                (self.root/("ud-"+k+".source")).write_bytes(DATA)
+                s.build(k,self.root)
+            self.assertEqual(s.candidate_analyses("af","She",self.root),[{"pos":"PRON","count":2}])
+            self.assertEqual(s.candidate_analyses("de","She",self.root),[{"pos":"PRON","count":1}])
+            self.assertEqual(len(s.observed_forms("af","She",self.root)[0]["observed_analyses"][0]["treebanks"]),2)
+            self.assertIn("dependency frequencies",s.question("Afrikaans grammar subject",self.root))
+
+    def test_wrong_pinned_token_count_rejected(self):
+        s.SOURCES["af"]["tokens"]=6
+        with self.assertRaisesRegex(ValueError,"counts differ"):
+            s.build("af",self.root)

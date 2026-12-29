@@ -33,11 +33,20 @@ SOURCES = {
         "attribution": "Icelandic Parsed Historical Corpus (IcePaHC), modern additions; UD Icelandic-Modern contributors",
     },
 }
+MANIFEST=Path(__file__).with_name("translation_reference_ud_manifest.json")
+if MANIFEST.is_file():
+    for _row in json.loads(MANIFEST.read_text(encoding="utf8")):
+        _id=_row["id"]
+        if _id in SOURCES or not re.fullmatch(r"[A-Za-z0-9_-]+",_id):raise ValueError("Duplicate or unsafe UD pack ID")
+        SOURCES[_id]=_row
 for _item in SOURCES.values():
-    _item["license"] = LICENSE
-    _item["documentation"] = "https://universaldependencies.org/treebanks/" + _item["file"].split("-ud-")[0] + "/"
+    _item.setdefault("license",LICENSE)
+    _item.setdefault("documentation","https://universaldependencies.org/treebanks/" + _item["file"].split("-ud-")[0] + "/")
     _item["url"] = "https://raw.githubusercontent.com/UniversalDependencies/" + _item["repository"] + "/" + _item["revision"] + "/" + _item["file"]
 
+
+def _ids(code):
+    return [k for k,v in SOURCES.items() if v.get("code",k)==code]
 
 def _metadata(code):
     return json.dumps({"schema": 1, "source": SOURCES[code]}, sort_keys=True)
@@ -129,6 +138,9 @@ def build(code, root=ROOT):
                 patterns[(rel, pos, rows[head][3], "before" if position < head else "after")] += 1
     if not tokens or not forms:
         raise ValueError("Empty UD corpus")
+    spec=SOURCES[code]
+    if ("tokens" in spec and tokens!=spec["tokens"]) or ("sentences" in spec and sentences!=spec["sentences"]):
+        raise ValueError("UD full corpus counts differ from pinned source")
     with tempfile.NamedTemporaryFile(dir=root, delete=False) as f:
         stage = Path(f.name)
     try:
@@ -185,6 +197,9 @@ def verify(code, root=ROOT):
         if db.execute("PRAGMA quick_check").fetchone()[0] != "ok":
             raise ValueError("UD index corrupt")
         sentences, tokens = db.execute("SELECT sentences,tokens FROM meta").fetchone()
+        spec = SOURCES[code]
+        if ("tokens" in spec and tokens != spec["tokens"]) or ("sentences" in spec and sentences != spec["sentences"]):
+            raise ValueError("UD index counts differ from pinned source")
         return {"code": code, "sentences": sentences, "tokens": tokens,
                 "form_observations": db.execute("SELECT COUNT(*) FROM form").fetchone()[0],
                 "syntax_patterns": db.execute("SELECT COUNT(*) FROM pattern").fetchone()[0],
@@ -202,46 +217,38 @@ def install_all(root=ROOT):
     return verify_all(root)
 
 
-def observed_forms(code, source, root=ROOT, limit=6):
-    """Prefer pronouns and ambiguous forms; never infer a current parse."""
-    db = None
-    try:
-        if code not in SOURCES:
-            return []
-        db = _open(code, root)
-        if db is None:
-            return []
-        result=[]
-        for token in list(dict.fromkeys(words(source)[:32])):
-            rows=db.execute("""SELECT lemma,pos,features,relation,SUM(n) AS frequency
-                                FROM form WHERE k=? GROUP BY lemma,pos,features,relation
-                                ORDER BY frequency DESC,lemma LIMIT 8""", (key(token),)).fetchall()
-            if not rows:
-                continue
-            poses={r[1] for r in rows}
-            if not (poses & {"PRON", "PROPN"} or len(poses)>1):
-                continue
-            result.append((not bool(poses & {"PRON", "PROPN"}), {"form":token,"observed_analyses":[{"lemma":r[0],"pos":r[1],"features":r[2],"relation":r[3],"count":r[4]} for r in rows[:3]]}))
-        return [x[1] for x in sorted(result,key=lambda x:x[0])[:limit]]
-    except (sqlite3.Error, OSError, ValueError):
-        return []
-    finally:
-        if db is not None:
-            db.close()
+def _form_rows(code,form,root):
+    observations=Counter();provenance={}
+    for pack in _ids(code):
+        db=_open(pack,root)
+        if db is None:continue
+        try:
+            for lemma,pos,features,relation,n in db.execute("SELECT lemma,pos,features,relation,SUM(n) FROM form WHERE k=? GROUP BY lemma,pos,features,relation",(key(form),)):
+                ident=(lemma,pos,features,relation)
+                observations[ident]+=n
+                provenance.setdefault(ident,set()).add(SOURCES[pack]["repository"])
+        except (sqlite3.Error,OSError,ValueError):pass
+        finally:db.close()
+    return observations,provenance
 
+def observed_forms(code, source, root=ROOT, limit=6):
+    """Aggregate attested form analyses across installed corpus splits."""
+    result=[]
+    for token in list(dict.fromkeys(words(source)[:32])):
+        counts,provenance=_form_rows(code,token,root)
+        poses={x[1] for x in counts}
+        if not (poses & {"PRON","PROPN"} or len(poses)>1):continue
+        rows=[{"lemma":x[0],"pos":x[1],"features":x[2],"relation":x[3],"count":n,"treebanks":sorted(provenance[x])}
+              for x,n in counts.most_common(3)]
+        result.append((not bool(poses & {"PRON","PROPN"}),{"form":token,"observed_analyses":rows}))
+    return [x[1] for x in sorted(result,key=lambda x:x[0])[:limit]]
 
 def candidate_analyses(code, form, root=ROOT):
-    """Exact case-folded, source-attested POS readings, including proper names."""
-    if code not in SOURCES or not form:return []
-    db=None
-    try:
-        db=_open(code,root)
-        if db is None:return []
-        return [{"pos":pos,"count":n} for pos,n in db.execute(
-            "SELECT pos,SUM(n) FROM form WHERE k=? GROUP BY pos ORDER BY pos", (key(form),))]
-    except (sqlite3.Error,OSError,ValueError):return []
-    finally:
-        if db is not None:db.close()
+    if not form:return []
+    counts,_=_form_rows(code,form,root)
+    poses=Counter()
+    for (_,pos,_,_),n in counts.items():poses[pos]+=n
+    return [{"pos":pos,"count":n} for pos,n in sorted(poses.items())]
 
 
 def ordinary_initial_candidates(code, source, candidates, machine="", root=ROOT):
@@ -272,7 +279,7 @@ def translation_hint(code, source, root=ROOT, max_chars=1000):
         return ""
     prefix=" Local UD corpus form observations (quoted corpus evidence, not a parse of this text; context decides): "
     while rows:
-        out=prefix+json.dumps({"language":SOURCES[code]["name"],"treebank":SOURCES[code]["repository"],"forms":rows},ensure_ascii=False)+". "
+        out=prefix+json.dumps({"language":SOURCES[_ids(code)[0]]["name"],"forms":rows},ensure_ascii=False)+". "
         if len(out)<=max_chars:
             return out
         if len(rows[-1]["observed_analyses"])>1:
@@ -283,25 +290,22 @@ def translation_hint(code, source, root=ROOT, max_chars=1000):
 
 
 def patterns(code, relation, root=ROOT, limit=15):
-    db=None
-    try:
-        if code not in SOURCES:
-            return []
-        db=_open(code,root)
-        if db is None:
-            return []
-        return [{"relation":r,"dependent_pos":d,"head_pos":h,"dependent_side":s,"count":n,
-                 "source":SOURCES[code]["documentation"],"revision":SOURCES[code]["revision"],"license":LICENSE}
-                for r,d,h,s,n in db.execute("SELECT relation,dependent,head,side,n FROM pattern WHERE relation=? ORDER BY n DESC LIMIT ?",(relation,max(1,min(limit,30))))]
-    except (sqlite3.Error,OSError,ValueError):
-        return []
-    finally:
-        if db is not None:
-            db.close()
+    result=[]
+    for pack in _ids(code):
+        db=_open(pack,root)
+        if db is None:continue
+        try:
+            meta=SOURCES[pack]
+            result.extend({"relation":r,"dependent_pos":d,"head_pos":h,"dependent_side":side,"count":n,
+                           "source":meta["documentation"],"revision":meta["revision"],"license":meta.get("license",LICENSE),"file":meta["file"]}
+                          for r,d,h,side,n in db.execute("SELECT relation,dependent,head,side,n FROM pattern WHERE relation=? ORDER BY n DESC LIMIT ?",(relation,max(1,min(limit,30)))))
+        except (sqlite3.Error,OSError,ValueError):pass
+        finally:db.close()
+    return sorted(result,key=lambda r:-r["count"])[:max(1,min(limit,30))]
 
 def question(text, root=ROOT, max_chars=1800):
     """Answer only an explicitly named language and dependency question."""
-    codes=[k for k,v in SOURCES.items() if re.search(r"\b"+re.escape(v["name"])+r"\b",text,re.I)]
+    codes=sorted({v.get("code",k) for k,v in SOURCES.items() if re.search(r"\b"+re.escape(v["name"])+r"\b",text,re.I)})
     if len(codes)!=1 or not re.search(r"\b(?:grammar|syntax|word order)\b",text,re.I):
         return ""
     relations={"subject":"nsubj","object":"obj","adjective":"amod","possessive":"nmod:poss",

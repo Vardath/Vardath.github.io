@@ -110,7 +110,8 @@ def install(pair):
                 try:return reference._index_schema(base/(k+".sqlite"),v)!=reference.SCHEMA
                 except (OSError,ValueError,KeyError,sqlite3.Error):return True
             remaining=sum(v["bytes"]*(8 if v["kind"]=="unimorph" else 5) for k,v in reference.packs().items() if needs_index(k,v))
-            if shutil.disk_usage(base).free<reserve+remaining+700*1024**2:raise ValueError('Insufficient space for reference data and index')
+            syntax_remaining=sum(v['bytes']*3 for k,v in reference_syntax.SOURCES.items() if not (base/('ud-'+k+'.sqlite')).is_file())
+            if shutil.disk_usage(base).free<reserve+remaining+syntax_remaining+700*1024**2:raise ValueError('Insufficient space for reference data and index')
             report_stage('publisher_model_data')
             subprocess.run([str(runtime),'-I',str(__file__),'--reference-data'],cwd=ROOT,check=True)
             report_stage('completed')
