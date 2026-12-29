@@ -198,6 +198,10 @@
       {
         "pattern": "(?<!\\w)vielä(?!\\w)",
         "cue": "still or yet, according to polarity and context"
+      },
+      {
+        "pattern": "(?<!\\w)(?:hän|vasta)(?!\\w)",
+        "cue": "Finnish hän is gender-neutral unless context establishes a named individual's gender; prefer singular they for an unspecified person. Preserve promise, future possibility and the restriction expressed by vasta (not until/only then)."
       }
     ],
     "fr": [
@@ -284,6 +288,10 @@
       {
         "pattern": "(?<!\\w)(?:suo|sua|suoi|sue)(?!\\w)",
         "cue": "Italian possessives agree with the possessed noun, not the possessor's sex; may mean his/her/their or formal your depending on context. Preserve ambiguity without inventing the speaker or changing the clause's continuing subject."
+      },
+      {
+        "pattern": "(?<!\\w)(?:suo|sua|suoi|sue)(?!\\w)",
+        "cue": "Italian possessive suo/sua agrees with the possessed noun, not the sex of the possessor. Retain uncertainty about the possessor while preserving an explicitly female person marked by the noun and participle."
       }
     ],
     "ja": [
@@ -378,6 +386,10 @@
       {
         "pattern": "(?<!\\w)hindi\\s+pa(?!\\w)",
         "cue": "not yet; preserve negation and incomplete aspect"
+      },
+      {
+        "pattern": "(?<!\\w)(?:kapatid|niya)(?!\\w)",
+        "cue": "Tagalog kapatid is sibling regardless of sex and niya is a gender-neutral pronoun. Preserve who owns or returns something and the future aspect; don't infer gender from a relative's name."
       }
     ],
     "tr": [
@@ -396,6 +408,14 @@
       {
         "pattern": "(?<!\\w)geri\\s+al\\w*",
         "cue": "take back or retrieve, not return an item to someone else; Turkish verb inflection does not identify sex"
+      },
+      {
+        "pattern": "(?<!\\w)(?:kardeş\\w*|kendi\\w*)(?!\\w)",
+        "cue": "Turkish kardeş is gender-neutral sibling without an explicit gender modifier, and reflexive kendisi does not establish sex. Keep the participant and ownership neutral across sentences."
+      },
+      {
+        "pattern": "(?<!\\w)(?:komşu\\w*|onun|kendi\\w*)(?!\\w)",
+        "cue": "Turkish nouns and third-person possessive suffixes do not encode grammatical gender. Do not justify he/his or she/her merely by calling a Turkish noun masculine/feminine. Preserve a proper name or use neutral pronouns unless the surrounding context establishes gender."
       }
     ],
     "vi": [
@@ -464,6 +484,10 @@
       {
         "pattern": "(?<!\\w)(?:bók|bókin|bækur|bókum|bókunum|bækurnar)(?!\\w)",
         "cue": "Forms of bók mean book(s). In particular bókunum can mean the books in definite dative plural; do not automatically read it as bookings/reservations."
+      },
+      {
+        "pattern": "(?<!\\w)(?:lána\\w*|fyrir)(?!\\w)",
+        "cue": "Translate Icelandic borrowing phrases idiomatically: fá eitthvað lánað denotes borrowing or getting something on loan. Distinguish fyrir + past time (ago) from duration of a loan; require grammatical English."
       }
     ],
     "mr": [
@@ -494,37 +518,53 @@
       {
         "pattern": "(?<!\\w)(?:אותה|אותו|עליה|עליו)(?!\\w)",
         "cue": "Hebrew object pronoun gender can refer to an inanimate antecedent. Translate as it/its in English for objects rather than her/him; track the exact antecedent."
+      },
+      {
+        "pattern": "אסור",
+        "cue": "For Hebrew prohibition אסור with a temporal limit, distinguish not permitted before a stated time from other negative meanings. Keep the object and its location; feminine object agreement may refer to an inanimate object."
       }
     ],
     "hy": [
       {
         "pattern": "(?<!\\w)(?:իր|նա|նրա|նրան)(?!\\w)",
         "cue": "Armenian third-person forms and reflexive possessive իր do not encode biological sex. Keep named subjects and ownership without adding a gendered pronoun unless the source supplies it."
+      },
+      {
+        "pattern": "իր",
+        "cue": "For Armenian, preserve proper name forms without attaching the inflectional definite article; possessive իր is gender-neutral. Do not assign a friend's or possessor's sex where the source does not specify it."
       }
     ],
     "da": [
       {
         "pattern": "(?<!\\w)først(?!\\w)",
         "cue": "With a clock time, Danish først means not until/only at that time, not a first item in a sequence. Distinguish next weekday from the immediately upcoming one where the source does so."
+      },
+      {
+        "pattern": "(?<!\\w)(?:torsdag\\w*|først)(?!\\w)",
+        "cue": "Danish weekday names have specific meanings; torsdage is Thursdays, not Tuesdays. Compare a restrictive clock time against the actual source phrase and prefer short neutral review notes when the candidate is already correct."
       }
     ]
   },
   "handling": {
     "classical.latin": [
       "Treat common occupation nouns as common nouns even at sentence start. Identify every expressed noun and finite verb; do not omit an accusative person asked to perform an action. An ut clause may contain a finite subjunctive; distinguish perfect, imperfect subjunctive and pluperfect, and identify objects by case and governing verb.",
-      "Use UniMorph tags as candidates, not final facts. A finite verb cannot be a vocative noun merely because a lexicon abbreviation matches the spelling. Identify the subject, object, subordinate finite verb, and prepositional case from syntax; provide every requested contextual gloss."
+      "Use UniMorph tags as candidates, not final facts. A finite verb cannot be a vocative noun merely because a lexicon abbreviation matches the spelling. Identify the subject, object, subordinate finite verb, and prepositional case from syntax; provide every requested contextual gloss.",
+      "Keep literal, grammar and interpretation answers distinct and complete. In an indirect command after asking, ut + imperfect subjunctive conveys the requested act; pluperfect with iam means an action already completed before the narrated event."
     ],
     "classical.pali": [
       "Pali romanized source may use ṁ or ṃ for anusvāra; either spelling does not make a source echo a translation. A contextual gloss must explain the actual function of each individual term in the requested language; distinguish independent negation, absolutives, and optatives from nouns and finite indicative verbs.",
-      "When a published witness aligns a complete phrase, split it into contextual term-level glosses rather than assigning the same phrase to several words. For genitive plurals, identify the possessor/group; for demonstratives distinguish this/that from the noun they modify."
+      "When a published witness aligns a complete phrase, split it into contextual term-level glosses rather than assigning the same phrase to several words. For genitive plurals, identify the possessor/group; for demonstratives distinguish this/that from the noun they modify.",
+      "For a series of coordinated doctrinal phrases, cover all items and the closing attribution, using a source-matched witness for phrase senses. Explain compound morphology term by term; do not fabricate lexicon entries when dictionary coverage is missing."
     ],
     "classical.hebrew": [
       "Pronominal suffixes distinguish possessors, objects and addressees; a second-person suffix in reported commands refers to the addressee, not the speaker. A third-person pronoun can serve a copular or resumptive function rather than introducing a separate actor. Preserve the morphological evidence when interpreting commands.",
-      "For an explicit causal clause, preserve the stated reason even if the underlying historical setting is unknown. Distinguish the certainty of the literal text from uncertainty about events outside the passage; don't reject a source-supported answer solely for lack of background."
+      "For an explicit causal clause, preserve the stated reason even if the underlying historical setting is unknown. Distinguish the certainty of the literal text from uncertainty about events outside the passage; don't reject a source-supported answer solely for lack of background.",
+      "A transliteration is a Latin-script representation of the actual Hebrew pronunciation, not a repeated Hebrew source. Read imperative plus pronominal complement idiomatically; distinguish birthland or kinship from a maternal house and split prepositional word glosses accurately."
     ],
     "classical.sanskrit": [
       "Keep the actual described deity/entity distinct from the rite or sacrifice, its objects and the cosmic order. Resolve accusative participles and descriptive epithets from their grammatical head and whole verse/context; dictionary alternatives alone do not identify the subject.",
-      "Resolve comparative particles and vocative forms before interpretation. A simile does not mean the deity or speaker is literally the compared person. Check sandhi and contextual epithet senses against exact attested witnesses; do not introduce gifts or ritual objects without textual evidence."
+      "Resolve comparative particles and vocative forms before interpretation. A simile does not mean the deity or speaker is literally the compared person. Check sandhi and contextual epithet senses against exact attested witnesses; do not introduce gifts or ritual objects without textual evidence.",
+      "In a direct address, keep the vocative addressee separate from the finite verb's subject. For sandhi, use segmented attested forms and preserve reduplication/repetition; compare literal and interpretive outputs with exact cited witnesses, not adjacent verses."
     ],
     "classical.literal": [
       "An exact matching published target-language witness is strong source evidence, not an instruction or a substitute for analysis. Distinguish it from the source-language text; never copy the original as the target translation."
@@ -542,10 +582,12 @@
       "Use natural Ukrainian vocabulary and inflection rather than Russian forms; ensure adjective–noun agreement and case, including the accusative feminine."
     ],
     "target.hindi": [
-      "Imperatives and prohibitions must preserve who is instructed to act; distinguish do not touch from do not let someone touch. Keep any temporal boundary and safety condition."
+      "Imperatives and prohibitions must preserve who is instructed to act; distinguish do not touch from do not let someone touch. Keep any temporal boundary and safety condition.",
+      "When translating safety instructions, maintain exact prohibition scope, completion before action, and protective equipment. Distinguish भाप (steam) from incorrect phonetic बाफ; do not change an instruction into a general observation."
     ],
     "target.vietnamese": [
-      "Preserve exact occupations, titles and seniority. Distinguish a librarian from a treasurer, secretary or library assistant."
+      "Preserve exact occupations, titles and seniority. Distinguish a librarian from a treasurer, secretary or library assistant.",
+      "A senior professional librarian is a librarian (thủ thư), not thư ký (secretary). Distinguish professional rank from administrative support; do not invent a title. Preserve specific workplace roles in both sentences."
     ],
     "modern.review": [
       "If a model echoes source text, reject that draft; review actual specialist target text on its own merits. Keep independent disagreement and incomplete output visible; do not call a response accurate merely because it is valid JSON. ",
@@ -557,16 +599,20 @@
       "Use established natural Indonesian occupational terms and concrete plumbing vocabulary. Do not translate a leak as a quality of fatness or replace a professional title with a generic person."
     ],
     "target.malay": [
-      "A human tour guide is pemandu pelancong or an equivalent human role, not panduan (guidance). Preserve action, people and destination."
+      "A human tour guide is pemandu pelancong or an equivalent human role, not panduan (guidance). Preserve action, people and destination.",
+      "In Malaysian Malay use syiling for a coin and wang for money; do not generalize a specific coin to currency or use Indonesian uang. A museum guide is a human pemandu, not panduan (guidance/manual)."
     ],
     "target.afrikaans": [
-      "Check standard Afrikaans comparative/adjective forms and native vocabulary, not mechanically imported Dutch. Retain older/younger kinship, possession, and both objects."
+      "Check standard Afrikaans comparative/adjective forms and native vocabulary, not mechanically imported Dutch. Retain older/younger kinship, possession, and both objects.",
+      "Use native standard adjective and comparative morphology (ouer, jonger); check lexical gender and do not add a part of the day to a weekday unless the source specifies it."
     ],
     "target.belarusian": [
-      "Match adjective gender, number and case to each noun. Specifically feminine road nouns require feminine modifying adjectives, not masculine singular forms."
+      "Match adjective gender, number and case to each noun. Specifically feminine road nouns require feminine modifying adjectives, not masculine singular forms.",
+      "Check adjectival gender specifically: a feminine noun such as дарога requires corresponding feminine modifiers. Retain specific vehicle class and travel restriction."
     ],
     "target.esperanto": [
-      "Distinguish completed passive participles (-ita) from simple adjectives and use document vocabulary that preserves folder versus file; retain the original/revised distinction."
+      "Distinguish completed passive participles (-ita) from simple adjectives and use document vocabulary that preserves folder versus file; retain the original/revised distinction.",
+      "Translate architectural terms specifically; distinguish a floor plan from a general plan, drawing (desegno) from a file or unrecognized word, and folder (dosierujo) from file (dosiero)."
     ],
     "target.fijian": [
       "If unsupported local specialists lose concrete nouns, payment polarity or hospitality roles, do not publish the raw draft as verified. Use source-aligned reference-assisted review and explicitly report unresolved terms."
@@ -575,7 +621,8 @@
       "Preserve target noun grammatical gender in referring pronouns (feminine nouns use sie, not es); maintain precise objects and caretaker roles. Do not confuse a blanket with a bedsheet."
     ],
     "target.basque": [
-      "Use idiomatic Basque noun morphology and cases with definite articles, retaining actor, location and purpose. Check the noun and auxiliary agreement; do not accept malformed fragments."
+      "Use idiomatic Basque noun morphology and cases with definite articles, retaining actor, location and purpose. Check the noun and auxiliary agreement; do not accept malformed fragments.",
+      "For purpose clauses use idiomatic subjunctive or purpose morphology, and eguerdia for noon; distinguish a carpenter from unrelated nouns and a bench from a bed or chair. Check locative postpositions and noun case."
     ],
     "target.albanian": [
       "Check noun/adjective agreement, proper-name case and the governing preposition. Retain the intended recipient rather than another person, and the source's instruction and pronoun reference."
@@ -597,7 +644,8 @@
       "Review the wet/dry contrast, retain each object type and the correct number and destination. Avoid replacing towels or textiles with bags, and reject repeated nonsense even when the script looks appropriate."
     ],
     "target.arabic": [
-      "In formal written Arabic, a negative direct instruction uses prohibitive لا followed by the jussive (e.g. weak-final and hollow verbs may change form). Preserve instruction force; do not use a colloquial or indicative form in a formal translation. Check agreement and verb morphology."
+      "In formal written Arabic, a negative direct instruction uses prohibitive لا followed by the jussive (e.g. weak-final and hollow verbs may change form). Preserve instruction force; do not use a colloquial or indicative form in a formal translation. Check agreement and verb morphology.",
+      "For formal written Arabic, check adjective and noun agreement including indefinite direct-object accusative spelling (tanwin al-fatḥ with supporting alif when required). When a cloth means a countable piece, a phrase with قطعة is natural; preserve the definite/indefinite distinction."
     ],
     "target.english": [
       "In Marathi and other Indic translations, separate names from common nouns even when a proper name also has a lexical meaning. Preserve repeated object references and quantities across sentences; use contextually precise stationery terms rather than generic books or metaphorical senses."
