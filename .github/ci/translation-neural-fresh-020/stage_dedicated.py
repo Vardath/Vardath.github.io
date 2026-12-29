@@ -16,11 +16,13 @@ def main():
         if not verify_installed_source_origin(install,expected_commit=b['source_commit'],expected_tree=b['source_tree']):raise ValueError('Production source origin verification failed')
         if digest(install/'Cobble-source-origin.json')!=b['source_origin_sha256']:raise ValueError('Source identity changed')
     check()
-    from deepthort_local.translation_memory import MEMORY, reviewed_cues
+    from deepthort_local.translation_memory import MEMORY, reviewed_cues, handling_cues
     memory_hash=digest(MEMORY)
     memory_data=json.loads(MEMORY.read_text('utf8'))
     rule_count=sum(len(v) for v in memory_data['languages'].values())
-    if not MEMORY.is_relative_to(install) or memory_hash!='07125939cf0a3cd7abbfa614a1bd9b995449d3d5bb23123738350cf073988811' or rule_count!=69 or sum(len(reviewed_cues(code)) for code in memory_data['languages'])!=rule_count:
+    handling_count=sum(len(v) for v in memory_data['handling'].values())
+    if handling_count!=13 or sum(len(handling_cues(scope)) for scope in memory_data['handling'])!=handling_count:raise ValueError('Shipped translation handling memory missing or different')
+    if not MEMORY.is_relative_to(install) or memory_hash!='20ac89d90b101eebba9f07bf4094777570a9f604d3c62434ad5fbda03d9a6c5c' or rule_count!=98 or sum(len(reviewed_cues(code)) for code in memory_data['languages'])!=rule_count:
         raise ValueError('Shipped translation memory missing or different')
     expected=m['files']
     if {p.name for p in (harness/'files').iterdir()}!=set(expected):raise ValueError('Missing or extra dedicated files')
@@ -36,6 +38,6 @@ def main():
         with destination.open('xb') as dest:dest.write(source.read_bytes())
         if digest(destination)!=hash_value:raise ValueError('Test staging integrity failed')
     check()
-    receipt={'status':'passed','source_commit':b['source_commit'],'source_tree':b['source_tree'],'setup_sha256':b['setup_sha256'],'files':expected,'installed_memory_sha256':memory_hash,'installed_memory_rules':rule_count,'production_files_overwritten':0,'production_files_verified_before_and_after':True,'workflow_commit':os.environ['GITHUB_SHA'],'run_id':os.environ['GITHUB_RUN_ID']}
+    receipt={'status':'passed','source_commit':b['source_commit'],'source_tree':b['source_tree'],'setup_sha256':b['setup_sha256'],'files':expected,'installed_memory_sha256':memory_hash,'installed_memory_rules':rule_count,'installed_handling_rules':handling_count,'production_files_overwritten':0,'production_files_verified_before_and_after':True,'workflow_commit':os.environ['GITHUB_SHA'],'run_id':os.environ['GITHUB_RUN_ID']}
     with output.open('x',encoding='utf8') as f:json.dump(receipt,f,indent=2)
 if __name__=='__main__':main()
