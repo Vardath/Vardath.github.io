@@ -9,8 +9,9 @@ class Case:
     source:str
     pack:str="hymt3"
 CASES=(
-    Case(2344, 2290, 'Afrikaans', 'English', 'Die verpleegkundige het twee ongeopende bottels in die kas gebêre. Sy het die gebreekte bottel weggegooi voordat die kinders teruggekom het.'),
-    Case(2345, 2290, 'Afrikaans', 'English', 'Die jongste broer het gister sy buurvrou se fiets geleen. Hy sal dit eers môre ná middagete teruggee.'),
-    Case(2346, 2291, 'Icelandic', 'English', 'Bækurnar þrjár voru í lokuðum skáp, en kennarinn skildi eftir eina óskemmda mynd á borðinu.'),
-    Case(2347, 2291, 'Icelandic', 'English', 'Yngri systirin tók rauða ullarhúfuna með sér á fimmtudaginn. Hún skilaði henni ekki fyrr en á laugardagsmorgun.'),
+    Case(2348, 2344, 'Afrikaans', 'English', 'Die tuinier het vier nat handdoeke op die wasgoedlyn gehang. Sy het die droë lakens voor sononder ingedra.'),
+    Case(2349, 2345, 'Afrikaans', 'English', 'Die oudste seun het sy buurvrou se skopgraaf vandag geleen. Hy moet dit eers oormôre terugbring.'),
+    Case(2350, 2346, 'Icelandic', 'English', 'Tvær bláar skálar voru í lokuðum kassa. Kennarinn tók aðeins óskemmda skálina úr kassanum.'),
+    Case(2351, 2327, 'English', 'Burmese', 'Place three empty baskets beside the fishing nets. Leave the wooden rods in the small boat until sunset.', 'multilingual'),
+    Case(2352, 2328, 'English', 'Swahili', 'Put two bananas and three pears in the green basket. Give the oranges to your younger sister after breakfast.', 'multilingual'),
 )
