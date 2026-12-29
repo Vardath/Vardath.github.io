@@ -49,3 +49,48 @@ class ClassicalSourceEcho(TestCase):
         self.assertTrue(any("Reviewed local translation handling" in prompt for phase,prompt in calls if phase.startswith("review")))
         self.assertIn("impermanent",result)
         self.assertNotIn("unverified draft",result)
+
+    def test_literal_echo_retry_drops_contaminating_draft(self):
+        calls=[]
+        def ask(role,phase,prompt):
+            calls.append((phase,prompt))
+            if phase=='draft':return self.source
+            answer=self.source if phase=='review-literal' else 'Rightly directed thought is beneficial.'
+            return json.dumps({'status':'corrected','answer':answer,'note':''},ensure_ascii=False)
+        result=answer_classical_attachment(self.question,'source packet',ask,source_records=[{'kind':'text','name':'source.txt','content':self.source}])
+        retry=next(prompt for phase,prompt in calls if phase=='review-literal-retry')
+        payload=json.loads(retry.split('\nREVIEW DATA:\n',1)[1])
+        self.assertNotIn('first_draft',payload)
+        self.assertIn('Rightly directed',result)
+
+    def test_indexed_hebrew_grammar_conflicts_trigger_retry(self):
+        for wrong_marker in (True,False):
+            with self.subTest(wrong_marker=wrong_marker):
+                self._check_indexed_hebrew(wrong_marker)
+
+    def _check_indexed_hebrew(self,wrong_marker):
+        source='אֵת הַסֵּפֶר שָׁנִים'
+        question='Translate this Hebrew text into English with literal translation and word meanings and interpretation.'
+        records=[{'kind':'text','name':'source.txt','content':source}]
+        witness={'language':'hebrew','filename':'source.txt','terms':[
+            ['אֵת','853','particle direct object marker','accusative object marker'],
+            ['הַסֵּפֶר','5612','noun','book'],
+            ['שָׁנִים','8141','noun plural','years']]}
+        packet='Owner-attached source data:\n'+source+'\n--- END FILE ---\n\n'+json.dumps([witness],ensure_ascii=False)+'\nCurrent owner question (verbatim):\n'+question
+        calls=[]
+        def ask(role,phase,prompt):
+            calls.append((phase,prompt))
+            if phase=='draft':return 'The book, years.'
+            if phase=='review-literal':answer='The book, years.'
+            elif phase=='review-gloss-1':answer={'1':'to the book' if wrong_marker else 'direct object marker','2':'book','3':'eighty'}
+            elif phase=='review-gloss-1-retry':answer={'1':'direct object marker','2':'the book','3':'years'}
+            else:answer='The fragment includes an object and a duration.'
+            return json.dumps({'status':'corrected','answer':answer,'note':''})
+        result=answer_classical_attachment(question,packet,ask,source_records=records)
+        self.assertIn('direct object marker',result)
+        self.assertNotIn('eighty',result)
+        retry=next(prompt for phase,prompt in calls if phase=='review-gloss-1-retry')
+        self.assertIn('Exact indexed direct-object marker' if wrong_marker else 'Exact indexed time-unit noun',retry)
+        interpretation=next(prompt for phase,prompt in calls if phase=='review-interpretation')
+        self.assertIn('prior_literal_candidate_for_cross_check',interpretation)
+        self.assertIn('Do not invent people, ancestry',interpretation)
