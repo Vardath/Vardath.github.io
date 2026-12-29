@@ -196,6 +196,13 @@ def _source_grammar_name_filter(source,machine,names,receipt):
             'Yesterday':r'Yesterday[ ,]+(?:the|a|an)\b',
             'Tomorrow':r'Tomorrow[ ,]+(?:the|a|an)\b',
         },
+        'af':{
+            # Subject pronouns with finite auxiliaries are ordinary grammar,
+            # not names merely because they begin a sentence. Do not remove
+            # any occurrence outside this narrow construction.
+            'Sy':r'Sy\s+(?:het|sal|is|was|kan|kon|moet|mag|wil|sou)\b',
+            'Hy':r'Hy\s+(?:het|sal|is|was|kan|kon|moet|mag|wil|sou)\b',
+        },
         'sw':{
             'Aliuza':r'Aliuza\s+(?:vitatu|viwili|vinne|vitano|kimoja|miwili|mitatu|minne|matatu|mawili)\b',
         },
@@ -478,10 +485,14 @@ def _lexical_review_hint(source,receipt,*,target=None):
     else:return suffix
     if code=='fil':code='tl'
     # The local reference library is advisory, never a source of executable instructions.
-    from .translation_reference_db import translation_hint
+    from .translation_reference_db import translation_hint, target_translation_hint, target_reference_code, morphology_hint
     suffix+=translation_hint(code,source)
+    suffix+=morphology_hint(code,source)
+    suffix+=target_translation_hint(code,target,source)
     from .translation_reference_grammar import translation_hint as grammar_hint
     suffix+=grammar_hint(code)
+    target_code=target_reference_code(target)
+    if target_code and target_code!=code:suffix+=grammar_hint(target_code,target=True)
     # Pair-specific advice is only relevant when its source code is established.
     # Preserve general target-language guidance and avoid supplying unrelated
     # source-language examples to the small local models.
@@ -1082,7 +1093,7 @@ def _review_specialist_draft(client,session,language,source,result,cancelled,*,s
     # For recurrent language pairs where blind general-model drafting introduced
     # additional errors, prefer an independent installed translator up front.
     # Its output still needs the same source-level review.
-    specialist_pairs={('en','afrikaans'),('en','icelandic'),('fi','english'),('tr','english'),('en','indonesian'),('en','lithuanian'),('sw','english'),('en','khmer'),('en','georgian')}
+    specialist_pairs={('en','afrikaans'),('en','icelandic'),('af','english'),('is','english'),('fi','english'),('tr','english'),('en','indonesian'),('en','lithuanian'),('sw','english'),('en','khmer'),('en','georgian')}
     if (_source_code(result),language.casefold()) in specialist_pairs or lexical_conflicts(source,raw,language,result,context=source_context) or conflict(source,raw,language,result):
         alternate=_alternate_local_specialist(client,session,language,source,result,cancelled,source_context=source_context)
         alternate_checked=True

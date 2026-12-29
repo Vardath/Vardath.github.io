@@ -142,8 +142,8 @@ def question(text,root=ROOT,max_chars=2500):
         rows.pop()
     return ""
 
-def translation_hint(code,root=ROOT,max_chars=1100):
-    """Small grammar context only for an unambiguous established source."""
+def translation_hint(code,root=ROOT,max_chars=1100,*,target=False):
+    """Small grammar context only for an unambiguously identified language."""
     from .translation_reference_db import packs
     names={p.get("name") for p in packs().values() if p.get("code")==code and p.get("name")}
     if code=="en":names={"English"}
@@ -154,7 +154,7 @@ def translation_hint(code,root=ROOT,max_chars=1100):
         for r in lookup(name,topic,root,limit=1):
             rows.append({k:r[k] for k in ("language","feature","observed_value","source")})
     if not rows:return ""
-    prefix=" WALS source-language typological observations (not fixed rules; apply only when sentence context supports them): "
+    prefix=" WALS "+("target" if target else "source")+"-language typological observations (not fixed rules; apply only when sentence context supports them): "
     while rows:
         out=prefix+json.dumps(rows,ensure_ascii=False)
         if len(out)<=max_chars:return out+" "

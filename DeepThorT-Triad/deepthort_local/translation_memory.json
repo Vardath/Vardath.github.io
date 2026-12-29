@@ -10,6 +10,22 @@
       {
         "pattern": "(?<!\\w)nie\\s+[^.!?]{1,70}\\s+nie(?!\\w)",
         "cue": "Afrikaans bipartite negation normally expresses one negation, not two cancelling negatives"
+      },
+      {
+        "pattern": "(?<!\\w)(?:buurvrou|buurvroue|buurman|buurmanne)(?!\\w)",
+        "cue": "Buurvrou explicitly means female neighbor; buurman explicitly means male neighbor. A possessive such as his/her establishes the owner, not the neighbor’s sex."
+      },
+      {
+        "pattern": "(?<!\\w)eers\\s+(?:môre|later|ná)(?!\\w)",
+        "cue": "In temporal context eers means only then or not until; preserve the explicit relative day and time rather than translating it mechanically as first."
+      },
+      {
+        "pattern": "(?<!\\w)(?:geleen|leen)(?!\\w)",
+        "cue": "Leen/geleen means borrow or lend; establish source and recipient from possessive and prepositional context. It does not mean clean."
+      },
+      {
+        "pattern": "(?<!\\w)(?:sy|hy)\\s+(?:het|sal|is|was|kan|moet|wil)(?!\\w)",
+        "cue": "In subject position with a finite auxiliary, sy is she and hy is he. Do not misidentify these ordinary sentence-initial pronouns as names or omit their active agency."
       }
     ],
     "ca": [
@@ -548,6 +564,10 @@
       {
         "pattern": "(?<!\\w)(?:lána\\w*|fyrir)(?!\\w)",
         "cue": "Translate Icelandic borrowing phrases idiomatically: fá eitthvað lánað denotes borrowing or getting something on loan. Distinguish fyrir + past time (ago) from duration of a loan; require grammatical English."
+      },
+      {
+        "pattern": "(?<!\\w)(?:lokað\\w*|lokuð\\w*|læst\\w*)(?!\\w)",
+        "cue": "Lokaður is closed; læstur is locked. Do not strengthen closed into locked without further evidence."
       }
     ],
     "mr": [

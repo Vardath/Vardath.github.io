@@ -52,6 +52,12 @@ class IndependentTranslationReview(unittest.TestCase):
         self.assertEqual(b._source_grammar_name_filter('Aliuza ni rafiki yangu.','Aliuza is my friend.',['Aliuza'],{'source_language':'sw'}),['Aliuza'])
         self.assertIsNone(b._source_grammar_name_filter('This morning.','Pagi ini.',None,en))
 
+    def test_afrikaans_subject_pronouns_are_not_names(self):
+        af={'source_language':'af'}
+        self.assertEqual(b._source_grammar_name_filter('Hy kan swem. Sy wil lees.','He can swim. She wants to read.',['Hy','Sy'],af),[])
+        self.assertEqual(b._source_grammar_name_filter('Hy kan swem. Ek ken Hy.','He can swim. I know Hy.',['Hy'],af),['Hy'])
+        self.assertEqual(b._source_grammar_name_filter('Sy wil lees.','She wants to read.',['Sy'],{'source_language_candidates':['af','nl']}),['Sy'])
+
     def test_preserve_whole_machine_translation_and_use_other_model(self):
         status,draft,note=self.review([{'status':'draft','draft':self.raw,'note':''}])
         self.assertEqual((status,draft),('draft',self.raw))

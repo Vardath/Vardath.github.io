@@ -6,6 +6,7 @@ installer. This script never takes a URL, package name, or owner text as input.
 from __future__ import annotations
 import argparse,hashlib,json,os,subprocess,sys,tempfile
 from pathlib import Path
+import sqlite3
 from urllib.request import Request,build_opener,HTTPRedirectHandler
 from urllib.parse import urlsplit
 ROOT=Path(__file__).resolve().parent
@@ -99,7 +100,10 @@ def install(pair):
             import shutil
             base=reference._safe_root(reference.ROOT)
             reserve=require_storage(base,install=True,app_root=ROOT,temp=base)['reserve_bytes']
-            remaining=sum(v["bytes"]*5 for k,v in reference.packs().items() if not (base/(k+".sqlite")).is_file())
+            def needs_index(k,v):
+                try:return reference._index_schema(base/(k+".sqlite"),v)!=reference.SCHEMA
+                except (OSError,ValueError,KeyError,sqlite3.Error):return True
+            remaining=sum(v["bytes"]*(8 if v["kind"]=="unimorph" else 5) for k,v in reference.packs().items() if needs_index(k,v))
             if shutil.disk_usage(base).free<reserve+remaining+600*1024**2:raise ValueError('Insufficient space for reference data and index')
             report_stage('publisher_model_data')
             subprocess.run([str(runtime),'-I',str(__file__),'--reference-data'],cwd=ROOT,check=True)

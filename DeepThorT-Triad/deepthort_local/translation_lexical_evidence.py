@@ -88,6 +88,22 @@ def lexical_conflicts(source,target,language,receipt,*,context=None):
             neg=find(r'\bhindi\s+pa\b',source)
             if neg and not find(r"\b(?:not|never|yet\s+to|no\s+[^.!?]{0,30}yet)\b|n['’]t\b",target):
                 hits.append(f'Source {neg.group()!r} requires negation or incomplete-aspect equivalent; check target')
+        elif code=='af':
+            # Narrow direct contrasts. A named neighbor's sex is explicit in
+            # buurvrou/buurman, not in the English possessive his/her.
+            female=r'\bbuurvrou(?:e)?\b'
+            male=r'\bbuurman(?:ne)?\b'
+            if find(female,source) and not find(male,source):
+                if not find(r'\b(?:female|woman|lady)\s+neighbou?r|\bneighbou?r\s+(?:woman|lady|who\s+is\s+a\s+woman)\b',target):
+                    hits.append('Afrikaans buurvrou explicitly denotes a female neighbor; preserve that distinction in context.')
+            contradiction(r'\bgeleen\b',r'\b(?:cleaned|washed|polished)\b',
+                          'geleen means borrowed/lent, not cleaned',except_source=r'\b(?:skoongemaak|gewas|gepoleer)\b',except_context=False)
+            if find(r'\beers\s+môre\b',source) and not find(r'\btomorrow\b|\bthe next day\b',target):
+                hits.append('Afrikaans eers môre indicates not until tomorrow; retain the explicit relative day.')
+        elif code=='is':
+            contradiction(r'\blok[au]ð(?:um|u|a|ar|ur)?\b',r'\blocked\b',
+                          'lokaður means closed; locked is a stronger claim unless source separately indicates locking',
+                          except_source=r'\b(?:læst\w*|læsa\w*|lás\w*|lykil\w*)\b',except_context=False)
         elif code=='fr':
             # Pièce is polysemous. Money/metal objects with a count and
             # inscriptions are not rooms; never infer coins from pièce alone.

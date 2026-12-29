@@ -28,5 +28,12 @@ class GrammarReference(TestCase):
                 self.assertEqual(grammar.lookup("Unknown","order of subject",root),[])
                 self.assertIn("SOV",grammar.question("Explain Example word order",root))
                 self.assertNotIn("VSO",grammar.question("Explain Example word order",root))
+                from deepthort_local import translation_reference_db
+                with patch.object(translation_reference_db,"packs",return_value={"fixture":{"code":"xxx","name":"Example"}}):
+                    hint=grammar.translation_hint("xxx",root,target=True)
+                    self.assertIn("target-language",hint)
+                    self.assertIn("SOV",hint)
+                    self.assertNotIn("VSO",hint)
+                    self.assertIn("source-language",grammar.translation_hint("xxx",root))
                 (directory/"values.csv").write_text("corrupt")
                 with self.assertRaises(ValueError):grammar.verify(root,directory)

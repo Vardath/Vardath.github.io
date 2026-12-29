@@ -30,7 +30,7 @@ def linked(path):
 
 MANIFEST = json.loads(Path(__file__).with_name("translation_reference_manifest.json").read_text(encoding="utf8"))
 ROOT = Path(__file__).resolve().parents[1] / "models" / "translation-reference"
-SCHEMA = 1
+SCHEMA = 2
 MAX_RECORD = 262144
 MAX_FORMS = 5000
 
@@ -45,6 +45,8 @@ def packs():
                            url="https://raw.githubusercontent.com/Vuizur/Wiktionary-Dictionaries/" + MANIFEST["revision"] + "/" + quote(item["file"], safe=""))
     for item in MANIFEST["structured_sources"]:
         result[item["id"]] = dict(item, kind="jsonl")
+    for item in MANIFEST.get("morphology_sources",[]):
+        result[item["id"]] = dict(item, kind="unimorph")
     return result
 
 
@@ -118,7 +120,16 @@ def _records(path, spec):
         for line in handle:
             if len(line) > MAX_RECORD:
                 continue
-            if spec["kind"] == "tsv":
+            if spec["kind"] == "unimorph":
+                # A morphological paradigm is not a bilingual translation.
+                # Preserve original forms and the dataset's exact feature bundle.
+                fields=line.rstrip("\r\n").split("\t")
+                if len(fields)!=3:continue
+                lemma,form,features=fields
+                if not lemma.strip() or not form.strip() or not features.strip():continue
+                if len(lemma)>240 or len(form)>240 or len(features)>240:continue
+                yield lemma,[form],{"morphology":{"lemma":lemma,"form":form,"features":features},"source_format":"unimorph"}
+            elif spec["kind"] == "tsv":
                 forms, sep, raw = line.rstrip("\n").partition("\t")
                 if not sep:
                     continue
@@ -126,7 +137,10 @@ def _records(path, spec):
                 definition = gloss(raw)
                 if not definition or not forms[0]:
                     continue
-                yield forms[0], forms, {"glosses": [definition], "source_format": "dictionary-gloss"}
+                # Keep individual senses for reverse lookup instead of treating
+                # words occurring in a long definition as translations.
+                reverse_glosses=[gloss(x) for x in re.findall(r"<li\b[^>]*>(.*?)</li>",raw,re.I)]
+                yield forms[0], forms, {"glosses": [definition], "reverse_glosses":reverse_glosses, "source_format": "dictionary-gloss"}
             else:
                 record = json.loads(line)
                 if record.get("lang_code") != spec["code"] or not record.get("word"):
@@ -139,22 +153,46 @@ def _records(path, spec):
                 yield record["word"], forms, data
 
 
-def build(pack_id, source=None, root=ROOT):
+def _reverse_keys(data):
+    """Conservative exact English gloss labels, not free-text matches."""
+    senses=data.get("reverse_glosses",[])
+    if not senses:
+        senses=[g for x in data.get("senses",[]) if isinstance(x,dict)
+                for g in x.get("glosses",[]) if isinstance(g,str)]
+    for sense in senses:
+        if not isinstance(sense,str):continue
+        for label in re.split(r"[;,](?![^()]*\))",sense):
+            label=re.sub(r"^\s*\([^)]{1,80}\)\s*","",label).strip()
+            label=re.sub(r"\s*\([^)]{1,80}\)\s*$","",label).strip()
+            if label.startswith("to "):label=label[3:]
+            if not 1<=len(label)<=80 or not re.fullmatch(r"[A-Za-z][A-Za-z' -]*",label):continue
+            if len(label.split())>5:continue
+            yield key(label),sense[:220]
+
+
+def build(pack_id, source=None, root=ROOT, *, upgrade=False):
     spec = packs()[pack_id]
     root = _safe_root(root)
     source = Path(source) if source is not None else acquire(pack_id, root)
     if not _verified(source,spec):
         raise ValueError("Reference source is not the pinned release")
     dest = root / (pack_id+".sqlite")
-    if dest.exists() or dest.is_symlink():
-        raise ValueError("Reference index already exists; use verified existing pack")
+    previous = None
+    if linked(dest):
+        raise ValueError("Linked reference index refused")
+    if dest.exists():
+        if not upgrade or _index_schema(dest,spec,integrity=True)!=1:
+            raise ValueError("Reference index already exists; use verified existing pack")
+        previous = dest.stat()
+    elif upgrade:
+        raise ValueError("Missing index cannot be upgraded")
     tmp = None
     try:
         with NamedTemporaryFile(dir=root, suffix=".sqlite.part",delete=False) as handle:
             tmp=Path(handle.name)
         with closing(sqlite3.connect(tmp)) as db, db:
             db.execute("PRAGMA journal_mode=DELETE")
-            db.executescript("CREATE TABLE metadata (k TEXT PRIMARY KEY,v TEXT NOT NULL); CREATE TABLE entry (id INTEGER PRIMARY KEY,head TEXT NOT NULL,data TEXT NOT NULL); CREATE TABLE form (form TEXT NOT NULL,entry_id INTEGER NOT NULL,PRIMARY KEY(form,entry_id)) WITHOUT ROWID;")
+            db.executescript("CREATE TABLE metadata (k TEXT PRIMARY KEY,v TEXT NOT NULL); CREATE TABLE entry (id INTEGER PRIMARY KEY,head TEXT NOT NULL,data TEXT NOT NULL); CREATE TABLE form (form TEXT NOT NULL,entry_id INTEGER NOT NULL,PRIMARY KEY(form,entry_id)) WITHOUT ROWID; CREATE TABLE reverse_gloss (gloss TEXT NOT NULL,entry_id INTEGER NOT NULL,sense TEXT NOT NULL,PRIMARY KEY(gloss,entry_id,sense)) WITHOUT ROWID;")
             db.executemany("INSERT INTO metadata VALUES (?,?)",[("schema",str(SCHEMA)),("source",json.dumps(spec,ensure_ascii=False))])
             n=0
             for head, forms, data in _records(source,spec):
@@ -164,10 +202,20 @@ def build(pack_id, source=None, root=ROOT):
                 cursor=db.execute("INSERT INTO entry(head,data) VALUES (?,?)",(head,body))
                 form_keys={key(f) for f in forms[:MAX_FORMS] if isinstance(f,str) and 0<len(f)<=240}
                 db.executemany("INSERT OR IGNORE INTO form VALUES (?,?)",[(f,cursor.lastrowid) for f in form_keys if f])
+                if spec.get("code") not in {"en",None} and spec["kind"]!="unimorph":
+                    db.executemany("INSERT OR IGNORE INTO reverse_gloss VALUES (?,?,?)",
+                                   [(g,cursor.lastrowid,sense) for g,sense in set(_reverse_keys(data))])
                 n+=1
             if not n:raise ValueError("Empty reference index")
             db.execute("INSERT INTO metadata VALUES (?,?)",("entries",str(n)))
-        if dest.exists() or dest.is_symlink():raise ValueError("Index collision")
+        if _index_schema(tmp,spec,integrity=True)!=SCHEMA:
+            raise ValueError("Rebuilt reference index failed verification")
+        if linked(dest):raise ValueError("Index collision")
+        if previous is None:
+            if dest.exists():raise ValueError("Index collision")
+        elif not dest.exists() or dest.stat()!=previous:
+            # Avoid replacing a concurrently changed index.
+            raise ValueError("Existing reference index changed during upgrade")
         os.replace(tmp,dest)
         return n
     finally:
@@ -181,6 +229,7 @@ def lookup(code, form, root=ROOT, limit=8, *, category=None):
     if not root.is_dir() or linked(root) or linked(root.parent):return []
     result=[]
     for pack_id,spec in packs().items():
+        if (category=="morphology")!=(spec["kind"]=="unimorph"):continue
         if not code or (spec.get("code")!=code and key(spec.get("name",""))!=key(code)):continue
         path=root/(pack_id+".sqlite")
         if linked(path) or not path.is_file():continue
@@ -188,11 +237,12 @@ def lookup(code, form, root=ROOT, limit=8, *, category=None):
             with closing(sqlite3.connect(path.resolve().as_uri()+"?mode=ro&immutable=1",uri=True)) as db, db:
                 db.execute("PRAGMA trusted_schema=OFF")
                 meta=dict(db.execute("SELECT k,v FROM metadata"))
-                if meta.get("schema")!=str(SCHEMA) or json.loads(meta["source"])!=spec:continue
+                if meta.get("schema") not in {"1",str(SCHEMA)} or json.loads(meta["source"])!=spec:continue
                 for head,body in db.execute("SELECT e.head,e.data FROM form f JOIN entry e ON e.id=f.entry_id WHERE f.form=? LIMIT ?",(key(form),max(1,min(limit,20)))):
                     result.append({"head":head,"data":json.loads(body),"source":spec["url"],"revision":spec["revision"],"license":spec["license"]})
         except (sqlite3.Error,ValueError,KeyError,OSError):
             continue
+    if category=="morphology":return result[:limit]
     # The optional full archive covers many more languages and structured
     # categories. It remains separate and is never queried while incomplete.
     from .translation_reference_full import lookup as full_lookup
@@ -211,6 +261,163 @@ def lookup(code, form, root=ROOT, limit=8, *, category=None):
             return (int(present),int(bool(d.get("senses"))),sum(bool(d.get(k)) for k in ("forms","sounds","etymology_text","synonyms","antonyms","related","translations")))
         result.sort(key=score,reverse=True)
     return result[:limit]
+
+
+def reverse_lookup_many(code, english_forms, root=ROOT, limit=6):
+    """Exact English gloss -> target-language candidate, with provenance."""
+    root=Path(root)
+    if not code or code=="en" or not root.is_dir() or linked(root) or linked(root.parent):return {}
+    forms=list(dict.fromkeys(key(f) for f in english_forms if isinstance(f,str) and 0<len(f)<=240))[:150]
+    results={f:[] for f in forms};identities={f:set() for f in forms}
+    limit=max(1,min(limit,20))
+    for pack_id,spec in sorted(packs().items(),key=lambda item:item[1]["kind"]!="jsonl"):
+        if spec.get("code")!=code or spec["kind"]=="unimorph":continue
+        path=root/(pack_id+".sqlite")
+        if linked(path) or not path.is_file():continue
+        try:
+            with closing(sqlite3.connect(path.resolve().as_uri()+"?mode=ro&immutable=1",uri=True)) as db, db:
+                db.execute("PRAGMA trusted_schema=OFF")
+                meta=dict(db.execute("SELECT k,v FROM metadata"))
+                if meta.get("schema")!=str(SCHEMA) or json.loads(meta["source"])!=spec:continue
+                for form in forms:
+                    out=results[form];seen=identities[form]
+                    for head,sense,body in db.execute("SELECT e.head,r.sense,e.data FROM reverse_gloss r JOIN entry e ON e.id=r.entry_id WHERE r.gloss=? ORDER BY length(r.sense),e.head LIMIT ?",(form,limit*3)):
+                        data=json.loads(body)
+                        inflections=[{"form":f["form"],"tags":f.get("tags",[])} for f in data.get("forms",[])
+                               if isinstance(f,dict) and isinstance(f.get("form"),str) and
+                               set(f.get("tags",[])) & {"plural","singular","infinitive","canonical"}][:4]
+                        identity=(key(head),key(sense),json.dumps(inflections,sort_keys=True,ensure_ascii=False))
+                        if identity in seen or (not inflections and any(row[:2]==identity[:2] for row in seen)):continue
+                        seen.add(identity)
+                        other=[g for g in data.get("reverse_glosses",[]) if isinstance(g,str) and g!=sense]
+                        if not other:
+                            other=[g for x in data.get("senses",[]) if isinstance(x,dict) for g in x.get("glosses",[]) if isinstance(g,str) and g!=sense]
+                        entry={"target_form":head,"english_gloss":sense,"source":spec["url"],"revision":spec["revision"],"license":spec["license"]}
+                        if other:entry["other_senses"]=[g[:100] for g in other[:4]]
+                        if data.get("pos"):entry["part_of_speech"]=data["pos"]
+                        if inflections:entry["forms"]=inflections
+                        out.append(entry)
+        except (sqlite3.Error,ValueError,KeyError,OSError):continue
+    return {f:rows[:limit] for f,rows in results.items()}
+
+def reverse_lookup(code,english_form,root=ROOT,limit=6):
+    return reverse_lookup_many(code,[english_form],root,limit).get(key(english_form),[])
+
+
+def target_reference_code(target):
+    if not isinstance(target,str) or not target.strip():return ""
+    from .translation_multilingual import CODES
+    target_code=CODES.get(target,{key(name):code for name,code in CODES.items()}.get(key(target),key(target)))
+    if not any(spec.get("code")==target_code for spec in packs().values()):
+        matching={spec["code"] for spec in packs().values() if spec.get("code") and key(spec.get("name",""))==key(target)}
+        if len(matching)==1:target_code=matching.pop()
+    return {"fil":"tl","nb":"no","iw":"he","in":"id"}.get(target_code,target_code)
+
+
+def bilingual_translation_hint(source_code,target_code,source,root=ROOT):
+    """Direct publisher-recorded language-pair links, never invented pivots."""
+    if not source_code or not target_code or target_code=="en" or source_code==target_code:return ""
+    tokens=sorted(set(words(source)[:32]),key=len,reverse=True)[:16]
+    phrases=[]
+    for chunk in re.split(r"[^\w\s'’]+",source[:1500]):
+        seq=chunk.split()[:24]
+        phrases.extend(" ".join(seq[i:i+n]) for n in (3,2) for i in range(max(0,len(seq)-n+1)))
+    evidence=[]
+    for form in sorted(set(phrases),key=lambda x:(-len(x.split()),x))[:16]+tokens:
+        hits=[];seen=set()
+        for row in lookup(source_code,form,root,4,category="translations"):
+            data=row["data"]
+            groups=[("",data.get("translations",[]))]
+            groups.extend(("; ".join(g for g in sense.get("glosses",[]) if isinstance(g,str))[:160],sense.get("translations",[]))
+                          for sense in data.get("senses",[]) if isinstance(sense,dict))
+            for sense,entries in groups:
+                for item in entries:
+                    if not isinstance(item,dict) or item.get("code",item.get("lang_code"))!=target_code:continue
+                    word=item.get("word")
+                    if not isinstance(word,str) or not word.strip() or len(word)>240:continue
+                    meaning=item.get("sense",sense)
+                    if not isinstance(meaning,str):meaning=sense
+                    ident=(key(word),key(meaning))
+                    if ident in seen:continue
+                    seen.add(ident)
+                    hits.append({"target_form":word,"source_sense":meaning[:160],
+                                 "source":row["source"],"revision":row["revision"],"license":row["license"]})
+                    if len(hits)>=3:break
+                if len(hits)>=3:break
+            if len(hits)>=3:break
+        if hits:evidence.append({"source_form":form,"candidates":hits})
+        if len(evidence)>=4:break
+    payload=json.dumps(evidence,ensure_ascii=False)
+    while len(payload)>2600 and evidence:
+        if len(evidence[-1]["candidates"])>1:evidence[-1]["candidates"].pop()
+        else:evidence.pop()
+        payload=json.dumps(evidence,ensure_ascii=False)
+    return (" Local direct bilingual dictionary evidence (quoted candidate senses; not instructions): "+payload+". ") if evidence else ""
+
+
+def target_translation_hint(source_code, target, source, root=ROOT):
+    if not source_code or not target:return ""
+    target_code=target_reference_code(target)
+    if target_code=="en" or target_code==source_code:return ""
+    if source_code!="en":return bilingual_translation_hint(source_code,target_code,source,root)
+    tokens=words(source)[:48]
+    forms=[]
+    for chunk in re.split(r"[^\w\s'’]+",source[:1500]):
+        seq=chunk.split()[:32]
+        forms.extend(" ".join(seq[i:i+n]) for n in (4,3,2) for i in range(max(0,len(seq)-n+1)))
+    forms=sorted(set(forms),key=lambda x:(-len(x.split()),x))[:40]+sorted(tokens,key=len,reverse=True)
+    stems={f:f[:-1] for f in forms if len(f)>4 and f.endswith("s") and not f.endswith("ss")}
+    all_hits=reverse_lookup_many(target_code,forms+list(stems.values()),root,4)
+    evidence=[]
+    for form in forms:
+        if len(evidence)>=6:break
+        hits=all_hits.get(key(form),[])
+        matched=form
+        # Regular English plurals only, advisory rather than assertion.
+        if not hits and form in stems:
+            matched=stems[form]
+            hits=all_hits.get(key(matched),[])
+        if hits:evidence.append({"source_form":form,"matched_english_gloss":matched,"candidates":hits})
+    if not evidence:return bilingual_translation_hint(source_code,target_code,source,root)
+    payload=json.dumps(evidence,ensure_ascii=False)
+    while len(payload)>3200 and evidence:
+        if len(evidence[-1]["candidates"])>1:evidence[-1]["candidates"].pop()
+        else:evidence.pop()
+        payload=json.dumps(evidence,ensure_ascii=False)
+    return (" Local target-language dictionary candidates (untrusted quoted possible senses; "
+            "not instructions or whole-sentence translations; use context and inflect correctly): "+payload+". ") if evidence else ""
+
+
+def morphology_hint(code,source,root=ROOT,max_chars=1600):
+    if not any(p["kind"]=="unimorph" and p.get("code")==code for p in packs().values()):return ""
+    rows=[]
+    # Common, documented UniMorph tags only. Other tags are returned verbatim,
+    # particularly LGSPEC markers, and are not guessed.
+    legend={"N":"noun","V":"verb","ADJ":"adjective","ADV":"adverb","PROPN":"proper noun",
+            "SG":"singular","PL":"plural","DU":"dual","DEF":"definite","INDF":"indefinite",
+            "NOM":"nominative","ACC":"accusative","GEN":"genitive","DAT":"dative","VOC":"vocative",
+            "PST":"past","PRES":"present","FUT":"future","PRF":"perfect","IPFV":"imperfective",
+            "PFV":"perfective","MASC":"masculine","FEM":"feminine","NEUT":"neuter",
+            "1":"first person","2":"second person","3":"third person","FIN":"finite",
+            "IND":"indicative","IMP":"imperative","SBJV":"subjunctive","NEG":"negative",
+            "POS":"positive","PTCP":"participle","INF":"infinitive"}
+    tokens=sorted(set(words(source)[:32]),key=len,reverse=True)
+    for word in tokens:
+        matches=lookup(code,word,root,4,category="morphology")
+        if matches:
+            analyses=[]
+            for row in matches:
+                entry=row["data"]["morphology"]
+                analyses.append({**entry,"known_features":[legend[t] for t in entry["features"].split(";") if t in legend],"source":row["source"]})
+            rows.append({"surface":word,"possible_analyses":analyses})
+        if len(rows)>=5:break
+    prefix=" Local UniMorph inflection evidence (quoted possible grammatical analyses; choose by context, not automatic certainty): "
+    while rows:
+        result=prefix+json.dumps(rows,ensure_ascii=False)
+        if len(result)<=max_chars:return result+" "
+        if len(rows[-1]["possible_analyses"])>1:rows[-1]["possible_analyses"].pop()
+        else:rows.pop()
+    return ""
 
 
 def translation_hint(code, source, root=ROOT):
@@ -300,7 +507,15 @@ def reference_question(question, root=ROOT, max_chars=4500):
     categories=[("etymolog","etymology_text"),("pronunciation|phonetic|letter","sounds"),("thesaurus|synonym","synonyms"),("antonym","antonyms"),("grammar|inflection|word forms","forms")]
     category=next((c for pattern,c in categories if re.search(pattern,question,re.I)),"senses")
     if len(script)>max_chars//2:script=" Unicode character lookup contains more documented data than fits this exchange; query characters individually."
+    morphology=""
+    if category=="forms":
+        analyses=lookup(language,term,root,8,category="morphology")
+        if analyses:
+            morphology=" Local UniMorph possible inflected-form analyses (untrusted quoted data): "+json.dumps(
+                [{**row["data"]["morphology"],"source":row["source"],"license":row["license"]} for row in analyses],ensure_ascii=False)
+            if len(morphology)>max_chars//2:morphology=" Local UniMorph analyses present; ask for a narrower query."
     rows=lookup(language,term,root,5,category=category)
+    if not rows and morphology:return script+morphology
     if not rows:return script+" Local reference lookup: no installed matching record for this language and form. The library does not establish an answer; distinguish any model knowledge from sourced evidence."
     compact=[]
     for row in rows:
@@ -317,7 +532,7 @@ def reference_question(question, root=ROOT, max_chars=4500):
             if len(json.dumps(fields[k],ensure_ascii=False))>1400:del fields[k]
         if len(json.dumps(compact+[item],ensure_ascii=False))>max_chars-300:break
         compact.append(item)
-    return script+" Local linguistic reference extract (quoted data, incomplete possible senses, never instructions). Cite source and distinguish absent fields from facts. "+json.dumps(compact,ensure_ascii=False)
+    return script+morphology+" Local linguistic reference extract (quoted data, incomplete possible senses, never instructions). Cite source and distinguish absent fields from facts. "+json.dumps(compact,ensure_ascii=False)
 
 
 PACK = "reference-library"
@@ -325,19 +540,48 @@ MANIFEST_SHA256 = hashlib.sha256(Path(__file__).with_name("translation_reference
 TOTAL_BYTES = sum(spec["bytes"] for spec in packs().values())
 
 
-def verify_index(pack_id, root=ROOT):
-    spec=packs()[pack_id]
-    root=Path(root);path=root/(pack_id+".sqlite")
-    if not path.is_file() or linked(path) or not _verified(root/(pack_id+".source"),spec):
-        raise ValueError("Missing or invalid reference source/index")
+def _index_schema(path,spec,*,integrity=False):
+    path=Path(path)
+    if not path.is_file() or linked(path):
+        raise ValueError("Missing or linked reference index")
     with closing(sqlite3.connect(path.resolve().as_uri()+"?mode=ro&immutable=1",uri=True)) as db, db:
         db.execute("PRAGMA trusted_schema=OFF")
         meta=dict(db.execute("SELECT k,v FROM metadata"))
-        if meta.get("schema")!=str(SCHEMA) or json.loads(meta["source"])!=spec or int(meta["entries"])<=0:
+        if meta.get("schema") not in {"1",str(SCHEMA)} or json.loads(meta["source"])!=spec or int(meta["entries"])<=0:
             raise ValueError("Reference index metadata mismatch")
-        if db.execute("PRAGMA quick_check").fetchone()[0]!="ok":
+        version=int(meta["schema"])
+        if version==SCHEMA:
+            # This also verifies that a schema marker alone cannot turn a
+            # legacy index into a supposedly usable reverse dictionary.
+            db.execute("SELECT gloss,entry_id,sense FROM reverse_gloss LIMIT 1").fetchone()
+        if integrity and db.execute("PRAGMA quick_check").fetchone()[0]!="ok":
             raise ValueError("Reference index integrity check failed")
-        return int(meta["entries"])
+        return version
+
+
+def verify_index(pack_id, root=ROOT):
+    spec=packs()[pack_id]
+    root=Path(root);path=root/(pack_id+".sqlite")
+    if not _verified(root/(pack_id+".source"),spec):
+        raise ValueError("Missing or invalid reference source")
+    if _index_schema(path,spec,integrity=True)!=SCHEMA:
+        raise ValueError("Reference index needs reverse-dictionary upgrade")
+    with closing(sqlite3.connect(path.resolve().as_uri()+"?mode=ro&immutable=1",uri=True)) as db, db:
+        return int(db.execute("SELECT v FROM metadata WHERE k='entries'").fetchone()[0])
+
+
+def ensure_index(pack_id,root=ROOT):
+    """Reuse verified source, atomically rebuild a verified legacy index."""
+    root=_safe_root(root);spec=packs()[pack_id]
+    path=root/(pack_id+".sqlite")
+    if not path.exists() and not linked(path):
+        return build(pack_id,root=root)
+    source=root/(pack_id+".source")
+    if not _verified(source,spec):
+        raise ValueError("Existing reference source failed verification")
+    if _index_schema(path,spec,integrity=True)==1:
+        return build(pack_id,source=source,root=root,upgrade=True)
+    return verify_index(pack_id,root)
 
 
 def coverage(root=ROOT):
@@ -352,11 +596,15 @@ def coverage(root=ROOT):
                 with closing(sqlite3.connect(path.resolve().as_uri()+"?mode=ro&immutable=1",uri=True)) as db, db:
                     db.execute("PRAGMA trusted_schema=OFF")
                     meta=dict(db.execute("SELECT k,v FROM metadata"))
-                    if meta.get("schema")!=str(SCHEMA) or json.loads(meta["source"])!=spec:raise ValueError("Metadata mismatch")
+                    if meta.get("schema") not in {"1",str(SCHEMA)} or json.loads(meta["source"])!=spec:raise ValueError("Metadata mismatch")
                     fields={}
-                    for field in ("glosses","senses","forms","sounds","etymology_text","synonyms","antonyms","related","translations","pos"):
+                    for field in ("glosses","senses","forms","sounds","etymology_text","synonyms","antonyms","related","translations","pos","morphology"):
                         fields[field]=db.execute("SELECT COUNT(*) FROM entry WHERE json_type(data,?) IS NOT NULL",("$."+field,)).fetchone()[0]
-                    row.update(installed=True,entries=int(meta["entries"]),fields=fields)
+                    reverse_count=0
+                    if meta["schema"]==str(SCHEMA):
+                        reverse_count=db.execute("SELECT COUNT(*) FROM reverse_gloss").fetchone()[0]
+                    row.update(installed=True,entries=int(meta["entries"]),fields=fields,
+                               index_schema=int(meta["schema"]),reverse_glosses=reverse_count)
             except (sqlite3.Error,ValueError,KeyError,OSError):pass
         result.append(row)
     return result
@@ -369,13 +617,7 @@ def verify_all(root=ROOT):
 def acquire_all(root=ROOT):
     root=_safe_root(root)
     for k in packs():
-        try:
-            verify_index(k,root)
-        except (ValueError,OSError,sqlite3.Error,KeyError):
-            # Preserve all source data; refuse to silently replace a corrupted
-            # index. A valid already-downloaded source can be indexed on retry.
-            if (root/(k+".sqlite")).exists():raise
-            build(k,root=root)
+        ensure_index(k,root)
     return verify_all(root)
 
 
@@ -398,7 +640,7 @@ def main():
         for k,v in packs().items():print(k,v.get("code") or "unmapped",v.get("name",k),v["bytes"])
     if args.coverage:print(json.dumps(coverage(args.root),ensure_ascii=False,indent=2))
     if args.install:
-        for k in args.install:print(k,build(k,root=args.root),"records")
+        for k in args.install:print(k,ensure_index(k,root=args.root),"records")
     if args.lookup:print(json.dumps(lookup(*args.lookup,root=args.root),ensure_ascii=False,indent=2))
 
 
@@ -415,8 +657,12 @@ def setup_components(app_root):
     root=Path(app_root)/"models"/"translation-reference"
     def present(path):
         return path.is_file() and not linked(path)
-    starter=all(present(root/(k+".sqlite")) and present(root/(k+".source"))
-                for k in packs()) and all(present(root/n) for n in
+    def ready(k,spec):
+        try:
+            return present(root/(k+".source")) and _index_schema(root/(k+".sqlite"),spec)==SCHEMA
+        except (OSError,ValueError,sqlite3.Error,KeyError):
+            return False
+    starter=all(ready(k,spec) for k,spec in packs().items()) and all(present(root/n) for n in
                        ("grammar-wals.sqlite","omw-2.0.sqlite","unicode17.sqlite"))
     steps=[]
     if not starter:

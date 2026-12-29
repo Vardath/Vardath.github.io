@@ -103,3 +103,109 @@ class ReferenceDatabase(TestCase):
             self.assertTrue(ref.lookup("la","lumina",self.root))
             for db in connections:
                 with self.assertRaises(sqlite3.ProgrammingError):db.execute("SELECT 1")
+
+    def test_reverse_target_gloss_with_provenance(self):
+        ref.build("fixture",self.source,self.root)
+        self.assertEqual(ref.reverse_lookup("la","light",self.root)[0]["target_form"],"lumen")
+        self.assertEqual(ref.reverse_lookup("la","light",self.root)[0]["source"],self.spec["url"])
+        self.assertFalse(ref.reverse_lookup("la","luminous",self.root))
+        self.assertFalse(ref.reverse_lookup("en","light",self.root))
+        self.assertIn("lumen",ref.target_translation_hint("en","la","light",self.root))
+        self.assertFalse(ref.target_translation_hint("fr","la","light",self.root))
+        original=ref.target_translation_hint
+        with patch.object(ref,"target_translation_hint",side_effect=lambda c,t,s:original(c,t,s,self.root)):
+            self.assertIn("lumen",_lexical_review_hint("light",{"source_language":"en"},target="la"))
+
+    def test_reverse_gloss_not_arbitrary_definition_word(self):
+        self.assertEqual(list(ref._reverse_keys({"reverse_glosses":["a vessel that holds water"]})),[("a vessel that holds water","a vessel that holds water")])
+        self.assertNotIn("water",[x[0] for x in ref._reverse_keys({"reverse_glosses":["a vessel that holds water"]})])
+        self.assertIn(("railing","railing; handrail"),list(ref._reverse_keys({"reverse_glosses":["railing; handrail"]})))
+
+    def test_existing_legacy_index_rebuilt_from_verified_source(self):
+        canonical=self.root/"fixture.source"
+        canonical.write_bytes(self.source.read_bytes())
+        ref.build("fixture",canonical,self.root)
+        index=self.root/"fixture.sqlite"
+        from contextlib import closing
+        with closing(sqlite3.connect(index)) as db,db:
+            db.execute("DROP TABLE reverse_gloss")
+            db.execute("UPDATE metadata SET v='1' WHERE k='schema'")
+        self.assertTrue(ref.lookup("la","lumina",self.root))
+        self.assertFalse(ref.reverse_lookup("la","light",self.root))
+        self.assertEqual(ref.coverage(self.root)[0]["index_schema"],1)
+        with self.assertRaisesRegex(ValueError,"upgrade"):
+            ref.verify_index("fixture",self.root)
+        self.assertEqual(ref.ensure_index("fixture",self.root),1)
+        self.assertEqual(ref.verify_index("fixture",self.root),1)
+        self.assertEqual(ref.reverse_lookup("la","light",self.root)[0]["forms"][0]["form"],"lumina")
+        self.assertEqual(ref.coverage(self.root)[0]["index_schema"],2)
+        self.assertGreater(ref.coverage(self.root)[0]["reverse_glosses"],0)
+        self.assertEqual(canonical.read_bytes(),self.source.read_bytes())
+
+    def test_failed_upgrade_preserves_legacy_index_and_source(self):
+        canonical=self.root/"fixture.source"
+        canonical.write_bytes(self.source.read_bytes())
+        ref.build("fixture",canonical,self.root)
+        index=self.root/"fixture.sqlite"
+        from contextlib import closing
+        with closing(sqlite3.connect(index)) as db,db:
+            db.execute("DROP TABLE reverse_gloss")
+            db.execute("UPDATE metadata SET v='1' WHERE k='schema'")
+        before=index.read_bytes()
+        with patch.object(ref.os,"replace",side_effect=PermissionError("open on Windows")):
+            with self.assertRaises(PermissionError):ref.ensure_index("fixture",self.root)
+        self.assertEqual(index.read_bytes(),before)
+        self.assertEqual(canonical.read_bytes(),self.source.read_bytes())
+        self.assertTrue(ref.lookup("la","lumina",self.root))
+
+    def test_batch_reverse_queries_and_target_alias(self):
+        self.spec["name"]="Latin"
+        ref.build("fixture",self.source,self.root)
+        hits=ref.reverse_lookup_many("la",["light","luminous","LIGHT"],self.root)
+        self.assertEqual(hits["light"][0]["target_form"],"lumen")
+        self.assertEqual(hits["luminous"],[])
+        self.assertIn("lumen",ref.target_translation_hint("en","Latin","lights",self.root))
+
+    def test_reverse_batch_across_multiple_packs(self):
+        from unittest.mock import patch
+        second=self.root/"second.jsonl"
+        second.write_text(json.dumps({"word":"lux","lang_code":"la","senses":[{"glosses":["light"]}]})+"\n",encoding="utf8")
+        spec2={**self.spec,"id":"second","bytes":second.stat().st_size,
+               "sha256":hashlib.sha256(second.read_bytes()).hexdigest(),"url":"https://example.invalid/second.jsonl"}
+        with patch.object(ref,"packs",return_value={"fixture":self.spec,"second":spec2}):
+            ref.build("fixture",self.source,self.root)
+            ref.build("second",second,self.root)
+            hits=ref.reverse_lookup_many("la",["light","luminous"],self.root)
+            self.assertEqual({row["target_form"] for row in hits["light"]},{"lumen","lux"})
+            self.assertEqual(hits["luminous"],[])
+
+    def test_direct_pair_never_invents_pivot(self):
+        self.spec["name"]="Latin"
+        record={"word":"lumen","lang_code":"la","translations":[{"code":"fr","word":"lumière","sense":"light"},{"code":"de","word":"Licht","sense":"light"}]}
+        self.source.write_text(json.dumps(record,ensure_ascii=False)+"\n",encoding="utf8")
+        self.spec["sha256"]=hashlib.sha256(self.source.read_bytes()).hexdigest()
+        self.spec["bytes"]=self.source.stat().st_size
+        ref.build("fixture",self.source,self.root)
+        hint=ref.target_translation_hint("la","French","lumen",self.root)
+        self.assertIn("lumière",hint)
+        self.assertNotIn("Licht",hint)
+        self.assertNotIn("lumière",ref.target_translation_hint("la","German","lumen",self.root))
+        self.assertFalse(ref.target_translation_hint("la","Swahili","lumen",self.root))
+
+    def test_unimorph_source_separate_from_glosses_and_used_in_chat(self):
+        data="lumen\tlumina\tN;NOM;PL\nlumen\tlumina\tN;ACC;PL\nbad line\n"
+        source=self.root/"um.tsv";source.write_text(data,encoding="utf8")
+        spec={"id":"um","kind":"unimorph","code":"la","name":"Latin",
+              "bytes":source.stat().st_size,"sha256":hashlib.sha256(source.read_bytes()).hexdigest(),
+              "url":"https://example.invalid/um.tsv","license":"fixture","revision":"test","attribution":"fixture"}
+        with patch.object(ref,"packs",return_value={"um":spec}):
+            self.assertEqual(ref.build("um",source,self.root),2)
+            rows=ref.lookup("la","lumina",self.root,category="morphology")
+            self.assertEqual({r["data"]["morphology"]["features"] for r in rows},{"N;NOM;PL","N;ACC;PL"})
+            self.assertFalse(ref.lookup("la","lumina",self.root,category="senses"))
+            self.assertFalse(ref.reverse_lookup("la","light",self.root))
+            self.assertIn("N;NOM;PL",ref.morphology_hint("la","lumina",self.root))
+            self.assertIn("N;ACC;PL",ref.reference_question("Inflection of 'lumina' in Latin?",self.root))
+            original=ref.morphology_hint
+            with patch.object(ref,"morphology_hint",side_effect=lambda c,s:original(c,s,self.root)):
+                self.assertIn("N;NOM;PL",_lexical_review_hint("lumina",{"source_language":"la"},target="en"))

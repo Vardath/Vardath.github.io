@@ -5,6 +5,17 @@ from deepthort_local import book_translation as b
 from deepthort_local.translation_lexical_evidence import lexical_conflicts
 
 class LexicalEvidenceTests(unittest.TestCase):
+    def test_afrikaans_kinship_and_relative_time_and_icelandic_closed(self):
+        af={'source_language':'af'}
+        self.assertTrue(lexical_conflicts('Ons buurvrou werk hier.','Our neighbor works here.','English',af))
+        self.assertFalse(lexical_conflicts('Ons buurvrou werk hier.','Our female neighbor works here.','English',af))
+        self.assertTrue(lexical_conflicts('Ek kom eers môre.','I will come later.','English',af))
+        self.assertFalse(lexical_conflicts('Ek kom eers môre.','I will not come until tomorrow.','English',af))
+        self.assertTrue(lexical_conflicts('Ons het geld geleen.','We cleaned money.','English',af))
+        ice={'source_language':'is'}
+        self.assertTrue(lexical_conflicts('Dyrnar voru lokaðar.','The doors were locked.','English',ice))
+        self.assertFalse(lexical_conflicts('Dyrnar voru lokaðar.','The doors were closed.','English',ice))
+
     def test_fabric_painting_and_weekday_contrasts(self):
         examples=[
             ('fi','Ostin silkkihuivin.','I bought embroidery.','I bought a silk scarf.','English'),

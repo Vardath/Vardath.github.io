@@ -2474,6 +2474,96 @@
       "revision": "English Wiktionary dump 2026-10-01 / extraction 2026-10-30",
       "license": "CC BY-SA / GFDL",
       "attribution": "Wiktionary contributors; Wiktextract (Tatu Ylonen), https://kaikki.org/dictionary/Icelandic/index.html"
+    },
+    {
+      "id": "kaikki-my",
+      "name": "Burmese",
+      "code": "my",
+      "url": "https://kaikki.org/dictionary/Burmese/kaikki.org-dictionary-Burmese.jsonl",
+      "sha256": "cebafc524b9b8227546963f1a4717953438a6c925da04d9b582a54bbaf8673bd",
+      "bytes": 19003552,
+      "revision": "English Wiktionary dump 2026-10-01 / extraction 2026-10-30",
+      "license": "CC BY-SA / GFDL",
+      "attribution": "Wiktionary contributors; Wiktextract (Tatu Ylonen), https://kaikki.org/dictionary/Burmese/index.html"
+    },
+    {
+      "id": "kaikki-sw",
+      "name": "Swahili",
+      "code": "sw",
+      "url": "https://kaikki.org/dictionary/Swahili/kaikki.org-dictionary-Swahili.jsonl",
+      "sha256": "f5859f14d739f12b1dd3c373bffead2a47920b746af436511cef4f2b8cea7320",
+      "bytes": 86485272,
+      "revision": "English Wiktionary dump 2026-10-01 / extraction 2026-10-30",
+      "license": "CC BY-SA / GFDL",
+      "attribution": "Wiktionary contributors; Wiktextract (Tatu Ylonen), https://kaikki.org/dictionary/Swahili/index.html"
+    }
+  ],
+  "morphology_sources": [
+    {
+      "id": "unimorph-afr",
+      "code": "af",
+      "name": "Afrikaans",
+      "url": "https://raw.githubusercontent.com/unimorph/afr/cc2df0c0de1a4e44a96739c1670c52d386cbf401/afr",
+      "sha256": "dcdf6278cda8c252b776e6974b14a5232eee60be91f8a0259b085e701ba55bed",
+      "bytes": 10427062,
+      "revision": "cc2df0c0de1a4e44a96739c1670c52d386cbf401",
+      "license": "CC BY-SA 3.0",
+      "attribution": "UniMorph Afrikaans; Peter Dirix; AfriTools; https://github.com/unimorph/afr/blob/cc2df0c0de1a4e44a96739c1670c52d386cbf401/README.md; https://creativecommons.org/licenses/by-sa/3.0/"
+    },
+    {
+      "id": "unimorph-isl",
+      "code": "is",
+      "name": "Icelandic",
+      "url": "https://raw.githubusercontent.com/unimorph/isl/71a748303ef3fcc30810f90687a543313563fa1a/isl",
+      "sha256": "a944234d2d62775d2d0490664630ddaf1ce50ae164218582bc8fedb45ea26422",
+      "bytes": 2472980,
+      "revision": "71a748303ef3fcc30810f90687a543313563fa1a",
+      "license": "CC BY-SA 3.0",
+      "attribution": "UniMorph Icelandic; Wikipedia contributors; https://github.com/unimorph/isl/blob/71a748303ef3fcc30810f90687a543313563fa1a/README.md; https://creativecommons.org/licenses/by-sa/3.0/"
+    },
+    {
+      "id": "unimorph-heb",
+      "code": "he",
+      "name": "Hebrew",
+      "url": "https://raw.githubusercontent.com/unimorph/heb/b2bff12338caa1922e6aeea128c617730f93d334/heb",
+      "sha256": "d671647f0a4fb55c97d27ebe9ebe3321c956d8560afb0f08ef95174beb97174d",
+      "bytes": 1153218,
+      "revision": "b2bff12338caa1922e6aeea128c617730f93d334",
+      "license": "CC BY-SA 3.0",
+      "attribution": "UniMorph Hebrew; Omer Goldman; Wiktionary contributors; https://github.com/unimorph/heb/blob/b2bff12338caa1922e6aeea128c617730f93d334/README.md; https://creativecommons.org/licenses/by-sa/3.0/"
+    },
+    {
+      "id": "unimorph-lat",
+      "code": "la",
+      "name": "Latin",
+      "url": "https://raw.githubusercontent.com/unimorph/lat/050924c9f013e6aba4d7c87be243a1d79b6c5b10/lat",
+      "sha256": "7aed5a2fd17c29474e85e315d42654d1794a3d3efc956b387714ca601a608a2b",
+      "bytes": 40357629,
+      "revision": "050924c9f013e6aba4d7c87be243a1d79b6c5b10",
+      "license": "CC BY-SA 3.0",
+      "attribution": "UniMorph Latin; Kyle Gorman, Arya McCarthy, Ryan Cotterell, Khuyagbaatar Batsuren; Wiktionary contributors; https://github.com/unimorph/lat/blob/050924c9f013e6aba4d7c87be243a1d79b6c5b10/README.md; https://creativecommons.org/licenses/by-sa/3.0/"
+    },
+    {
+      "id": "unimorph-syc",
+      "code": "syc",
+      "name": "Classical Syriac",
+      "url": "https://raw.githubusercontent.com/unimorph/syc/2e94e69b8c20f57e2593b70ff4c73fe3d5a2066e/syc",
+      "sha256": "f8ab11544e820b0bc951808c8fd27a5680dc7c10c90e07ec7782bdee9d20d4ad",
+      "bytes": 1274021,
+      "revision": "2e94e69b8c20f57e2593b70ff4c73fe3d5a2066e",
+      "license": "CC BY-SA 3.0",
+      "attribution": "UniMorph Classical Syriac; Charbel El-Khaissi; George Kiraz and Beth Mardutho: The Syriac Institute (SEDRA data); https://github.com/unimorph/syc/blob/2e94e69b8c20f57e2593b70ff4c73fe3d5a2066e/README.md; https://creativecommons.org/licenses/by-sa/3.0/"
+    },
+    {
+      "id": "unimorph-swc",
+      "code": "sw",
+      "name": "Swahili",
+      "url": "https://raw.githubusercontent.com/unimorph/swc/02a2bdec0e5cb0dc93b6ef11db4d54a82c34b224/swc",
+      "sha256": "fed7a61f279f5f1db3216cf33aa72cea9cb16fdf175d884508c187e03ef4a924",
+      "bytes": 414624,
+      "revision": "02a2bdec0e5cb0dc93b6ef11db4d54a82c34b224",
+      "license": "CC BY-SA 3.0",
+      "attribution": "UniMorph Swahili; Jennifer White; Wiktionary contributors; https://github.com/unimorph/swc/blob/02a2bdec0e5cb0dc93b6ef11db4d54a82c34b224/README.md; https://creativecommons.org/licenses/by-sa/3.0/"
     }
   ]
 }
