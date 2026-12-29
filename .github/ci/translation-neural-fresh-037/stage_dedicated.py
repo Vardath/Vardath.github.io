@@ -21,8 +21,8 @@ def main():
     memory_data=json.loads(MEMORY.read_text('utf8'))
     rule_count=sum(len(v) for v in memory_data['languages'].values())
     handling_count=sum(len(v) for v in memory_data['handling'].values())
-    if handling_count!=151 or sum(len(handling_cues(scope)) for scope in memory_data['handling'])!=handling_count:raise ValueError('Shipped translation handling memory missing or different')
-    if not MEMORY.is_relative_to(install) or memory_hash!='4f343fc805478fa9393d64086a29da611ce914f9cc7702d0e3fc851e94392817' or rule_count!=131 or sum(len(reviewed_cues(code)) for code in memory_data['languages'])!=rule_count:
+    if handling_count!=161 or sum(len(handling_cues(scope)) for scope in memory_data['handling'])!=handling_count:raise ValueError('Shipped translation handling memory missing or different')
+    if not MEMORY.is_relative_to(install) or memory_hash!='5f512445d773e456a28e577346fe697132256ea2f1158a975caefd87e96ac319' or rule_count!=131 or sum(len(reviewed_cues(code)) for code in memory_data['languages'])!=rule_count:
         raise ValueError('Shipped translation memory missing or different')
     expected=m['files']
     if {p.name for p in (harness/'files').iterdir()}!=set(expected):raise ValueError('Missing or extra dedicated files')

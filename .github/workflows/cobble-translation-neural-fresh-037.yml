@@ -1,4 +1,4 @@
-name: Cobble corrected-review translation 2319–2328 modern targeted
+name: Cobble corrected-review translation 2319–2328 modern targeted (exact memory staging repair)
 on:
   workflow_dispatch:
   push:
