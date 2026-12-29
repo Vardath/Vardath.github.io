@@ -1,4 +1,4 @@
-name: Cobble corrected-review translation 2293–2295 classical
+name: Cobble corrected-review translation 2293–2295 classical (exact memory pin)
 on:
   workflow_dispatch:
   push:

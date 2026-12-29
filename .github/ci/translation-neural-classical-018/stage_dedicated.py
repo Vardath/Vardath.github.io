@@ -22,7 +22,7 @@ def main():
     rule_count=sum(len(v) for v in memory_data['languages'].values())
     handling_count=sum(len(v) for v in memory_data['handling'].values())
     if handling_count!=130 or sum(len(handling_cues(scope)) for scope in memory_data['handling'])!=handling_count:raise ValueError('Shipped translation handling memory missing or different')
-    if not MEMORY.is_relative_to(install) or memory_hash!='0c92386d391fa19b44f125571c77b0bdb06d8c14fdc997cf0164a83c7572c39e' or rule_count!=127 or sum(len(reviewed_cues(code)) for code in memory_data['languages'])!=rule_count:
+    if not MEMORY.is_relative_to(install) or memory_hash!='2e2dacb775421f47d271c739592052a3966220cce5dc54cff906e72296a3f1b1' or rule_count!=127 or sum(len(reviewed_cues(code)) for code in memory_data['languages'])!=rule_count:
         raise ValueError('Shipped translation memory missing or different')
     expected=m['files']
     if {p.name for p in (harness/'files').iterdir()}!=set(expected):raise ValueError('Missing or extra dedicated files')
