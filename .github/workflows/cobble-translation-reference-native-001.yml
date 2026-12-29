@@ -1,4 +1,4 @@
-name: Cobble native offline reference translation 2348–2352
+name: Cobble native offline reference translation 2353–2357
 on:
   workflow_dispatch:
   push:
@@ -13,8 +13,8 @@ concurrency:
 env:
   COBBLE_CI_FAST_MODEL_IO: '1'
   COBBLE_CI_MODEL_CACHE: '1'
-  COBBLE_BASELINE_SHA: 5b900dab33884eaae3c1c2fc361a22e256e46ed7
-  COBBLE_BASELINE_TREE: f4cd1ded50ea7e060ae029b7aa18513a9c66514d
+  COBBLE_BASELINE_SHA: f5dcaf62dbcde7950a66965075a0c95e1f008548
+  COBBLE_BASELINE_TREE: 4814d753a8e6e45df7d3181ac82ff7c9e10dcf62
 jobs:
   native-fresh:
     strategy:
@@ -22,10 +22,10 @@ jobs:
       max-parallel: 4
       matrix:
         include:
-        - {label: reference-af-2348-2349, first: 1, last: 2, code: af}
-        - {label: reference-is-2350, first: 3, last: 3, code: is}
-        - {label: reference-my-2351, first: 4, last: 4, code: my}
-        - {label: reference-sw-2352, first: 5, last: 5, code: sw}
+        - {label: reference-af-2353-2354, first: 1, last: 2, code: af}
+        - {label: reference-is-2355, first: 3, last: 3, code: is}
+        - {label: reference-my-2356, first: 4, last: 4, code: my}
+        - {label: reference-sw-2357, first: 5, last: 5, code: sw}
     runs-on: windows-2022
     timeout-minutes: 350
     defaults:
@@ -45,7 +45,7 @@ jobs:
       with:
         name: Cobble-original-test-only-exact-setup-handoff
         path: ${{ runner.temp }}/cobble-original-setup-files
-        run-id: '52589716875'
+        run-id: '52611195963'
         github-token: ${{ github.token }}
     - name: Verify exact setup, install and stage fresh acceptance
       run: |
@@ -53,7 +53,7 @@ jobs:
         $out=Join-Path $env:RUNNER_TEMP 'cobble-original-setup-files'
         $setup=Join-Path $out 'Cobble-Setup.exe'
         $build=Get-Content (Join-Path $out 'Build-receipt.json') -Raw | ConvertFrom-Json
-        if ($build.source_commit -ne $env:COBBLE_BASELINE_SHA -or $build.source_tree -ne $env:COBBLE_BASELINE_TREE -or $build.setup_sha256 -ne 'c38db17c3cc8f1f86bbdae5ce534022f92adc50baa05e719e10319e747fa58bc' -or $build.setup_sha256 -ne (Get-FileHash $setup -Algorithm SHA256).Hash.ToLowerInvariant()) {throw 'Exact setup identity mismatch'}
+        if ($build.source_commit -ne $env:COBBLE_BASELINE_SHA -or $build.source_tree -ne $env:COBBLE_BASELINE_TREE -or $build.setup_sha256 -ne '56fe7d314c716e284f0268085055b9f6f6984afcf1b24bcbc4485fe22b7e8e40' -or $build.setup_sha256 -ne (Get-FileHash $setup -Algorithm SHA256).Hash.ToLowerInvariant()) {throw 'Exact setup identity mismatch'}
         $target=Join-Path $env:RUNNER_TEMP 'cobble neural acceptance'
         if (Test-Path $target) {throw 'Expected empty runner'}
         New-Item -ItemType Directory -Path $target | Out-Null

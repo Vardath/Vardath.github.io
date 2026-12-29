@@ -9,9 +9,9 @@ class Case:
     source:str
     pack:str="hymt3"
 CASES=(
-    Case(2348, 2344, 'Afrikaans', 'English', 'Die tuinier het vier nat handdoeke op die wasgoedlyn gehang. Sy het die droë lakens voor sononder ingedra.'),
-    Case(2349, 2345, 'Afrikaans', 'English', 'Die oudste seun het sy buurvrou se skopgraaf vandag geleen. Hy moet dit eers oormôre terugbring.'),
-    Case(2350, 2346, 'Icelandic', 'English', 'Tvær bláar skálar voru í lokuðum kassa. Kennarinn tók aðeins óskemmda skálina úr kassanum.'),
-    Case(2351, 2327, 'English', 'Burmese', 'Place three empty baskets beside the fishing nets. Leave the wooden rods in the small boat until sunset.', 'multilingual'),
-    Case(2352, 2328, 'English', 'Swahili', 'Put two bananas and three pears in the green basket. Give the oranges to your younger sister after breakfast.', 'multilingual'),
+    Case(2353, 2348, 'Afrikaans', 'English', 'Die verpleegster het die droë komberse ingedra voordat dit begin reën het. Sy het die nat jasse buite gelos.'),
+    Case(2354, 2349, 'Afrikaans', 'English', 'Die bakker het die laaste brood vir haar jonger broer gehou. Hy sal dit eers oormôre kom haal.'),
+    Case(2355, 2350, 'Icelandic', 'English', 'Þrír gestir biðu við opnar dyr. Konan bar tvo tóma bolla inn í eldhúsið.'),
+    Case(2356, 2351, 'English', 'Burmese', 'The carpenter put four nails and two screws in a metal box. Leave the hammer beside the door until tomorrow.', 'multilingual'),
+    Case(2357, 2352, 'English', 'Swahili', 'After breakfast, give the ripe mangoes to the children. Keep the two green bananas for their teacher.', 'multilingual'),
 )
