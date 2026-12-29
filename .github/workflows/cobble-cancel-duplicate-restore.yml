@@ -1,0 +1,22 @@
+name: Cobble cancel accidental duplicate runs
+on:
+  push:
+    branches: [cobble-fresh-windows]
+    paths: [.github/workflows/cobble-cancel-duplicate-restore.yml]
+permissions:
+  actions: write
+  contents: read
+jobs:
+  cancel-duplicates:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Cancel only unintended runs from tree restoration
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          sha=37edab30a787d910e7b642a884891877c750b87d
+          gh api --paginate "repos/$REPO/actions/runs?head_sha=$sha&per_page=100" --jq '.workflow_runs[] | select(.head_sha == "37edab30a787d910e7b642a884891877c750b87d" and .head_branch == "cobble-fresh-windows" and .id != 52515076373 and .status != "completed") | .id' | while read -r id; do
+            gh api --method POST "repos/$REPO/actions/runs/$id/cancel" || true
+          done
