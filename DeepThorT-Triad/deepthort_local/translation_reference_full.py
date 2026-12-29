@@ -6,6 +6,7 @@ languages, and incomplete imports stay visibly incomplete. No network query
 or model output is treated as independently verified linguistic evidence.
 """
 from __future__ import annotations
+from contextlib import closing
 from collections import Counter
 import gzip
 import hashlib
@@ -130,12 +131,12 @@ def build(source, root=ROOT, *, progress=None, reserve_bytes=1024**3):
     final=root/"full-reference.sqlite";stage=root/"full-reference.sqlite.part"
     if final.exists() or final.is_symlink():
         verify(root)
-        with sqlite3.connect(final.resolve().as_uri()+"?mode=ro&immutable=1",uri=True) as existing:
+        with closing(sqlite3.connect(final.resolve().as_uri()+"?mode=ro&immutable=1",uri=True)) as existing, existing:
             return int(existing.execute("SELECT v FROM meta WHERE k='lines'").fetchone()[0])
     # A process can stop after committing the final batch and before the
     # atomic rename. Recover only a matching, complete and intact stage.
     if stage.is_file() and not linked(stage):
-        with sqlite3.connect(stage) as probe:
+        with closing(sqlite3.connect(stage)) as probe, probe:
             state=dict(probe.execute("SELECT k,v FROM meta"))
             if state.get("complete")=="1":
                 if state.get("schema")!=str(SCHEMA) or json.loads(state["source"])!=meta or probe.execute("PRAGMA quick_check").fetchone()[0]!="ok":

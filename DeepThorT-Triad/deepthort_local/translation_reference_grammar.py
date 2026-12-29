@@ -1,4 +1,5 @@
 """Pinned WALS typological evidence: language-specific, never universal rules."""
+from contextlib import closing
 import csv
 import json
 import os
@@ -60,7 +61,7 @@ def build(directory,root=ROOT):
     if target.exists() or target.is_symlink():return verify(root,directory)
     with tempfile.NamedTemporaryFile(dir=root,delete=False) as f:stage=Path(f.name)
     try:
-        with sqlite3.connect(stage) as db:
+        with closing(sqlite3.connect(stage)) as db, db:
             db.executescript("CREATE TABLE meta(v TEXT NOT NULL); CREATE TABLE language(id TEXT PRIMARY KEY,name TEXT NOT NULL,namekey TEXT NOT NULL,iso TEXT NOT NULL); CREATE TABLE feature(id TEXT NOT NULL,language TEXT NOT NULL,feature TEXT NOT NULL,choice TEXT NOT NULL,source TEXT NOT NULL,example TEXT NOT NULL,PRIMARY KEY(id)); CREATE INDEX language_name ON language(namekey); CREATE INDEX language_iso ON language(iso); CREATE INDEX feature_lang ON feature(language);")
             languages=[(r["ID"],r["Name"],key(r["Name"]),r["ISO639P3code"]) for r in _rows(directory,"languages.csv") if r["Glottocode"] or r["ISO639P3code"]]
             db.executemany("INSERT INTO language VALUES (?,?,?,?)",languages)

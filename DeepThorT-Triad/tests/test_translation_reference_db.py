@@ -1,5 +1,7 @@
 """Reference index unit tests; these do not count as translation acceptance."""
 import hashlib
+import sqlite3
+import os
 import json
 from pathlib import Path
 from tempfile import TemporaryDirectory
@@ -82,3 +84,22 @@ class ReferenceDatabase(TestCase):
         from deepthort_local.multimedia_profile import install_plan
         plan=install_plan(self.root,role_ok=lambda _:True,runtime_ok=True,media_ok=True,creative_ok=True,memory_ok=True,intelligence_ok=True,receptionist_ok=True)
         self.assertEqual(plan,ref.setup_components(self.root))
+
+    def test_index_connection_closed_before_atomic_publish(self):
+        # Windows forbids renaming an open SQLite DB. Check this explicitly
+        # on all platforms, even if POSIX would allow the rename.
+        connections=[]
+        connect=sqlite3.connect
+        replace=os.replace
+        def track(*args,**kwargs):
+            db=connect(*args,**kwargs);connections.append(db);return db
+        def checked(src,dest):
+            self.assertTrue(connections)
+            for db in connections:
+                with self.assertRaises(sqlite3.ProgrammingError):db.execute("SELECT 1")
+            return replace(src,dest)
+        with patch.object(ref.sqlite3,"connect",side_effect=track),patch.object(ref.os,"replace",side_effect=checked):
+            self.assertEqual(ref.build("fixture",self.source,self.root),1)
+            self.assertTrue(ref.lookup("la","lumina",self.root))
+            for db in connections:
+                with self.assertRaises(sqlite3.ProgrammingError):db.execute("SELECT 1")

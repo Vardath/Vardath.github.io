@@ -1,4 +1,5 @@
 """Unicode 17 character metadata and documented Han readings; no invented meanings."""
+from contextlib import closing
 import json,os,sqlite3,tempfile,urllib.request,zipfile,unicodedata
 from pathlib import Path
 from .translation_reference_db import ROOT,_verified,_NoRedirect,_safe_root,linked
@@ -41,7 +42,7 @@ def build(directory,root=ROOT):
     if p.exists() or p.is_symlink():return verify(root,d)
     with tempfile.NamedTemporaryFile(dir=root,delete=False) as out:stage=Path(out.name)
     try:
-        with sqlite3.connect(stage) as db:
+        with closing(sqlite3.connect(stage)) as db, db:
             db.executescript("CREATE TABLE meta(v TEXT NOT NULL); CREATE TABLE script(lo INTEGER PRIMARY KEY,hi INTEGER,name TEXT); CREATE TABLE character(lo INTEGER PRIMARY KEY,hi INTEGER,name TEXT,category TEXT); CREATE TABLE han(cp INTEGER,property TEXT,value TEXT,PRIMARY KEY(cp,property)) WITHOUT ROWID;")
             for line in (d/"Scripts.txt").read_text("utf8").splitlines():
                 row=line.split("#")[0].strip()

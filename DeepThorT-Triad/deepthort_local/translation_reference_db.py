@@ -5,6 +5,7 @@ separate source provenance. A missing field or pack is not evidence of absence.
 No translation text leaves the machine and lookup never downloads implicitly.
 """
 from __future__ import annotations
+from contextlib import closing
 
 import argparse
 import gzip
@@ -151,7 +152,7 @@ def build(pack_id, source=None, root=ROOT):
     try:
         with NamedTemporaryFile(dir=root, suffix=".sqlite.part",delete=False) as handle:
             tmp=Path(handle.name)
-        with sqlite3.connect(tmp) as db:
+        with closing(sqlite3.connect(tmp)) as db, db:
             db.execute("PRAGMA journal_mode=DELETE")
             db.executescript("CREATE TABLE metadata (k TEXT PRIMARY KEY,v TEXT NOT NULL); CREATE TABLE entry (id INTEGER PRIMARY KEY,head TEXT NOT NULL,data TEXT NOT NULL); CREATE TABLE form (form TEXT NOT NULL,entry_id INTEGER NOT NULL,PRIMARY KEY(form,entry_id)) WITHOUT ROWID;")
             db.executemany("INSERT INTO metadata VALUES (?,?)",[("schema",str(SCHEMA)),("source",json.dumps(spec,ensure_ascii=False))])
@@ -184,7 +185,7 @@ def lookup(code, form, root=ROOT, limit=8, *, category=None):
         path=root/(pack_id+".sqlite")
         if linked(path) or not path.is_file():continue
         try:
-            with sqlite3.connect(path.resolve().as_uri()+"?mode=ro&immutable=1",uri=True) as db:
+            with closing(sqlite3.connect(path.resolve().as_uri()+"?mode=ro&immutable=1",uri=True)) as db, db:
                 db.execute("PRAGMA trusted_schema=OFF")
                 meta=dict(db.execute("SELECT k,v FROM metadata"))
                 if meta.get("schema")!=str(SCHEMA) or json.loads(meta["source"])!=spec:continue
@@ -329,7 +330,7 @@ def verify_index(pack_id, root=ROOT):
     root=Path(root);path=root/(pack_id+".sqlite")
     if not path.is_file() or linked(path) or not _verified(root/(pack_id+".source"),spec):
         raise ValueError("Missing or invalid reference source/index")
-    with sqlite3.connect(path.resolve().as_uri()+"?mode=ro&immutable=1",uri=True) as db:
+    with closing(sqlite3.connect(path.resolve().as_uri()+"?mode=ro&immutable=1",uri=True)) as db, db:
         db.execute("PRAGMA trusted_schema=OFF")
         meta=dict(db.execute("SELECT k,v FROM metadata"))
         if meta.get("schema")!=str(SCHEMA) or json.loads(meta["source"])!=spec or int(meta["entries"])<=0:
@@ -348,7 +349,7 @@ def coverage(root=ROOT):
         row={"id":k,"language":spec.get("name",spec.get("code")),"code":spec.get("code"),"installed":False,"entries":0,"fields":{}}
         if path.is_file() and not linked(path) and not linked(root) and not linked(root.parent):
             try:
-                with sqlite3.connect(path.resolve().as_uri()+"?mode=ro&immutable=1",uri=True) as db:
+                with closing(sqlite3.connect(path.resolve().as_uri()+"?mode=ro&immutable=1",uri=True)) as db, db:
                     db.execute("PRAGMA trusted_schema=OFF")
                     meta=dict(db.execute("SELECT k,v FROM metadata"))
                     if meta.get("schema")!=str(SCHEMA) or json.loads(meta["source"])!=spec:raise ValueError("Metadata mismatch")

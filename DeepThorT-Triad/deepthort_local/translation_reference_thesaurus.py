@@ -1,4 +1,5 @@
 """Language-scoped semantic reference from pinned Open Multilingual Wordnet."""
+from contextlib import closing
 import hashlib,json,os,sqlite3,tarfile,tempfile,urllib.request
 from pathlib import Path
 from xml.etree import ElementTree as ET
@@ -45,7 +46,7 @@ def build(source,root=ROOT):
     if target.exists() or target.is_symlink():return verify(root,source)
     with tempfile.NamedTemporaryFile(dir=root,delete=False) as out:stage=Path(out.name)
     try:
-        with sqlite3.connect(stage) as db:
+        with closing(sqlite3.connect(stage)) as db, db:
             db.executescript("""CREATE TABLE meta(v TEXT NOT NULL); CREATE TABLE lexicon(id TEXT PRIMARY KEY,code TEXT,name TEXT,license TEXT,citation TEXT,notice TEXT); CREATE TABLE synset(lexicon TEXT,id TEXT,ili TEXT,pos TEXT,definition TEXT,relations TEXT,PRIMARY KEY(lexicon,id)); CREATE TABLE sense(lexicon TEXT,form TEXT,head TEXT,synset TEXT,PRIMARY KEY(lexicon,form,head,synset)) WITHOUT ROWID; CREATE INDEX sense_synset ON sense(lexicon,synset); CREATE INDEX lex_code ON lexicon(code); CREATE INDEX synset_ili ON synset(ili);""")
             notices={}; lexicons={}
             with tarfile.open(source,"r:xz") as archive:

@@ -1,3 +1,4 @@
+from contextlib import closing
 import gzip
 import hashlib
 import json
@@ -37,10 +38,30 @@ class FullReference(TestCase):
         self.assertEqual(full.lookup("Catalan","somni",self.root)[0]["data"]["senses"][0]["glosses"],["dream"])
         self.assertEqual(full.lookup("xx","somni",self.root)[0]["data"]["senses"][0]["glosses"],["unrelated"])
         self.assertEqual(ref.lookup("ca","somiar",self.root)[0]["data"]["etymology_text"],"fixture etymology")
-        with sqlite3.connect(self.root/'full-reference.sqlite') as db:
+        with closing(sqlite3.connect(self.root/'full-reference.sqlite')) as db:
             self.assertEqual(db.execute("SELECT COUNT(*) FROM entry").fetchone()[0],3)
 
     def test_pin_mismatch(self):
         self.source.write_bytes(b"wrong")
         with self.assertRaisesRegex(ValueError,"verification"):
             full.build(self.source,self.root,reserve_bytes=0)
+
+    def test_completed_stage_recovery_closes_probe_before_rename(self):
+        self.assertEqual(full.build(self.source,self.root,reserve_bytes=0),3)
+        final=self.root/'full-reference.sqlite'
+        stage=self.root/'full-reference.sqlite.part'
+        final.rename(stage)
+        connections=[]
+        connect=sqlite3.connect
+        replace=full.os.replace
+        def track(*args,**kwargs):
+            db=connect(*args,**kwargs);connections.append(db);return db
+        def checked(src,dest):
+            self.assertTrue(connections)
+            for db in connections:
+                with self.assertRaises(sqlite3.ProgrammingError):db.execute("SELECT 1")
+            return replace(src,dest)
+        with patch.object(full.sqlite3,"connect",side_effect=track),patch.object(full.os,"replace",side_effect=checked):
+            self.assertEqual(full.build(self.source,self.root,reserve_bytes=0),3)
+        self.assertTrue(final.is_file())
+        self.assertFalse(stage.exists())
