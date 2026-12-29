@@ -717,7 +717,21 @@ def _sentence_postedits(client,session,language,source,raw,independent,names,can
                 if draft!=mt and not note.strip():raise ValueError('A changed machine sentence requires a source-grounded correction note')
                 if status=='draft' and draft==mt and _review_note_conflicts_with_unchanged_machine(note):
                     raise ValueError('Your note identifies a machine-draft error but the draft is unchanged; apply the source-grounded correction or mark uncertain')
-                if status=='draft' and any(n not in note for n in local_disputes):raise ValueError('The reviewer must explicitly resolve each disputed name')
+                if status=='draft' and any(n not in note for n in local_disputes):
+                    # This is a name-evidence failure, not yet a semantic rejection.
+                    # Re-use the strict source-grammar review of the exact sentence.
+                    # It must explain each missing name with its exact target phrase;
+                    # no new candidate or bypass of lexical/calendar checks is allowed.
+                    resolved=_review_name_disagreement(
+                        client,tag+'-name-disagreement-v1',language,original,
+                        local_disputes,('draft',draft,''),cancelled,
+                        source_context=' '.join((source_context or '',source)),
+                        grammar_hint=local_grammar)
+                    if resolved is None:
+                        raise ValueError('The reviewer must explicitly resolve each disputed name')
+                    note=(note+' '+resolved[2]).strip()
+                    _check_names(original,draft,local_names)
+                    _check_source_copy(original,draft,language,local_receipt)
                 if status=='draft':
                     lexical=lexical_conflicts(original,draft,language,local_receipt,context=' '.join((source_context or '',source)))
                     if lexical:raise ValueError('Source lexical discrepancy: '+'; '.join(lexical))

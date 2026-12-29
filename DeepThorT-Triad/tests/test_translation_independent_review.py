@@ -193,6 +193,36 @@ class IndependentTranslationReview(unittest.TestCase):
         self.assertIn('pull-out drawer',prompt)
         self.assertIn('compact valid JSON',prompt)
 
+
+    def test_aligned_name_omission_requires_independent_source_grammar(self):
+        source='Bäckerei öffnet heute. Die Tür bleibt offen.'
+        raw='The bakery opens today. The door stays open.'
+        sentences=b._aligned_sentences(raw)
+        output=lambda draft,note='':json.dumps({'status':'draft','draft':draft,'note':note},ensure_ascii=False)
+        self.client.chat.side_effect=[output(sentences[0]),output(sentences[0],'Bäckerei = ordinary noun : bakery'),output(sentences[1])]
+        result=b._sentence_postedits(self.client,'name-fallback','English',source,raw,None,[],lambda:False,disputed_names=['Bäckerei'],calendar_receipt={'pair':'de-en'})
+        self.assertEqual(result[:2],('draft',raw))
+        self.assertIn('Independent source-grammar name review',result[2])
+        self.assertEqual(self.client.chat.call_count,3)
+        data=json.JSONDecoder().raw_decode(self.client.chat.call_args_list[1].args[1].split('TRANSLATION INPUT:\n',1)[1])[0]
+        self.assertEqual(data['source'],'Bäckerei öffnet heute.')
+        self.assertEqual(data['candidate_a'],sentences[0])
+        self.assertIsNone(data['candidate_b'])
+
+    def test_aligned_name_omission_does_not_waive_real_name_or_lexical_conflict(self):
+        source='Bäckerei öffnet heute. Die Tür bleibt offen.'
+        raw='The bakery opens today. The door stays open.'
+        sentences=b._aligned_sentences(raw)
+        output=lambda draft,note='':json.dumps({'status':'draft','draft':draft,'note':note},ensure_ascii=False)
+        self.client.chat.side_effect=[output(sentences[0]),output(sentences[0],'Bäckerei is a name.'),output(sentences[0]),output(sentences[0],'Bäckerei is a name.'),output(sentences[1])]
+        result=b._sentence_postedits(self.client,'name-fallback','English',source,raw,None,[],lambda:False,disputed_names=['Bäckerei'],calendar_receipt={'pair':'de-en'})
+        self.assertEqual(result[0],'uncertain')
+        self.client.reset_mock()
+        self.client.chat.side_effect=[output(sentences[0]),output(sentences[0],'Bäckerei = ordinary noun : bakery'),output(sentences[0]),output(sentences[0],'Bäckerei = ordinary noun : bakery'),output(sentences[1])]
+        with patch('deepthort_local.translation_lexical_evidence.lexical_conflicts',side_effect=lambda original,*a,**k:['test unresolved fact'] if original.startswith('Bäckerei') else []):
+            result=b._sentence_postedits(self.client,'name-fallback','English',source,raw,None,[],lambda:False,disputed_names=['Bäckerei'],calendar_receipt={'pair':'de-en'})
+        self.assertEqual(result[0],'uncertain')
+
 if __name__=='__main__':unittest.main()
 
 
