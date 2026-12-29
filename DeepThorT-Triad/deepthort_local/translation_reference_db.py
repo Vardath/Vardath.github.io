@@ -249,6 +249,12 @@ def lookup(code, form, root=ROOT, limit=8, *, category=None):
     if category or len(result)<limit:
         result.extend(full_lookup(code,form,root,limit if category else limit-len(result)))
     if category or len(result)<limit:
+        from .translation_reference_editions import lookup as edition_lookup
+        # The language's own edition supplements English definitions. Broader
+        # edition search is reserved for missing evidence or explicit fields.
+        result.extend(edition_lookup(code,form,root,limit if category else limit-len(result),
+                                     all_editions=not result or category not in (None,"senses")))
+    if category or len(result)<limit:
         from .translation_reference_thesaurus import lookup as thesaurus_lookup
         result.extend(thesaurus_lookup(code,form,root,limit if category else limit-len(result)))
     if code=="en" and (category or len(result)<limit) and Path(root)==ROOT:
@@ -363,7 +369,7 @@ def bilingual_translation_hint(source_code,target_code,source,root=ROOT,max_char
                     if ident in seen:continue
                     seen.add(ident)
                     hits.append({"target_form":word,"source_sense":meaning[:160],
-                                 "source":row["source"],"revision":row["revision"],"license":row["license"]})
+                                 "source":row["source"],"revision":row["revision"],"license":row["license"],"definition_language":row.get("definition_language","en")})
                     if len(hits)>=3:break
                 if len(hits)>=3:break
             if len(hits)>=3:break
@@ -493,7 +499,7 @@ def translation_hint(code, source, root=ROOT,max_chars=3500):
                     identity=(key(hit["head"]),key(t))
                     if identity in seen:continue
                     seen.add(identity)
-                    entry={"head":hit["head"],"gloss":t[:220],"source":hit["source"]}
+                    entry={"head":hit["head"],"gloss":t[:220],"source":hit["source"],**({"definition_language":hit["definition_language"]} if hit.get("definition_language","en")!="en" else {})}
                     if d.get("pos"):entry["part_of_speech"]=d["pos"]
                     if sense.get("tags"):entry["sense_tags"]=sense["tags"][:8]
                     if sense.get("form_of"):entry["form_of"]=sense["form_of"][:4]
@@ -616,7 +622,7 @@ def reference_question(question, root=ROOT, max_chars=4500):
             val=d[k]
             if isinstance(val,list):val=val[:6]
             fields[k]=val
-        item={**{k:row[k] for k in ("head","source","revision","license")},"data":fields}
+        item={**{k:row[k] for k in ("head","source","revision","license")},"definition_language":row.get("definition_language","en"),"data":fields}
         # Omit whole oversized fields, never imply the excerpt is exhaustive.
         for k in list(fields):
             if len(json.dumps(fields[k],ensure_ascii=False))>1400:del fields[k]
@@ -731,7 +737,9 @@ def main():
     args=parser.parse_args()
     if args.list:
         for k,v in packs().items():print(k,v.get("code") or "unmapped",v.get("name",k),v["bytes"])
-    if args.coverage:print(json.dumps(coverage(args.root),ensure_ascii=False,indent=2))
+    if args.coverage:
+        from .translation_reference_editions import coverage as edition_coverage
+        print(json.dumps({"dictionary_packs":coverage(args.root),"native_editions":edition_coverage(args.root)},ensure_ascii=False,indent=2))
     if args.install:
         for k in args.install:print(k,ensure_index(k,root=args.root),"records")
     if args.lookup:print(json.dumps(lookup(*args.lookup,root=args.root),ensure_ascii=False,indent=2))
@@ -783,7 +791,16 @@ def setup_components(app_root):
         except (OSError,ValueError,sqlite3.Error,KeyError):pass
         ready=(db is not None and db.execute("SELECT v FROM meta WHERE k='schema'").fetchone()[0]==str(full.SCHEMA) and present(root/"full-reference.source.gz"))
         if db is not None:db.close()
+        from . import translation_reference_editions as editions
+        from . import translation_reference_redirects as redirects
+        ready=ready and redirects.ready(root)
+        for row in editions.coverage(root):
+            if not row["installed"] or not row.get("redirect_index") or row["records"]!=row["audited_source_records"] or not present(editions._dir(root,row["edition"])/"full-reference.source.gz"):
+                ready=False
+        from . import translation_reference_tatoeba as tatoeba
+        ready=ready and tatoeba.ready(root)
         if not ready:
+            total=full.install_receipt(False)["bytes"]/1e9
             steps.append(("install_translation_specialist.py",("--pair",full.PACK),
-                          "Full multilingual dictionary archive (~3.1 GB download plus several GB local index; resumable; CC BY-SA / GFDL; no translation text sent online)"))
+                          f"Full multilingual dictionary archives (English and {len(editions.sources())} other editions) and Tatoeba corpus ({total:.2f} GB compressed plus much larger local indexes; resumable; source-specific attribution retained; no translation text sent online)"))
     return steps

@@ -1,0 +1,46 @@
+{
+  "sentences_detailed": {
+    "url": "https://downloads.tatoeba.org/exports/sentences_detailed.tar.bz2",
+    "license": "CC BY 2.0 FR",
+    "documentation": "https://tatoeba.org/en/downloads",
+    "bytes": 305937105,
+    "sha256": "f8a63bb14a161e6f77070a9b1d3e16011cbb7a7537cc48533d7965e76ce3d416",
+    "members": {
+      "sentences_detailed.csv": 13696510
+    },
+    "last_modified": "Sat, 26 Dec 2026 06:17:14 GMT"
+  },
+  "links": {
+    "url": "https://downloads.tatoeba.org/exports/links.tar.bz2",
+    "license": "CC BY 2.0 FR",
+    "documentation": "https://tatoeba.org/en/downloads",
+    "bytes": 151397481,
+    "sha256": "da511513c95de6f2764e02c4d205df3ba7d233c85fca8bc38cb30aca2cc1e105",
+    "members": {
+      "links.csv": 28801874
+    },
+    "last_modified": "Sat, 26 Dec 2026 06:18:22 GMT"
+  },
+  "tags": {
+    "url": "https://downloads.tatoeba.org/exports/tags.tar.bz2",
+    "license": "CC BY 2.0 FR",
+    "documentation": "https://tatoeba.org/en/downloads",
+    "bytes": 4924989,
+    "sha256": "3c5fce6c42b26272c64f462fe51940db89211d4dc1cfc5ee303e6e3f75f40829",
+    "members": {
+      "tags.csv": 1738733
+    },
+    "last_modified": "Sat, 26 Dec 2026 06:32:13 GMT"
+  },
+  "sentences_CC0": {
+    "url": "https://downloads.tatoeba.org/exports/sentences_CC0.tar.bz2",
+    "license": "CC0",
+    "documentation": "https://tatoeba.org/en/downloads",
+    "bytes": 7964014,
+    "sha256": "e3d9c1a27edafe352f4692ec3c58802b09723aaf7585b952f5e3582c6b15e2a9",
+    "members": {
+      "sentences_CC0.csv": 562342
+    },
+    "last_modified": "Sat, 26 Dec 2026 06:33:08 GMT"
+  }
+}

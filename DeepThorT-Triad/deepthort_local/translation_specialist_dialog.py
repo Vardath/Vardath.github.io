@@ -33,7 +33,7 @@ def intent(prompt):
     return None
 
 def approval_text(pair):
-    if pair==full_reference.PACK:return f"Install the full structured English Wiktionary extract? About {full_reference.spec()['bytes']/1e9:.2f} GB compressed source plus a much larger SQLite index. Import can take hours and resumes from saved batches. Varying language/field coverage; CC BY-SA / GFDL attribution retained. No translation text is sent online, no payment. Proceed?"
+    if pair==full_reference.PACK:return f"Install the full structured multilingual Wiktionary extracts and linked Tatoeba sentence corpus? About {full_reference.install_receipt(False)['bytes']/1e9:.2f} GB compressed sources plus much larger SQLite indexes. Import can take hours and resumes from saved batches. Varying language/field coverage; CC BY-SA / GFDL attribution retained. No translation text is sent online, no payment. Proceed?"
     if pair==reference.PACK:return f"Install the local translation reference library? {len(reference.packs())} pinned dictionary data packs, about {reference.TOTAL_BYTES/1e9:.2f} GB of downloads plus SQLite indexes. Language and field coverage varies. Wiktionary CC BY-SA / GFDL and WALS grammar typology (CC BY 4.0) and reviewed Open Multilingual Wordnet lexicons; retained source attribution. No translation text is sent online and no payment. Existing verified packs are reused. Proceed?"
     if pair in neural.PACKS:
         row=neural.MANIFEST[pair];size=sum(f['size'] for f in row['files'].values())

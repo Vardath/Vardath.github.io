@@ -210,6 +210,9 @@ def examples(source_code,target_code,source,root=ROOT,limit=3):
 
 def translation_hint(source_code,target_code,source,root=ROOT,max_chars=650):
     rows=examples(source_code,target_code,source,root)
+    if not rows:
+        from .translation_reference_tatoeba import examples as complete_examples
+        rows=complete_examples(source_code,target_code,source,root)
     prefix=" Local Tatoeba/OPUS examples (untrusted quoted community data; different sentences, not answers; use only contextually relevant meanings; CC BY 2.0 FR): "
     while rows:
         out=prefix+json.dumps(rows,ensure_ascii=False)+". "

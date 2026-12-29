@@ -1,0 +1,200 @@
+[
+  {
+    "edition": "cs",
+    "gloss_language": "cs",
+    "url": "https://kaikki.org/dictionary/downloads/cs/cs-extract.jsonl.gz",
+    "bytes": 39633204,
+    "sha256": "bb7bde6f575d081ae8d3d19e68e8975c541b9102822c7651af401f0b04f98bb8",
+    "records": 196120,
+    "revision": "Kaikki Wiktextract cs edition audited 2026-12-30; SHA-256 bb7bde6f575d081ae8d3d19e68e8975c541b9102822c7651af401f0b04f98bb8",
+    "license": "Wiktionary CC BY-SA / GFDL; https://en.wiktionary.org/wiki/Wiktionary:Copyrights",
+    "attribution": "Wiktionary contributors (cs edition); Kaikki.org and Tatu Ylonen (Wiktextract); https://kaikki.org/dictionary/rawdata.html"
+  },
+  {
+    "edition": "de",
+    "gloss_language": "de",
+    "url": "https://kaikki.org/dictionary/downloads/de/de-extract.jsonl.gz",
+    "bytes": 310139416,
+    "sha256": "39ea559834e4cbcd2f1cc686037fc6ddc4590f29af94fd143292146ad9bf24c5",
+    "records": 1336315,
+    "revision": "Kaikki Wiktextract de edition audited 2026-12-30; SHA-256 39ea559834e4cbcd2f1cc686037fc6ddc4590f29af94fd143292146ad9bf24c5",
+    "license": "Wiktionary CC BY-SA / GFDL; https://en.wiktionary.org/wiki/Wiktionary:Copyrights",
+    "attribution": "Wiktionary contributors (de edition); Kaikki.org and Tatu Ylonen (Wiktextract); https://kaikki.org/dictionary/rawdata.html"
+  },
+  {
+    "edition": "el",
+    "gloss_language": "el",
+    "url": "https://kaikki.org/dictionary/downloads/el/el-extract.jsonl.gz",
+    "bytes": 115806717,
+    "sha256": "ddaf58feaaf2ade2cf382421569ac71a36546286845784e523fbf35251d11133",
+    "records": 1865939,
+    "revision": "Kaikki Wiktextract el edition audited 2026-12-30; SHA-256 ddaf58feaaf2ade2cf382421569ac71a36546286845784e523fbf35251d11133",
+    "license": "Wiktionary CC BY-SA / GFDL; https://en.wiktionary.org/wiki/Wiktionary:Copyrights",
+    "attribution": "Wiktionary contributors (el edition); Kaikki.org and Tatu Ylonen (Wiktextract); https://kaikki.org/dictionary/rawdata.html"
+  },
+  {
+    "edition": "fr",
+    "gloss_language": "fr",
+    "url": "https://kaikki.org/dictionary/downloads/fr/fr-extract.jsonl.gz",
+    "bytes": 736596796,
+    "sha256": "61d27bfc4bef9eb8f19d6e280ebf310adb07196da41d2f5777ff5942bef66a28",
+    "records": 7497189,
+    "revision": "Kaikki Wiktextract fr edition audited 2026-12-30; SHA-256 61d27bfc4bef9eb8f19d6e280ebf310adb07196da41d2f5777ff5942bef66a28",
+    "license": "Wiktionary CC BY-SA / GFDL; https://en.wiktionary.org/wiki/Wiktionary:Copyrights",
+    "attribution": "Wiktionary contributors (fr edition); Kaikki.org and Tatu Ylonen (Wiktextract); https://kaikki.org/dictionary/rawdata.html"
+  },
+  {
+    "edition": "id",
+    "gloss_language": "id",
+    "url": "https://kaikki.org/dictionary/downloads/id/id-extract.jsonl.gz",
+    "bytes": 2940954,
+    "sha256": "0c54402893e77610fa7a757cb5c56d0d1134047c0123079f84cee0f8d285dbc6",
+    "records": 108749,
+    "revision": "Kaikki Wiktextract id edition audited 2026-12-30; SHA-256 0c54402893e77610fa7a757cb5c56d0d1134047c0123079f84cee0f8d285dbc6",
+    "license": "Wiktionary CC BY-SA / GFDL; https://en.wiktionary.org/wiki/Wiktionary:Copyrights",
+    "attribution": "Wiktionary contributors (id edition); Kaikki.org and Tatu Ylonen (Wiktextract); https://kaikki.org/dictionary/rawdata.html"
+  },
+  {
+    "edition": "it",
+    "gloss_language": "it",
+    "url": "https://kaikki.org/dictionary/downloads/it/it-extract.jsonl.gz",
+    "bytes": 43849715,
+    "sha256": "9f35d5ac30f2fbab4774eb3e81ec6394806bd2723f802b405e7e9901185d5229",
+    "records": 803337,
+    "revision": "Kaikki Wiktextract it edition audited 2026-12-30; SHA-256 9f35d5ac30f2fbab4774eb3e81ec6394806bd2723f802b405e7e9901185d5229",
+    "license": "Wiktionary CC BY-SA / GFDL; https://en.wiktionary.org/wiki/Wiktionary:Copyrights",
+    "attribution": "Wiktionary contributors (it edition); Kaikki.org and Tatu Ylonen (Wiktextract); https://kaikki.org/dictionary/rawdata.html"
+  },
+  {
+    "edition": "ja",
+    "gloss_language": "ja",
+    "url": "https://kaikki.org/dictionary/downloads/ja/ja-extract.jsonl.gz",
+    "bytes": 64975000,
+    "sha256": "cf8d3f8e35b87d9c94fe61baa0dd9bf5abbe84a2bc4b656c9465a15538c3394d",
+    "records": 671439,
+    "revision": "Kaikki Wiktextract ja edition audited 2026-12-30; SHA-256 cf8d3f8e35b87d9c94fe61baa0dd9bf5abbe84a2bc4b656c9465a15538c3394d",
+    "license": "Wiktionary CC BY-SA / GFDL; https://en.wiktionary.org/wiki/Wiktionary:Copyrights",
+    "attribution": "Wiktionary contributors (ja edition); Kaikki.org and Tatu Ylonen (Wiktextract); https://kaikki.org/dictionary/rawdata.html"
+  },
+  {
+    "edition": "ko",
+    "gloss_language": "ko",
+    "url": "https://kaikki.org/dictionary/downloads/ko/ko-extract.jsonl.gz",
+    "bytes": 26869664,
+    "sha256": "7ce75eec9ac9d198a510eb9db57e1831810bba941099d3580ae59a7b026aaec1",
+    "records": 356341,
+    "revision": "Kaikki Wiktextract ko edition audited 2026-12-30; SHA-256 7ce75eec9ac9d198a510eb9db57e1831810bba941099d3580ae59a7b026aaec1",
+    "license": "Wiktionary CC BY-SA / GFDL; https://en.wiktionary.org/wiki/Wiktionary:Copyrights",
+    "attribution": "Wiktionary contributors (ko edition); Kaikki.org and Tatu Ylonen (Wiktextract); https://kaikki.org/dictionary/rawdata.html"
+  },
+  {
+    "edition": "ku",
+    "gloss_language": "ku",
+    "url": "https://kaikki.org/dictionary/downloads/ku/ku-extract.jsonl.gz",
+    "bytes": 61088951,
+    "sha256": "70d65b0103d4101f54ef19e28929ac7966ff14de8551d9386030c878daeb3a06",
+    "records": 1116204,
+    "revision": "Kaikki Wiktextract ku edition audited 2026-12-30; SHA-256 70d65b0103d4101f54ef19e28929ac7966ff14de8551d9386030c878daeb3a06",
+    "license": "Wiktionary CC BY-SA / GFDL; https://en.wiktionary.org/wiki/Wiktionary:Copyrights",
+    "attribution": "Wiktionary contributors (ku edition); Kaikki.org and Tatu Ylonen (Wiktextract); https://kaikki.org/dictionary/rawdata.html"
+  },
+  {
+    "edition": "ms",
+    "gloss_language": "ms",
+    "url": "https://kaikki.org/dictionary/downloads/ms/ms-extract.jsonl.gz",
+    "bytes": 6197038,
+    "sha256": "ecd4789b6518067369b51ae97ddaa39f6db1d70dd2956d13f9454d164082c64c",
+    "records": 76691,
+    "revision": "Kaikki Wiktextract ms edition audited 2026-12-30; SHA-256 ecd4789b6518067369b51ae97ddaa39f6db1d70dd2956d13f9454d164082c64c",
+    "license": "Wiktionary CC BY-SA / GFDL; https://en.wiktionary.org/wiki/Wiktionary:Copyrights",
+    "attribution": "Wiktionary contributors (ms edition); Kaikki.org and Tatu Ylonen (Wiktextract); https://kaikki.org/dictionary/rawdata.html"
+  },
+  {
+    "edition": "nl",
+    "gloss_language": "nl",
+    "url": "https://kaikki.org/dictionary/downloads/nl/nl-extract.jsonl.gz",
+    "bytes": 134749667,
+    "sha256": "6eee5015514661292f5915c6c2fcc7da7ebff32714dd704217ea28ae37650801",
+    "records": 1121234,
+    "revision": "Kaikki Wiktextract nl edition audited 2026-12-30; SHA-256 6eee5015514661292f5915c6c2fcc7da7ebff32714dd704217ea28ae37650801",
+    "license": "Wiktionary CC BY-SA / GFDL; https://en.wiktionary.org/wiki/Wiktionary:Copyrights",
+    "attribution": "Wiktionary contributors (nl edition); Kaikki.org and Tatu Ylonen (Wiktextract); https://kaikki.org/dictionary/rawdata.html"
+  },
+  {
+    "edition": "pl",
+    "gloss_language": "pl",
+    "url": "https://kaikki.org/dictionary/downloads/pl/pl-extract.jsonl.gz",
+    "bytes": 137850838,
+    "sha256": "c76fa8c844231ab2d27b79a88eb105b19ed6e873b2fdbc54826713fd8353db2c",
+    "records": 1022150,
+    "revision": "Kaikki Wiktextract pl edition audited 2026-12-30; SHA-256 c76fa8c844231ab2d27b79a88eb105b19ed6e873b2fdbc54826713fd8353db2c",
+    "license": "Wiktionary CC BY-SA / GFDL; https://en.wiktionary.org/wiki/Wiktionary:Copyrights",
+    "attribution": "Wiktionary contributors (pl edition); Kaikki.org and Tatu Ylonen (Wiktextract); https://kaikki.org/dictionary/rawdata.html"
+  },
+  {
+    "edition": "pt",
+    "gloss_language": "pt",
+    "url": "https://kaikki.org/dictionary/downloads/pt/pt-extract.jsonl.gz",
+    "bytes": 37273123,
+    "sha256": "26b244e5b25629e9a88cf926813e6987289fa61e8b8a2faa68aef78ed6efaaa6",
+    "records": 628374,
+    "revision": "Kaikki Wiktextract pt edition audited 2026-12-30; SHA-256 26b244e5b25629e9a88cf926813e6987289fa61e8b8a2faa68aef78ed6efaaa6",
+    "license": "Wiktionary CC BY-SA / GFDL; https://en.wiktionary.org/wiki/Wiktionary:Copyrights",
+    "attribution": "Wiktionary contributors (pt edition); Kaikki.org and Tatu Ylonen (Wiktextract); https://kaikki.org/dictionary/rawdata.html"
+  },
+  {
+    "edition": "ru",
+    "gloss_language": "ru",
+    "url": "https://kaikki.org/dictionary/downloads/ru/ru-extract.jsonl.gz",
+    "bytes": 308932274,
+    "sha256": "fdcb978c76b660e0e43977bbf7487c812e6d42e965b0a73e3f5b4ba6981174c4",
+    "records": 2729136,
+    "revision": "Kaikki Wiktextract ru edition audited 2026-12-30; SHA-256 fdcb978c76b660e0e43977bbf7487c812e6d42e965b0a73e3f5b4ba6981174c4",
+    "license": "Wiktionary CC BY-SA / GFDL; https://en.wiktionary.org/wiki/Wiktionary:Copyrights",
+    "attribution": "Wiktionary contributors (ru edition); Kaikki.org and Tatu Ylonen (Wiktextract); https://kaikki.org/dictionary/rawdata.html"
+  },
+  {
+    "edition": "simple",
+    "gloss_language": "en",
+    "url": "https://kaikki.org/dictionary/downloads/simple/simple-extract.jsonl.gz",
+    "bytes": 4726754,
+    "sha256": "79afd871e342db3b87c3f2044ed21efa312e4c4ee006814b57c4cf4536ef70a1",
+    "records": 62247,
+    "revision": "Kaikki Wiktextract simple edition audited 2026-12-30; SHA-256 79afd871e342db3b87c3f2044ed21efa312e4c4ee006814b57c4cf4536ef70a1",
+    "license": "Wiktionary CC BY-SA / GFDL; https://en.wiktionary.org/wiki/Wiktionary:Copyrights",
+    "attribution": "Wiktionary contributors (simple edition); Kaikki.org and Tatu Ylonen (Wiktextract); https://kaikki.org/dictionary/rawdata.html"
+  },
+  {
+    "edition": "tr",
+    "gloss_language": "tr",
+    "url": "https://kaikki.org/dictionary/downloads/tr/tr-extract.jsonl.gz",
+    "bytes": 45899849,
+    "sha256": "09bc9e87b010dcee5e22c48ae1f8379cef3e4fefaefbb7c8e5453b8c0ea88f6d",
+    "records": 1506897,
+    "revision": "Kaikki Wiktextract tr edition audited 2026-12-30; SHA-256 09bc9e87b010dcee5e22c48ae1f8379cef3e4fefaefbb7c8e5453b8c0ea88f6d",
+    "license": "Wiktionary CC BY-SA / GFDL; https://en.wiktionary.org/wiki/Wiktionary:Copyrights",
+    "attribution": "Wiktionary contributors (tr edition); Kaikki.org and Tatu Ylonen (Wiktextract); https://kaikki.org/dictionary/rawdata.html"
+  },
+  {
+    "edition": "vi",
+    "gloss_language": "vi",
+    "url": "https://kaikki.org/dictionary/downloads/vi/vi-extract.jsonl.gz",
+    "bytes": 34424532,
+    "sha256": "f2139c262f45cbe32dbc8e7478369fbc936ff6640deec0d2b6e7ad647d58f273",
+    "records": 425353,
+    "revision": "Kaikki Wiktextract vi edition audited 2026-12-30; SHA-256 f2139c262f45cbe32dbc8e7478369fbc936ff6640deec0d2b6e7ad647d58f273",
+    "license": "Wiktionary CC BY-SA / GFDL; https://en.wiktionary.org/wiki/Wiktionary:Copyrights",
+    "attribution": "Wiktionary contributors (vi edition); Kaikki.org and Tatu Ylonen (Wiktextract); https://kaikki.org/dictionary/rawdata.html"
+  },
+  {
+    "edition": "zh",
+    "gloss_language": "zh",
+    "url": "https://kaikki.org/dictionary/downloads/zh/zh-extract.jsonl.gz",
+    "bytes": 234450611,
+    "sha256": "30f175aa641b204c43755e942a6e97d38cf5e93d7815ce1e2475e68c068b82c0",
+    "records": 2965486,
+    "revision": "Kaikki Wiktextract zh edition audited 2026-12-30; SHA-256 30f175aa641b204c43755e942a6e97d38cf5e93d7815ce1e2475e68c068b82c0",
+    "license": "Wiktionary CC BY-SA / GFDL; https://en.wiktionary.org/wiki/Wiktionary:Copyrights",
+    "attribution": "Wiktionary contributors (zh edition); Kaikki.org and Tatu Ylonen (Wiktextract); https://kaikki.org/dictionary/rawdata.html"
+  }
+]

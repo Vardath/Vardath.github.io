@@ -49,9 +49,9 @@ def _source_valid(source, meta):
 PACK="reference-full"
 
 
-def acquire(root=ROOT):
+def acquire(root=ROOT, *, metadata=None):
     """Download only configured public data; resumable source, checked hash."""
-    meta=spec()
+    meta=spec() if metadata is None else metadata
     if meta is None:raise ValueError("Full archive not configured")
     root=_safe_root(root);target=root/"full-reference.source.gz";part=root/"full-reference.source.gz.part"
     if _source_valid(target,meta):return target
@@ -78,11 +78,11 @@ def acquire(root=ROOT):
     return target
 
 
-def verify(root=ROOT):
-    meta=spec();db=None
+def verify(root=ROOT, *, metadata=None):
+    meta=spec() if metadata is None else metadata;db=None
     if meta is None or not _source_valid(Path(root)/"full-reference.source.gz",meta):raise ValueError("Full source unavailable")
     try:
-        db=_open(root)
+        db=_open(root,metadata=meta)
         if db is None:raise ValueError("Full archive index incomplete")
         if db.execute("SELECT v FROM meta WHERE k='schema'").fetchone()[0]!=str(SCHEMA):raise ValueError("Full archive reverse index upgrade required")
         if db.execute("PRAGMA quick_check").fetchone()[0]!="ok":raise ValueError("Full reference index is corrupt")
@@ -93,7 +93,11 @@ def verify(root=ROOT):
 def install_receipt(downloaded):
     meta=spec()
     if meta is None:raise ValueError("Full archive source not configured")
-    return {"pair":PACK,"sha256":meta["sha256"],"bytes":meta["bytes"],"downloaded":downloaded}
+    from .translation_reference_editions import sources
+    editions=sources()
+    from .translation_reference_tatoeba import sources as tatoeba_sources
+    tatoeba=tatoeba_sources()
+    return {"pair":PACK,"sha256":meta["sha256"],"bytes":meta["bytes"]+sum(v["bytes"] for v in editions.values())+sum(v["bytes"] for v in tatoeba.values()),"tatoeba":{k:v["sha256"] for k,v in tatoeba.items()},"editions":{k:v["sha256"] for k,v in editions.items()},"downloaded":downloaded}
 
 
 def _dictionary_fields(row):
@@ -120,25 +124,25 @@ def _open_stage(path, meta):
     return db,int(seen["lines"])
 
 
-def build(source, root=ROOT, *, progress=None, reserve_bytes=1024**3):
+def build(source, root=ROOT, *, progress=None, reserve_bytes=1024**3, metadata=None):
     """Resume a verified archive import, committing bounded batches.
 
     A cancelled build resumes from the last committed line. Gzip replay to
     that checkpoint does not insert duplicate rows. A source change is refused.
     """
-    meta=spec()
+    meta=spec() if metadata is None else metadata
     if meta is None:raise ValueError("Full reference archive not configured")
     source=Path(source);root=_safe_root(root)
     if not _source_valid(source,meta):raise ValueError("Full archive failed pinned verification")
     final=root/"full-reference.sqlite";stage=root/"full-reference.sqlite.part"
     upgrading=False
     if final.exists() or final.is_symlink():
-        existing=_open(root)
+        existing=_open(root,metadata=meta)
         if existing is None:raise ValueError("Unexpected full reference index")
         with closing(existing):
             old_schema=existing.execute("SELECT v FROM meta WHERE k='schema'").fetchone()[0]
             if old_schema==str(SCHEMA):
-                verify(root)
+                verify(root,metadata=meta)
                 return int(existing.execute("SELECT v FROM meta WHERE k='lines'").fetchone()[0])
             upgrading=True
     # A process can stop after committing the final batch and before the
@@ -186,7 +190,7 @@ def build(source, root=ROOT, *, progress=None, reserve_bytes=1024**3):
                             w=form.get("form")
                             if isinstance(w,str) and 0<len(w)<=240:forms.add(key(w))
                         db.executemany("INSERT OR IGNORE INTO form VALUES(?,?,?)",[(code,w,cur.lastrowid) for w in forms if w])
-                        if code!="en":
+                        if code!="en" and meta.get("gloss_language","en")=="en":
                             reverse=set(_reverse_keys(d))
                             db.executemany("INSERT OR IGNORE INTO reverse_gloss VALUES(?,?,?,?)",
                                 [(code,g,cur.lastrowid,sense) for g,sense in reverse])
@@ -206,8 +210,8 @@ def build(source, root=ROOT, *, progress=None, reserve_bytes=1024**3):
         if db is not None:db.close()
 
 
-def _open(root):
-    meta=spec()
+def _open(root, *, metadata=None):
+    meta=spec() if metadata is None else metadata
     p=Path(root)/"full-reference.sqlite"
     if meta is None or not p.is_file() or linked(p) or linked(Path(root)):return None
     db=sqlite3.connect(p.resolve().as_uri()+"?mode=ro&immutable=1",uri=True)
@@ -218,17 +222,27 @@ def _open(root):
     return db
 
 
-def lookup(language,form,root=ROOT,limit=6):
+def lookup(language,form,root=ROOT,limit=6,*,metadata=None):
     if not language or not form or len(form)>240:return []
     db=None
     try:
-        db=_open(root)
+        meta=spec() if metadata is None else metadata
+        db=_open(root,metadata=meta)
         if db is None:return []
-        meta=spec()
         rows=db.execute("SELECT DISTINCT code FROM language WHERE code=? OR name=?",(language,language)).fetchall()
         if len(rows)!=1:return []
         code=rows[0][0]
-        return [{"head":h,"data":json.loads(zlib.decompress(d)),"source":meta["url"],"revision":meta["revision"],"license":meta["license"]} for h,d in db.execute("SELECT e.head,e.data FROM form f JOIN entry e ON f.entry_id=e.id WHERE f.code=? AND f.form=? LIMIT ?",(code,key(form),min(20,max(1,limit))))]
+        query="SELECT e.head,e.data FROM form f JOIN entry e ON f.entry_id=e.id WHERE f.code=? AND f.form=? ORDER BY (e.head=?) DESC,e.id LIMIT ?"
+        count=min(20,max(1,limit))
+        raw=db.execute(query,(code,key(form),form,count)).fetchall()
+        alias_from=None
+        if not raw:
+            from .translation_reference_redirects import aliases
+            for alternate in aliases(form,root,metadata=meta):
+                raw=db.execute(query,(code,alternate,alternate,count)).fetchall()
+                if raw:
+                    alias_from=form;break
+        return [{"head":h,"data":json.loads(zlib.decompress(d)),"source":meta["url"],"revision":meta["revision"],"license":meta["license"],"definition_language":meta.get("gloss_language","en"),**({"redirect_from":alias_from} if alias_from else {})} for h,d in raw]
     except (sqlite3.Error,OSError,ValueError,KeyError):return []
     finally:
         if db is not None:db.close()

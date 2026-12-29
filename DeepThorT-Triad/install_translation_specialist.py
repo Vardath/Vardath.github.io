@@ -18,6 +18,9 @@ from deepthort_local import translation_modern_morphology as grammar
 from deepthort_local import translation_neural as neural
 from deepthort_local import translation_reference_db as reference
 from deepthort_local import translation_reference_full as full_reference
+from deepthort_local import translation_reference_editions as reference_editions
+from deepthort_local import translation_reference_tatoeba as reference_tatoeba
+from deepthort_local import translation_reference_redirects as reference_redirects
 from deepthort_local import translation_reference_grammar as reference_grammar
 from deepthort_local import translation_reference_syntax as reference_syntax
 from deepthort_local import translation_reference_parallel as reference_parallel
@@ -184,7 +187,8 @@ def main():
         from deepthort_local.triad_job import verify_root_cap
         from deepthort_local.translation_specialist import verify
         verify_root_cap(include_cpu=True)
-        if sys.argv[2]==full_reference.PACK:full_reference.verify()
+        if sys.argv[2]==full_reference.PACK:
+            full_reference.verify();reference_redirects.verify();reference_editions.verify_all();reference_tatoeba.verify()
         elif sys.argv[2]==reference.PACK:
             reference.verify_all();reference_grammar.verify();reference_syntax.verify_all();reference_parallel.verify_all();reference_thesaurus.verify();reference_scripts.verify();reference_phonology.verify()
         elif sys.argv[2] in neural.PACKS:
@@ -203,7 +207,10 @@ def main():
         if reserve<0:raise ValueError('Invalid reserve')
         source=full_reference.acquire()
         full_reference.build(source,reserve_bytes=reserve,progress=lambda n:print('REFERENCE_RECORDS_SCANNED '+str(n),flush=True))
-        full_reference.verify();return
+        full_reference.verify()
+        reference_redirects.build(reserve_bytes=reserve,progress=lambda n:print("REFERENCE_REDIRECTS_SCANNED "+str(n),flush=True))
+        reference_editions.install_all(reserve_bytes=reserve,progress=lambda code,n:print("REFERENCE_EDITION_RECORDS_SCANNED "+code+" "+str(n),flush=True))
+        reference_tatoeba.install_all(reserve_bytes=reserve,progress=lambda name,n:print("REFERENCE_TATOEBA_RECORDS_SCANNED "+name+" "+str(n),flush=True));return
     if len(sys.argv)==2 and sys.argv[1]=='--reference-data':
         from deepthort_local.triad_job import verify_root_cap
         verify_root_cap(include_cpu=True)
