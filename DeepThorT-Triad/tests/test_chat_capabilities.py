@@ -7,6 +7,26 @@ from deepthort_local.context_compaction import MAX_REQUEST_OUTPUT_TOKENS
 
 
 class ChatCapabilityTests(unittest.TestCase):
+    def test_classical_review_plans_per_word_requests(self):
+        from deepthort_local.chat_capabilities import classical_review_plan
+        source = [{"kind": "text", "name": "synthetic.txt",
+                   "content": "puella librum legit et puer epistulam scribit"}]
+        for wording in ("contextual meanings for each word",
+                        "contextual meanings of each word",
+                        "meaning of every word", "word meanings"):
+            with self.subTest(wording=wording):
+                plan = classical_review_plan(
+                    "Translate this Latin passage into English with literal translation, "
+                    + wording + " and grammatical interpretation.", source)
+                self.assertEqual([row[0] for row in plan],
+                                 ["literal", "gloss-1", "gloss-2", "grammar", "interpretation"])
+                terms = [term for phase, _, rows in plan
+                         if phase.startswith("gloss") for term in rows]
+                self.assertEqual([term["surface"] for term in terms],
+                                 source[0]["content"].split())
+        self.assertEqual([row[0] for row in classical_review_plan(
+            "Translate this Latin passage literally.", source)], ["literal"])
+
     def test_self_review_without_workspace_reads_real_source(self):
         with tempfile.TemporaryDirectory() as folder:
             root = Path(folder)

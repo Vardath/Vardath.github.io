@@ -573,7 +573,8 @@
     "classical.latin": [
       "Treat common occupation nouns as common nouns even at sentence start. Identify every expressed noun and finite verb; do not omit an accusative person asked to perform an action. An ut clause may contain a finite subjunctive; distinguish perfect, imperfect subjunctive and pluperfect, and identify objects by case and governing verb.",
       "Use UniMorph tags as candidates, not final facts. A finite verb cannot be a vocative noun merely because a lexicon abbreviation matches the spelling. Identify the subject, object, subordinate finite verb, and prepositional case from syntax; provide every requested contextual gloss.",
-      "Keep literal, grammar and interpretation answers distinct and complete. In an indirect command after asking, ut + imperfect subjunctive conveys the requested act; pluperfect with iam means an action already completed before the narrated event."
+      "Keep literal, grammar and interpretation answers distinct and complete. In an indirect command after asking, ut + imperfect subjunctive conveys the requested act; pluperfect with iam means an action already completed before the narrated event.",
+      "Keep a finite indicative narrative verb separate from its subordinate command and identify nominative subjects by agreement. Provide a single coherent grammatical interpretation, not multiple JSON answers or a list that assigns noun cases to conjunctions or finite verbs."
     ],
     "classical.pali": [
       "Pali romanized source may use ṁ or ṃ for anusvāra; either spelling does not make a source echo a translation. A contextual gloss must explain the actual function of each individual term in the requested language; distinguish independent negation, absolutives, and optatives from nouns and finite indicative verbs.",
@@ -584,7 +585,8 @@
     "classical.hebrew": [
       "Pronominal suffixes distinguish possessors, objects and addressees; a second-person suffix in reported commands refers to the addressee, not the speaker. A third-person pronoun can serve a copular or resumptive function rather than introducing a separate actor. Preserve the morphological evidence when interpreting commands.",
       "For an explicit causal clause, preserve the stated reason even if the underlying historical setting is unknown. Distinguish the certainty of the literal text from uncertainty about events outside the passage; don't reject a source-supported answer solely for lack of background.",
-      "A transliteration is a Latin-script representation of the actual Hebrew pronunciation, not a repeated Hebrew source. Read imperative plus pronominal complement idiomatically; distinguish birthland or kinship from a maternal house and split prepositional word glosses accurately."
+      "A transliteration is a Latin-script representation of the actual Hebrew pronunciation, not a repeated Hebrew source. Read imperative plus pronominal complement idiomatically; distinguish birthland or kinship from a maternal house and split prepositional word glosses accurately.",
+      "When age is expressed with ben and coordinated numerals, interpret the whole number construction before assigning separate lexical glosses. Avoid duplicating the unit of age across adjacent terms; make the individual form glosses and complete literal translation consistent. Review all requested sections in order."
     ],
     "classical.sanskrit": [
       "Keep the actual described deity/entity distinct from the rite or sacrifice, its objects and the cosmic order. Resolve accusative participles and descriptive epithets from their grammatical head and whole verse/context; dictionary alternatives alone do not identify the subject.",
@@ -679,7 +681,8 @@
     "target.amharic": [
       "Use natural Amharic nouns rather than phonetic or mixed-script approximations for everyday objects; preserve relative age, possession, wheel position and negation. Match verb and possessive morphology to the stated actor.",
       "Review the wet/dry contrast, retain each object type and the correct number and destination. Avoid replacing towels or textiles with bags, and reject repeated nonsense even when the script looks appropriate.",
-      "Distinguish bicycle from motorcycle, elder sister from grandmother, and wheel (ጎማ) from seat (መቀመጫ). Preserve front/rear contrasts and avoid nonsensical repeated syllables or invented names."
+      "Distinguish bicycle from motorcycle, elder sister from grandmother, and wheel (ጎማ) from seat (መቀመጫ). Preserve front/rear contrasts and avoid nonsensical repeated syllables or invented names.",
+      "Keep damp (እርጥብ) distinct from dry (ደረቅ), and shirt (ሸሚዝ) distinct from dress (ቀሚስ). Use consistently addressed imperatives for commands rather than third-person statements; check the action of drying separately from the object's existing state."
     ],
     "target.arabic": [
       "In formal written Arabic, a negative direct instruction uses prohibitive لا followed by the jussive (e.g. weak-final and hollow verbs may change form). Preserve instruction force; do not use a colloquial or indicative form in a formal translation. Check agreement and verb morphology.",
@@ -701,13 +704,16 @@
       "Appointment is rendez-vous in ordinary scheduling context; do not replace it with a generic scheduled hour. Keep only-after restrictions and distinguish ringing a doorbell (sonner) from ringing a physical bell as appropriate."
     ],
     "target.catalan": [
-      "Use correct Catalan loan-direction phrasing (prendre en préstec for borrow); check elision before vowels, e.g. s'aplica rather than es aplica. Preserve restrictions and fees."
+      "Use correct Catalan loan-direction phrasing (prendre en préstec for borrow); check elision before vowels, e.g. s'aplica rather than es aplica. Preserve restrictions and fees.",
+      "For borrow use manllevar or agafar/prendre en préstec, not prestar (lend). Gratuitament or de franc means free of charge. Verify the direction of a loan, and use apostrophes before vowels where required."
     ],
     "target.cebuano": [
-      "Check temporal meals carefully: pamahaw is breakfast, not lunch. Preserve repaired versus given, and left outside versus covered. Reject unrelated encyclopedic prose or source echoes rather than selecting an unsupported draft."
+      "Check temporal meals carefully: pamahaw is breakfast, not lunch. Preserve repaired versus given, and left outside versus covered. Reject unrelated encyclopedic prose or source echoes rather than selecting an unsupported draft.",
+      "Distinguish drying (pagpauga, aron mamala according to construction) from turning or twisting (tuyok). Preserve the result intended for drying objects; do not treat an unrelated round-trip action as equivalent."
     ],
     "target.croatian": [
-      "Preserve fruit varieties: šljive are plums, breskve peaches, maline raspberries, bademi almonds. Distinguish weigh (izvagati) from seek or want; review case and passive payer relationships."
+      "Preserve fruit varieties: šljive are plums, breskve peaches, maline raspberries, bademi almonds. Distinguish weigh (izvagati) from seek or want; review case and passive payer relationships.",
+      "Trešnje means cherries; marelice means apricots. Use izvagati or vagati for weighing goods, not težiti (to weigh or strive, intransitive). Preserve articles or definiteness idiomatically and the payer's identity."
     ],
     "target.romanian": [
       "Distinguish instalator (plumber) from mecanic; turning the water back on is reopening/restoring the water supply, not closing it again. Verify action polarity and professional role before accepting.",

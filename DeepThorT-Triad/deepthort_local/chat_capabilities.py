@@ -109,7 +109,7 @@ def classical_review_plan(original, source_records=None):
     plan=[('literal','Literal translation',None)]
     if re.search(r'\b(?:transliterat\w*|romani[sz]\w*|IAST)\b',original,re.I):
         plan.append(('transliteration','Transliteration',None))
-    if re.search(r'\b(?:word meanings?|word[- ]by[- ]word|gloss(?:es|ing)?|lexical analysis)\b',original,re.I):
+    if re.search(r'\b(?:word meanings?|(?:contextual\s+)?meanings?\s+(?:for|of)\s+(?:each|every|all)\s+words?|word[- ]by[- ]word|gloss(?:es|ing)?|lexical analysis)\b',original,re.I):
         terms=[]
         for record in source_records or ():
             if record.get('kind')!='text' or not isinstance(record.get('content'),str):continue
