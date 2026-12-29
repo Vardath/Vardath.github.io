@@ -1,0 +1,108 @@
+name: Cobble original engine and simple workspace
+on:
+  push:
+    branches: [cobble-fresh-windows]
+    paths:
+      - 'DeepThorT-Triad/**'
+      - '.github/workflows/cobble-original-native.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: cobble-original-native-${{ github.ref }}
+  cancel-in-progress: false
+jobs:
+  original-workspace-and-role-contracts:
+    runs-on: windows-2022
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: DeepThorT-Triad
+        shell: pwsh
+    env:
+      PYTHONIOENCODING: utf-8
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Confirm the exact checkout and native Tk
+        run: |
+          if ((git rev-parse HEAD) -ne $env:GITHUB_SHA) { throw 'Wrong Cobble checkout' }
+          python -c "import sys,tkinter; assert sys.platform=='win32'; app=tkinter.Tk(); app.destroy()"
+          if ($LASTEXITCODE -ne 0) { throw 'Native Tk is not usable' }
+      - name: Test the new native chat on the original controller
+        env:
+          DEEPTHORT_UNCAPPED_TEST: '1'
+        run: |
+          $env:PYTHONPATH = 'tests'
+          python -m unittest -v test_interface_acceptance.IntegratedInterfaceTests.test_simple_workspace_uses_the_original_native_transcript_without_a_team_job
+          if ($LASTEXITCODE -ne 0) { throw 'The combined native workspace did not pass' }
+          python -m unittest -v test_interface_acceptance.IntegratedInterfaceTests.test_simple_composer_delivers_midi_through_the_native_chat_widgets
+          if ($LASTEXITCODE -ne 0) { throw 'The native composer did not deliver staged MIDI through original chat' }
+          python -m unittest -v test_interface_acceptance.IntegratedInterfaceTests.test_simple_chat_can_request_the_background_browser_diagnostic
+          if ($LASTEXITCODE -ne 0) { throw 'The native chat did not route the offline browser diagnostic' }
+          python -m unittest -v test_interface_acceptance.IntegratedInterfaceTests.test_simple_chat_can_request_the_built_in_browser_diagnostic
+          if ($LASTEXITCODE -ne 0) { throw 'The native chat did not route the embedded offline browser diagnostic' }
+      - name: Render a fixed offline fixture in a separate Edge profile
+        run: |
+          python -m unittest discover -s tests -p test_ci_cobble_render_fixture.py -v
+          if ($LASTEXITCODE -ne 0) { throw 'Offline rendering fixture contract failed' }
+          $proof = Join-Path $env:RUNNER_TEMP 'Cobble-owned-Edge-proof.json'
+          python -E ci_cobble_owned_edge.py $proof
+          if ($LASTEXITCODE -ne 0) { throw 'Owned offline Edge smoke failed' }
+          $result = Get-Content -LiteralPath $proof -Raw | ConvertFrom-Json
+          if ($result.source_commit -ne $env:GITHUB_SHA -or $result.observed_text -ne 'Preview length: 42 seconds' -or
+              -not $result.disposable_profile_cleaned -or $result.embedded_webview2 -ne $false -or
+              $result.full_browser_feature_verified -ne $false -or $result.from_cobble_chat -ne $false) {
+            throw 'Offline Edge smoke did not prove the expected limited behavior'
+          }
+          Get-Content -LiteralPath $proof -Raw
+      - name: Drive the actual Cobble Send button through capped Edge
+        run: |
+          $proof = Join-Path $env:RUNNER_TEMP 'Cobble-chat-Edge-proof.json'
+          python -E ci_cobble_owned_edge.py $proof --chat
+          if ($LASTEXITCODE -ne 0) { throw 'Cobble chat did not prove live offline rendering' }
+          $result = Get-Content -LiteralPath $proof -Raw | ConvertFrom-Json
+          if ($result.source_commit -ne $env:GITHUB_SHA -or $result.observed_text -ne 'Preview length: 42 seconds' -or
+              $result.from_cobble_chat -ne $true -or $result.disposable_profile_cleaned -ne $true -or
+              $result.external_accounts_used -ne $false -or $result.embedded_webview2 -ne $false -or
+              $result.full_browser_feature_verified -ne $false) { throw 'Unexpected live Cobble Edge proof' }
+          Get-Content -LiteralPath $proof -Raw
+      - name: Prove embedded WebView2 can render the owned offline fixture
+        run: |
+          $ErrorActionPreference = 'Stop'
+          python -m unittest discover -s tests -p test_owned_webview_payload.py -v
+          if ($LASTEXITCODE -ne 0) { throw 'Embedded browser payload contract failed' }
+          $published = Join-Path $env:RUNNER_TEMP 'cobble-webview-published'
+          $output = Join-Path $env:RUNNER_TEMP 'cobble-webview-smoke-build'
+          dotnet publish ./ci_webview2/CobbleWebViewSmoke.csproj --configuration Release --runtime win-x64 --self-contained false --output $published --source https://api.nuget.org/v3/index.json
+          if ($LASTEXITCODE -ne 0) { throw 'Embedded browser smoke host did not publish' }
+          python -E ci_stage_owned_webview.py $published $output
+          if ($LASTEXITCODE -ne 0) { throw 'Embedded browser payload did not match the package contract' }
+          python -E ci_cobble_embedded_webview.py
+          if ($LASTEXITCODE -ne 0) { throw 'Capped embedded browser smoke did not render and clean its own profile' }
+          $proof = Get-Content -LiteralPath (Join-Path $env:RUNNER_TEMP 'Cobble-capped-WebView-proof.json') -Raw
+          $result = $proof | ConvertFrom-Json
+          if ($result.source_commit -ne $env:GITHUB_SHA -or -not $result.embedded_webview2 -or
+              -not $result.supervised -or -not $result.separate_profile_cleaned -or
+              $result.observed_text -ne 'Preview length: 42 seconds' -or -not $result.separate_profile -or
+              $result.personal_tabs_used -ne $false -or $result.from_cobble_chat -ne $false -or
+              $result.full_browser_feature_verified -ne $false) { throw 'Unexpected embedded browser proof' }
+          $proof
+      - name: Keep original work, safety, and library contracts
+        run: |
+          $tests = @(
+            'test_simple_workspace_original.py', 'test_separate_rebuild.py', 'test_direct_chat_work.py',
+            'test_document_build_chat.py', 'test_triad_runtime_python.py', 'test_triad_install_quality.py',
+            'test_large_specs_procedures_v24.py',
+            'test_interactive_chat.py', 'test_project_queue.py', 'test_work_queue_cancellation.py',
+            'test_execution_safety_v34.py', 'test_role_library.py', 'test_scenario_evidence.py', 'test_intelligence_resident.py',
+            'test_chat_tab_visibility.py', 'test_sentinel_direct_review.py',
+            'test_workflow_doctrine_v38.py', 'test_triad_native_memory.py', 'test_triad_resident.py',
+            'test_creative_core_v34.py', 'test_delegation_v39.py', 'test_team_delegation_v40.py'
+          )
+          foreach ($file in $tests) {
+            python -m unittest discover -s tests -p $file -v
+            if ($LASTEXITCODE -ne 0) { throw "Original Cobble contract failed: $file" }
+          }

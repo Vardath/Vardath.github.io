@@ -1,0 +1,40 @@
+name: Cobble Portuguese and Hebrew alternate publisher diagnostic
+on:
+  push:
+    branches: [cobble-fresh-windows]
+    paths: [.github/workflows/cobble-opus-pt-he-diagnosis.yml]
+permissions:
+  contents: read
+jobs:
+  candidate:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+        - group: portuguese
+          cases: '8'
+        - group: hebrew
+          cases: '13'
+    steps:
+    - uses: actions/checkout@v4
+      with:
+        sparse-checkout: .github/ci/opus-translation-diagnosis
+        persist-credentials: false
+    - uses: actions/setup-python@v5
+      with:
+        python-version: '3.12'
+    - name: Install matching specialist runtime in disposable diagnostic environment
+      run: |
+        python -m pip --isolated install --only-binary=:all: --index-url https://pypi.org/simple ctranslate2==4.9.4 sentencepiece==0.2.1 numpy==2.2.6 PyYAML==6.0.3 setuptools==80.9.0
+    - name: Run publisher data conversion and raw CPU candidate translations
+      run: |
+        python .github/ci/opus-translation-diagnosis/opus_diagnosis_pt_he.py --cases ${{ matrix.cases }} --out "$RUNNER_TEMP/cobble-opus-receipts"
+    - uses: actions/upload-artifact@v4
+      if: always()
+      with:
+        name: Cobble-OPUS-alternate-diagnosis-${{ matrix.group }}
+        path: ${{ runner.temp }}/cobble-opus-receipts/*.json
+        if-no-files-found: error
+        retention-days: 7

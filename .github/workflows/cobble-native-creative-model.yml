@@ -1,0 +1,52 @@
+name: Cobble native local model illustration
+on:
+  push:
+    branches: [cobble-fresh-windows]
+    paths:
+      - 'Cobble-Fresh/cobble/local_landscape.py'
+      - 'Cobble-Fresh/cobble/graphic_card.py'
+      - 'Cobble-Verification/prove_creative_model.py'
+      - '.github/workflows/cobble-native-creative-model.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: cobble-native-creative-model
+  cancel-in-progress: false
+jobs:
+  real-local-creative-model:
+    runs-on: windows-2022
+    timeout-minutes: 30
+    env:
+      HF_HUB_DISABLE_IMPLICIT_TOKEN: '1'
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Build the actual runtime and install its pinned dependencies
+        run: |
+          python -m pip install --disable-pip-version-check --only-binary=:all: -r Cobble-Fresh/installer/requirements-windows.txt
+          if ($LASTEXITCODE -ne 0) { throw 'Pinned runtime dependencies failed to install' }
+          python Cobble-Fresh/installer/package_app.py Cobble-Fresh/installer/Cobble.pyz
+          if ($LASTEXITCODE -ne 0) { throw 'App packaging failed' }
+          $env:PYTHONPATH = 'Cobble-Fresh'
+          python -m unittest discover -s Cobble-Fresh/tests -p test_local_landscape.py -v
+          if ($LASTEXITCODE -ne 0) { throw 'Geometry validation checks failed' }
+      - name: Provision the app's verified optional visual model and native video tools
+        run: |
+          python Cobble-Fresh/installer/provision_model.py --data fixture-data --profile vision
+          if ($LASTEXITCODE -ne 0) { throw 'Optional local visual model could not be provisioned' }
+          $env:PYTHONPATH = 'Cobble-Fresh'
+          python -c "from cobble.tool_setup import install_video_tools; from pathlib import Path; print(install_video_tools(Path('fixture-data')))"
+          if ($LASTEXITCODE -ne 0) { throw 'Native audiovisual tool setup failed' }
+      - name: Produce an image with the actual model and reopen it in a narrated film
+        run: |
+          $b = Join-Path $PWD 'fixture-data/tools/ffmpeg-8.0.1'
+          python Cobble-Verification/prove_creative_model.py Cobble-Fresh/installer/Cobble.pyz fixture-data/models/vision (Join-Path $b 'ffmpeg.exe') (Join-Path $b 'ffprobe.exe') creative-model-native.json
+          if ($LASTEXITCODE -ne 0) { throw 'Verified local model picture did not reach playable audiovisual output' }
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Cobble-Native-Creative-Model-Receipt
+          path: creative-model-native.json
+          if-no-files-found: error

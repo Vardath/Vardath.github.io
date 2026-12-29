@@ -1,0 +1,99 @@
+name: Cobble fresh neural translation acceptance 1849–1852
+on:
+  workflow_dispatch:
+  push:
+    branches: [cobble-fresh-windows]
+    paths: [.github/workflows/cobble-translation-neural-classical-001.yml]
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: cobble-neural-translation-classical-001
+  cancel-in-progress: false
+env:
+  COBBLE_CI_FAST_MODEL_IO: '1'
+  COBBLE_CI_MODEL_CACHE: '1'
+  COBBLE_BASELINE_SHA: 23d15351b41d4c42c7dd55df4d367435bf9ba9cd
+  COBBLE_BASELINE_TREE: b0b29ea4b923a2c836080aa803fc85ec8a5ba849
+jobs:
+  native-fresh:
+    strategy:
+      fail-fast: false
+      max-parallel: 4
+      matrix:
+        include:
+        - {label: classical-1849-1852, first: 1, last: 4}
+    runs-on: windows-2022
+    timeout-minutes: 350
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+    - uses: actions/checkout@v4
+      with:
+        ref: ${{ github.sha }}
+        persist-credentials: false
+        sparse-checkout: .github/ci/translation-neural-classical-001
+      env:
+        GIT_CONFIG_COUNT: '1'
+        GIT_CONFIG_KEY_0: core.autocrlf
+        GIT_CONFIG_VALUE_0: 'false'
+    - uses: actions/download-artifact@v4
+      with:
+        name: Cobble-original-test-only-exact-setup-handoff
+        path: ${{ runner.temp }}/cobble-original-setup-files
+        run-id: '52341910889'
+        github-token: ${{ github.token }}
+    - name: Verify exact setup, install and stage fresh acceptance
+      run: |
+        $ErrorActionPreference='Stop'
+        $out=Join-Path $env:RUNNER_TEMP 'cobble-original-setup-files'
+        $setup=Join-Path $out 'Cobble-Setup.exe'
+        $build=Get-Content (Join-Path $out 'Build-receipt.json') -Raw | ConvertFrom-Json
+        if ($build.source_commit -ne $env:COBBLE_BASELINE_SHA -or $build.source_tree -ne $env:COBBLE_BASELINE_TREE -or $build.setup_sha256 -ne 'f801f24585f36bdc16d5215dc54596a4fcaf1e1d574fe0f9c2bdc9b50c7bbb9c' -or $build.setup_sha256 -ne (Get-FileHash $setup -Algorithm SHA256).Hash.ToLowerInvariant()) {throw 'Exact setup identity mismatch'}
+        $target=Join-Path $env:RUNNER_TEMP 'cobble neural acceptance'
+        if (Test-Path $target) {throw 'Expected empty runner'}
+        New-Item -ItemType Directory -Path $target | Out-Null
+        $install=Start-Process -FilePath $setup -ArgumentList "/VERYSILENT /SUPPRESSMSGBOXES /NORESTART /NOICONS /DIR=`"$target`"" -PassThru -Wait
+        if ($install.ExitCode -ne 0) {throw 'Install failed'}
+        $python=Join-Path $target 'runtime\desktop-python\python.exe'
+        $harness=(Resolve-Path '.github/ci/translation-neural-classical-001').Path
+        & $python -I (Join-Path $harness 'stage_dedicated.py') $target $harness (Join-Path $out 'Build-receipt.json') (Join-Path $out 'Dedicated-staging.json')
+        if ($LASTEXITCODE -ne 0) {throw 'Staging failed'}
+        "COBBLE_NATIVE_INSTALL=$target" >> $env:GITHUB_ENV
+    - name: Provision actual planner and independent receptionist
+      run: |
+        $ErrorActionPreference='Stop'
+        $env:COBBLE_ACCEPTANCE_WORKFLOW_SHA=$env:GITHUB_SHA
+        $env:GITHUB_SHA=$env:COBBLE_BASELINE_SHA
+        $env:PYTHONIOENCODING='utf-8'
+        $env:HF_HUB_DISABLE_IMPLICIT_TOKEN='1'
+        $target=$env:COBBLE_NATIVE_INSTALL
+        $python=Join-Path $target 'runtime\desktop-python\python.exe'
+        $out=Join-Path $env:RUNNER_TEMP 'cobble-original-setup-files'
+        & $python -E -X utf8 (Join-Path $target 'ci_translation_repair_provision.py') (Join-Path $out 'Build-receipt.json') (Join-Path $out 'Dedicated-prerequisites.json')
+        if ($LASTEXITCODE -ne 0) {throw 'Native prerequisite verification failed'}
+        $p=Get-Content (Join-Path $out 'Dedicated-prerequisites.json') -Raw | ConvertFrom-Json
+        if ($p.source_commit -ne $env:COBBLE_BASELINE_SHA -or $p.source_tree -ne $env:COBBLE_BASELINE_TREE -or -not $p.original_libraries_verified -or -not $p.roles.janus.smoke_verified -or -not $p.roles.receptionist.smoke_verified -or $p.whole_release_verified -ne $false) {throw 'Native prerequisite identity mismatch'}
+    - name: Execute fresh native translation cases
+      timeout-minutes: 250
+      run: |
+        $ErrorActionPreference='Stop'
+        $env:COBBLE_ACCEPTANCE_WORKFLOW_SHA=$env:GITHUB_SHA
+        $env:GITHUB_SHA=$env:COBBLE_BASELINE_SHA
+        $env:PYTHONIOENCODING='utf-8'
+        $env:HF_HUB_DISABLE_IMPLICIT_TOKEN='1'
+        $target=$env:COBBLE_NATIVE_INSTALL
+        $python=Join-Path $target 'runtime\desktop-python\python.exe'
+        $out=Join-Path $env:RUNNER_TEMP 'cobble-original-setup-files'
+        & $python -E -X utf8 (Join-Path $target 'ci_native_classical_holdouts.py') (Join-Path $out 'Build-receipt.json') (Join-Path $out 'Dedicated-classical-execution.json') --first ${{ matrix.first }} --last ${{ matrix.last }}
+        if ($LASTEXITCODE -ne 0) {throw 'Native execution interrupted; retain partial evidence'}
+        $p=Get-Content (Join-Path $out 'Dedicated-classical-execution.json') -Raw | ConvertFrom-Json
+        if ($p.source_commit -ne $env:COBBLE_BASELINE_SHA -or $p.source_tree -ne $env:COBBLE_BASELINE_TREE -or $p.semantic_cases_verified -ne 0 -or @($p.cases).Count -ne (${{ matrix.last }}-${{ matrix.first }}+1)) {throw 'Native execution evidence mismatch'}
+    - uses: actions/upload-artifact@v4
+      if: always()
+      with:
+        name: ${{ matrix.label }}-native-evidence
+        path: ${{ runner.temp }}/cobble-original-setup-files/Dedicated-*.json
+        if-no-files-found: error
+        retention-days: 7

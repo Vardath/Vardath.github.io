@@ -1,0 +1,720 @@
+name: Cobble fresh Windows installer
+on:
+  push:
+    branches: [cobble-fresh-windows]
+    paths:
+      - 'Cobble-Fresh/cobble/**'
+      - 'Cobble-Fresh/installer/**'
+      - 'Cobble-Verification/prove_self_repair.py'
+      - 'Cobble-Verification/prove_brief_dispatch.py'
+      - 'Cobble-Verification/prove_selected_brief.py'
+      - 'Cobble-Verification/prove_commission_milestone.py'
+      - 'Cobble-Verification/prove_diagnostics.py'
+      - 'Cobble-Verification/prove_bundle_hold.py'
+      - 'Cobble-Verification/prove_authored_installer.py'
+      - 'Cobble-Verification/prove_brief_installer.py'
+      - 'Cobble-Verification/prove_installed_conversation.py'
+      - 'Cobble-Verification/prove_conversation.py'
+      - 'Cobble-Verification/prove_scenario_a.py'
+      - 'Cobble-Verification/prove_recall.py'
+      - '.github/workflows/cobble-conversation-windows.yml'
+      - 'Cobble-Verification/prove_installed_recall.py'
+      - 'Cobble-Verification/prove_plan_revision.py'
+      - 'Cobble-Verification/prove_plan_refusal.py'
+      - 'Cobble-Verification/prove_long_narrated_video.py'
+      - 'Cobble-Verification/prove_media_restart.py'
+      - 'Cobble-Verification/prove_scheduled_file_check.py'
+      - 'Cobble-Verification/prove_file_watch_fairness.py'
+      - 'Cobble-Verification/prove_project_bundle.py'
+      - 'Cobble-Verification/prove_disposable_cleanup.py'
+      - 'Cobble-Verification/prove_direct_independent_brief.py'
+      - 'Cobble-Verification/prove_live_queue_snapshot.py'
+      - 'Cobble-Verification/prove_book_revision_fence.py'
+      - 'Cobble-Verification/prove_durable_book_review.py'
+      - 'Cobble-Verification/prove_real_book_model.py'
+      - 'Cobble-Verification/prove_attached_books.py'
+      - 'Cobble-Verification/prove_technical_process_recovery.py'
+      - 'Cobble-Verification/prove_resizable_workspace.py'
+      - 'Cobble-Verification/prove_named_live_progress.py'
+      - 'Cobble-Verification/prove_named_job_chat_status.py'
+      - 'Cobble-Verification/prove_structured_records_installer.py'
+      - 'Cobble-Verification/prove_authored_installer_resume.py'
+      - 'Cobble-Verification/prove_scenario_f.py'
+      - 'Cobble-Verification/prove_qualified_self_upgrade.py'
+      - 'Cobble-Verification/prove_real_self_upgrade_model.py'
+      - 'Cobble-Verification/prove_self_repair_resume.py'
+      - 'Cobble-Verification/prove_grounded_landscape.py'
+      - 'Cobble-Verification/prove_verified_memory_use.py'
+      - 'Cobble-Verification/prove_native_gaming_continuity.py'
+      - 'Cobble-Verification/prove_qualified_trial_rollback.py'
+      - 'Cobble-Verification/prove_spreadsheet.py'
+      - 'Cobble-Verification/prove_packaged_workbook_bundle.py'
+      - 'Cobble-Verification/prove_mixed_production.py'
+      - 'Cobble-Verification/prove_one_message_movie.py'
+      - 'Cobble-Verification/prove_public_reference.py'
+      - 'Cobble-Verification/prove_two_public_sources.py'
+      - '.github/workflows/cobble-fresh-windows.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: cobble-fresh-windows
+  cancel-in-progress: false
+jobs:
+  package-and-test:
+    runs-on: windows-2022
+    timeout-minutes: 65
+    defaults:
+      run:
+        shell: pwsh
+        working-directory: Cobble-Fresh
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Stage pinned Windows x64 Python, Tk and application
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $ProgressPreference = 'SilentlyContinue'
+          $out = Join-Path $PWD 'out'
+          New-Item -ItemType Directory -Path $out | Out-Null
+          $runtime = Join-Path $out 'python.tar.gz'
+          Invoke-WebRequest -Uri 'https://github.com/astral-sh/python-build-standalone/releases/download/20261211/cpython-3.12.16%2B20261211-x86_64-pc-windows-msvc-install_only_stripped.tar.gz' -OutFile $runtime
+          if ((Get-FileHash $runtime -Algorithm SHA256).Hash.ToLowerInvariant() -ne '7e10570ab4d0c7b21560f86ddf8b2214f4192a9ec4428c57b8250adab68755cd') { throw 'Pinned Python release hash did not match' }
+          $archive = Join-Path $out 'Cobble.pyz'
+          python installer/package_app.py $archive
+          if ($LASTEXITCODE -ne 0) { throw 'App archive compile failed' }
+          $digest = (Get-FileHash $archive -Algorithm SHA256).Hash.ToLowerInvariant()
+          python installer/stage_runtime.py --runtime $runtime --app $archive --app-sha256 $digest --destination (Join-Path $out 'payload')
+          if ($LASTEXITCODE -ne 0) { throw 'Runtime staging failed' }
+          $runtimePy = Join-Path $out 'payload\python\python.exe'
+          & $runtimePy -I -m ensurepip
+          if ($LASTEXITCODE -ne 0) { throw 'Bundled pip bootstrap failed' }
+          & $runtimePy -I -m pip install --disable-pip-version-check --only-binary=:all: --no-cache-dir -r installer/requirements-windows.txt
+          if ($LASTEXITCODE -ne 0) { throw 'Windows inference wheels failed to install' }
+          & $runtimePy -I -m pip check
+          if ($LASTEXITCODE -ne 0) { throw 'Bundled dependency check failed' }
+          & $runtimePy -I -c 'import tkinter,sqlite3,openvino_genai; print(tkinter.TkVersion)'
+          if ($LASTEXITCODE -ne 0) { throw 'Bundled runtime imports failed' }
+          & $runtimePy -I -m pip freeze | Set-Content (Join-Path $out 'dependency-versions.txt')
+          Copy-Item -LiteralPath installer/provision_model.py,installer/Launch-Cobble.cmd,installer/Set-Up-Local-Models.cmd -Destination (Join-Path $out 'payload')
+      - name: Acquire signed Zig Windows 0.15.2 from release mirrors
+        uses: mlugg/setup-zig@d1434d08867e3ee9daa34448df10607b98908d29
+        with:
+          version: '0.15.2'
+          use-cache: false
+          use-tool-cache: false
+      - name: Stage and fingerprint the native compiler
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $tool = (Get-Command zig.exe).Source
+          if ((& $tool version | Out-String).Trim() -ne '0.15.2' -or $LASTEXITCODE -ne 0) { throw 'Unexpected Zig version' }
+          $compiler = Split-Path -Parent $tool
+          if (-not (Test-Path (Join-Path $compiler 'lib\std'))) { throw 'Zig runtime library tree missing' }
+          Copy-Item -LiteralPath $compiler -Destination (Join-Path $PWD 'out\payload\toolchain') -Recurse
+          if (-not (Test-Path 'out\payload\toolchain\zig.exe')) { throw 'Bundled compiler is not at the expected path' }
+          (Get-FileHash -Algorithm SHA256 -LiteralPath 'out\payload\toolchain\zig.exe').Hash.ToLowerInvariant() | Set-Content 'out\compiler-exe.sha256'
+      - name: Stage the pinned NSIS installer builder and its redistribution notices
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $zip = Join-Path $PWD 'out\official-nsis.zip'
+          $expected = 'ba63dffc4410ee89193e1cb5a41989991bd77c61068da17e3156d136b7b0b3d8'
+          $verified = $false
+          foreach ($uri in @(
+            'https://github.com/tauri-apps/binary-releases/releases/download/nsis-3.13/nsis-3.13.zip',
+            'https://downloads.sourceforge.net/project/nsis/NSIS%203/3.13/nsis-3.13.zip',
+            'https://master.dl.sourceforge.net/project/nsis/NSIS%203/3.13/nsis-3.13.zip?viasf=1'
+          )) {
+            try {
+              Invoke-WebRequest -UseBasicParsing -Uri $uri -TimeoutSec 45 -OutFile $zip
+              $received = Get-Item -LiteralPath $zip
+              $hash = (Get-FileHash -LiteralPath $zip -Algorithm SHA256).Hash.ToLowerInvariant()
+              if ($hash -eq $expected) {
+                $verified = $true
+                break
+              }
+              Write-Warning "NSIS mirror returned $($received.Length) bytes with SHA256 $hash; rejected."
+            } catch {
+              Write-Warning 'The official archive mirror did not return the expected release.'
+            }
+          }
+          if (-not $verified) { throw 'NSIS 3.13 did not match the published SHA256' }
+          $unpacked = Join-Path $PWD 'out\nsis-dist'
+          Expand-Archive -LiteralPath $zip -DestinationPath $unpacked
+          $package = Join-Path $PWD 'out\payload\toolchain\nsis'
+          Copy-Item -LiteralPath (Join-Path $unpacked 'nsis-3.13') -Destination $package -Recurse
+          $builder = Join-Path $package 'makensis.exe'
+          if (-not (Test-Path $builder -PathType Leaf)) { throw 'Pinned ANSI/Unicode installer compiler not found' }
+          $version = (& $builder /VERSION | Out-String).Trim()
+          if ($LASTEXITCODE -ne 0 -or $version -notmatch '^v?3\.13(?:\s|$)') { throw 'Unexpected packaged NSIS version' }
+          $license = (& $builder /LICENSE | Out-String).Trim()
+          if ($LASTEXITCODE -ne 0 -or $license.Length -lt 100) { throw 'NSIS license notices missing' }
+          $license | Set-Content (Join-Path $package 'LICENSE-COMMAND.txt')
+          ConvertTo-Json @{version=$version;official_zip_sha256=$expected;makensis_sha256=(Get-FileHash -LiteralPath $builder -Algorithm SHA256).Hash.ToLowerInvariant()} | Set-Content 'out\nsis-bundle-receipt.json'
+      - name: Confirm Windows resource policy before packaging
+        run: |
+          $payload = Join-Path $PWD 'out\payload'
+          & (Join-Path $payload 'python\python.exe') -I (Join-Path $payload 'Cobble.pyz') --check-windows-resource-policy
+          if ($LASTEXITCODE -ne 0) { throw 'Native resource policy preflight failed' }
+      - name: Check native Windows credential vault with a synthetic secret
+        run: |
+          python -m unittest discover -s tests -p test_account_vault.py -v
+          if ($LASTEXITCODE -ne 0) { throw 'Credential guard checks failed' }
+      - name: Compile the fresh user-level installer
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $nsis = Join-Path ${env:ProgramFiles(x86)} 'NSIS\makensis.exe'
+          if (-not (Test-Path $nsis)) {
+            choco install nsis --yes --no-progress
+            if ($LASTEXITCODE -ne 0) { throw 'NSIS was not available' }
+          }
+          if (-not (Test-Path $nsis)) { throw 'NSIS compiler executable not found' }
+          & $nsis "/DCOBBLE_PAYLOAD=$PWD\out\payload" "$PWD\installer\setup.nsi"
+          if ($LASTEXITCODE -ne 0) { throw 'NSIS build failed' }
+          Move-Item -LiteralPath installer/Cobble-Fresh-Setup.exe -Destination out/Cobble-Fresh-Setup.exe
+      - name: Native fresh install, GUI launch and local model response
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $fresh = Join-Path $env:RUNNER_TEMP ('cobble clean ' + [Guid]::NewGuid().ToString('N'))
+          $installer = Join-Path $PWD 'out\Cobble-Fresh-Setup.exe'
+          $protected=Join-Path $env:RUNNER_TEMP ('cobble guard ' + [Guid]::NewGuid().ToString('N'))
+          New-Item -ItemType Directory -Path $protected | Out-Null
+          $keep=Join-Path $protected 'keep-original.txt'
+          'Existing project files belong to the user.' | Set-Content -LiteralPath $keep
+          $priorHash=(Get-FileHash -LiteralPath $keep -Algorithm SHA256).Hash
+          $denied=Start-Process -FilePath $installer -ArgumentList "/S /D=$protected" -PassThru
+          if (-not $denied.WaitForExit(90000)) { $denied.Kill(); throw 'Nonempty destination guard did not exit' }
+          if ($denied.ExitCode -eq 0 -or (Get-ChildItem -LiteralPath $protected -Force | Measure-Object).Count -ne 1 -or
+              (Get-FileHash -LiteralPath $keep -Algorithm SHA256).Hash -ne $priorHash) {
+            throw 'Existing nonempty directory was not safely rejected'
+          }
+          New-Item -ItemType Directory -Path $fresh | Out-Null
+          if (Get-ChildItem -LiteralPath $fresh -Force) { throw 'The target fixture must start empty' }
+          $run = Start-Process -FilePath $installer -ArgumentList "/S /D=$fresh" -Wait -PassThru
+          if ($run.ExitCode -ne 0) { throw "Native installer exited $($run.ExitCode)" }
+          if (-not (Test-Path (Join-Path $fresh 'Launch-Cobble.cmd'))) { throw 'Native installer did not write launch files' }
+          if (Get-ChildItem -LiteralPath $fresh -Directory -Force | Where-Object {$_.Name -match 'backup'}) {
+            throw 'The empty target should not acquire a migration backup'
+          }
+          @{existing_empty_folder_accepted=$true; spaces_in_exact_selected_path=$true;nonempty_folder_refused=$true;existing_file_preserved=$true} |
+            ConvertTo-Json | Set-Content 'out\install-target-policy.json'
+          $runtime = Join-Path $fresh 'python\python.exe'
+          $data = Join-Path $fresh 'data'
+          $env:HF_HUB_DISABLE_IMPLICIT_TOKEN = '1'
+          & $runtime -I (Join-Path $fresh 'provision_model.py') --data $data
+          if ($LASTEXITCODE -ne 0) { throw 'The shipped model bootstrap failed on Windows' }
+          & (Join-Path $PWD 'installer\smoke.ps1') -Payload $fresh -Model (Join-Path $data 'models\receptionist') -Receipt (Join-Path $PWD 'out\windows-install-receipt.json')
+          if (-not (Test-Path 'out\windows-install-receipt.json')) { throw 'No native installation receipt' }
+
+          $state = Join-Path $data 'installer-check.sqlite'
+          $compiler = Join-Path $fresh 'toolchain\zig.exe'
+          $workspace = Join-Path $fresh 'workspace'
+          $config = & $runtime -I (Join-Path $fresh 'Cobble.pyz') --state $state --installed-root $fresh --show-workspace-settings
+          if ($LASTEXITCODE -ne 0) { throw 'Could not resolve creative workspace and compiler from the installed defaults' }
+          $config = $config | ConvertFrom-Json
+          if ($config.compiler -ne $compiler -or $config.workspace -ne $workspace) { throw 'The installed launcher did not select its bundled compiler and workspace' }
+          if (-not (Test-Path $workspace -PathType Container)) { throw 'The installed launcher did not prepare its workspace' }
+          '{"name":"native_probe","inputs":[{"name":"count","min":0,"max":12},{"name":"cost","min":1,"max":10}],"formula":"count * cost + 3","examples":[{"args":[2,5],"expected":13}]}' | Set-Content (Join-Path $workspace 'probe.json') -Encoding ascii
+          $env:ZIG_GLOBAL_CACHE_DIR = Join-Path $fresh 'zig-verify-global-cache'
+          $env:ZIG_LOCAL_CACHE_DIR = Join-Path $fresh 'zig-verify-local-cache'
+          & $runtime -I (Join-Path $fresh 'Cobble.pyz') --state $state --installed-root $fresh --ask 'Build a Windows formula executable from probe.json.'
+          if ($LASTEXITCODE -ne 0) { throw 'Packaged Cobble failed to accept a native build request' }
+          $probe = Join-Path $workspace 'native_probe\native_probe.exe'
+          if (-not (Test-Path $probe -PathType Leaf)) {
+            & $runtime -I -c 'import json,sqlite3,sys; db=sqlite3.connect(sys.argv[1]); print(json.dumps(db.execute("SELECT id,state,detail,planned,saved FROM work ORDER BY id").fetchall())); print(json.dumps(db.execute("SELECT record_id,old_state,new_state,detail FROM events WHERE kind=? ORDER BY id", ("work_progress",)).fetchall()))' $state
+            throw 'Cobble did not deliver a Windows executable; see its recorded build evidence above'
+          }
+          if ((& $probe 7 5 | Out-String).Trim() -ne '38' -or $LASTEXITCODE -ne 0) { throw 'The saved Windows executable did not produce the expected output' }
+          $native = @{app_built_and_reopened_windows_executable=$true;used_out_of_box_compiler_and_workspace=$true;test_output=38}
+          $native | ConvertTo-Json | Set-Content 'out\native-build-receipt.json'
+          $app=Join-Path $fresh 'Cobble.pyz'
+          $checks=(Resolve-Path '../Cobble-Verification').Path
+          & $runtime -I (Join-Path $checks 'prove_installed_conversation.py') $fresh $installer (Join-Path $data 'models\receptionist') (Join-Path $PWD 'out\installed-conversation-receipt.json')
+          if ($LASTEXITCODE -ne 0) { throw 'The installed app did not preserve ordinary conversation or keep chat available during saved recall' }
+          & $runtime -I (Join-Path $checks 'prove_desktop.py') $app $compiler (Join-Path $PWD 'out\windows-desktop-app-receipt.json')
+          if ($LASTEXITCODE -ne 0) { throw 'The actual installed app did not build and exercise a verified Windows form' }
+          & $runtime -I (Join-Path $checks 'prove_storage.py') $app (Join-Path $PWD 'out\windows-cleanup-receipt.json')
+          if ($LASTEXITCODE -ne 0) { throw 'The installed app did not pass its scoped Windows cleanup check' }
+          & $runtime -I (Join-Path $checks 'prove_game.py') $app $compiler (Join-Path $PWD 'out\installed-game-build.json')
+          if ($LASTEXITCODE -ne 0) { throw 'The installed app could not author and run a native game from chat' }
+          & $runtime -I (Join-Path $checks 'prove_parallel_projects.py') $app (Join-Path $PWD 'out\installed-parallel-work.json')
+          if ($LASTEXITCODE -ne 0) { throw 'The installed app did not answer status and complete independent project work' }
+          & $runtime -I (Join-Path $checks 'prove_memory_use.py') $app (Join-Path $PWD 'out\installed-memory-use.json')
+          if ($LASTEXITCODE -ne 0) { throw 'The installed app did not apply older local memory to a verified output' }
+          & $runtime -I (Join-Path $checks 'prove_project_restart.py') $app (Join-Path $PWD 'out\installed-project-restart.json')
+          if ($LASTEXITCODE -ne 0) { throw 'The installed app could not recover a checkpointed project after termination' }
+          & $runtime -I (Join-Path $checks 'prove_account_restart.py') $app (Join-Path $PWD 'out\installed-account-restart.json')
+          if ($LASTEXITCODE -ne 0) { throw 'The installed app did not retain and revoke its protected account across restarts' }
+          & $runtime -I (Join-Path $checks 'prove_gmail_metadata.py') $app (Join-Path $PWD 'out\installed-gmail-metadata.json')
+          if ($LASTEXITCODE -ne 0) { throw 'The installed app did not retain and revoke scoped Gmail metadata credentials across restarts' }
+          & $runtime -I (Join-Path $checks 'prove_named_projects.py') $app (Join-Path $PWD 'out\installed-named-projects.json')
+          if ($LASTEXITCODE -ne 0) { throw 'The installed app did not work across named projects in the same process' }
+          & $runtime -I (Join-Path $checks 'prove_named_restart.py') $app (Join-Path $PWD 'out\installed-named-restart.json')
+          if ($LASTEXITCODE -ne 0) { throw 'The installed app did not resume its project reminders exactly once after restart' }
+          & $runtime -I (Join-Path $checks 'prove_scheduled_file_check.py') $app (Join-Path $PWD 'out\installed-scheduled-file-check.json')
+          if ($LASTEXITCODE -ne 0) { throw 'The installed app did not resume its recurring file check once across simultaneous restarts' }
+          & $runtime -I (Join-Path $checks 'prove_file_watch_fairness.py') $app (Join-Path $PWD 'out\installed-file-watch-fairness.json')
+          if ($LASTEXITCODE -ne 0) { throw 'Unavailable watched files blocked healthy or recovered files in the installed app' }
+          & $runtime -I (Join-Path $checks 'prove_gui_named_projects.py') $app (Join-Path $PWD 'out\installed-named-gui.json') (Join-Path $data 'models\receptionist')
+          if ($LASTEXITCODE -ne 0) { throw 'The actual installed window did not pass chat and Work Queue interactions' }
+          & $runtime -I (Join-Path $checks 'prove_resizable_workspace.py') $app (Join-Path $PWD 'out\installed-resizable-workspace.json')
+          if ($LASTEXITCODE -ne 0) { throw 'The installed resizable workspace did not pass native controls and clipboard checks' }
+          & $runtime -I (Join-Path $checks 'prove_named_live_progress.py') $app (Join-Path $PWD 'out\installed-named-live-progress.json')
+          if ($LASTEXITCODE -ne 0) { throw 'The native live sidebar did not include scoped named-project work' }
+          & $runtime -I (Join-Path $checks 'prove_named_job_chat_status.py') $app (Join-Path $PWD 'out\installed-named-job-chat-status.json')
+          if ($LASTEXITCODE -ne 0) { throw 'The native receptionist could not read a named job without dispatching work' }
+          $bundledNsis=Join-Path $fresh 'toolchain\nsis\makensis.exe'
+          & $runtime -I (Join-Path $checks 'prove_generated_installer.py') $app $compiler $bundledNsis (Join-Path $PWD 'out\installed-installer-authoring.json') $fresh
+          if ($LASTEXITCODE -ne 0) { throw 'The clean installed app did not author and verify a new Windows setup with its own bundled tools' }
+          & $runtime -I (Join-Path $checks 'prove_natural_installer.py') $app $fresh (Join-Path $PWD 'out\installed-natural-installer.json')
+          if ($LASTEXITCODE -ne 0) { throw 'A fresh named workspace did not get and reinstall its requested desktop app from chat' }
+          & $runtime -I (Join-Path $checks 'prove_structured_records_installer.py') $app $fresh (Join-Path $PWD 'out\installed-structured-records-installer.json')
+          if ($LASTEXITCODE -ne 0) { throw 'A structured desktop records request did not produce a verified installer' }
+          & $runtime -I (Join-Path $checks 'prove_authored_installer_resume.py') $app $fresh (Join-Path $PWD 'out\installed-authored-setup-recovery.json')
+          if ($LASTEXITCODE -ne 0) { throw 'A directly requested, interrupted installation build did not resume and reinstall' }
+
+          & $runtime -I (Join-Path $checks 'prove_document_formats.py') $app (Join-Path $PWD 'out\installed-documents.json') (Join-Path $data 'models\receptionist')
+          if ($LASTEXITCODE -ne 0) { throw 'The installed Windows app did not index and reopen its book formats' }
+          & $runtime -I (Join-Path $checks 'prove_book_revision_fence.py') $app (Join-Path $PWD 'out\installed-book-revision-fence.json')
+          if ($LASTEXITCODE -ne 0) { throw 'Book coverage mixed different source file revisions' }
+          & $runtime -I (Join-Path $checks 'prove_durable_book_review.py') $app (Join-Path $PWD 'out\installed-durable-book-review.json')
+          if ($LASTEXITCODE -ne 0) { throw 'A stopped cited reading could not finish the same verified outline' }
+          & $runtime -I (Join-Path $checks 'prove_qualified_self_upgrade.py') $app (Join-Path $PWD 'out\installed-qualified-self-upgrade.json')
+          if ($LASTEXITCODE -ne 0) { throw 'A separate self-upgrade candidate was not correctly filtered and verified' }
+          & $runtime -I (Join-Path $checks 'prove_self_repair_resume.py') $app (Join-Path $PWD 'out\installed-self-repair-resume.json')
+          if ($LASTEXITCODE -ne 0) { throw 'An interrupted self-repair did not safely resume the same verified trial' }
+          & $runtime -I (Join-Path $checks 'prove_grounded_landscape.py') $app (Join-Path $PWD 'out\installed-grounded-landscape.json')
+          if ($LASTEXITCODE -ne 0) { throw 'The installed art renderer did not verify the chosen palette and placement offline' }
+          & $runtime -I (Join-Path $checks 'prove_verified_memory_use.py') $app (Join-Path $PWD 'out\installed-verified-memory-use.json')
+          if ($LASTEXITCODE -ne 0) { throw 'Memory used in a rendered artifact could not be checked, promoted, and recovered' }
+          & $runtime -I (Join-Path $checks 'prove_native_gaming_continuity.py') $app $compiler (Join-Path $PWD 'out\installed-native-gaming-continuity.json')
+          if ($LASTEXITCODE -ne 0) { throw 'Native game detection did not retain the aggregate cap and active work together' }
+          & $runtime -I (Join-Path $checks 'prove_qualified_trial_rollback.py') $app (Join-Path $PWD 'out\installed-qualified-trial-rollback.json')
+          if ($LASTEXITCODE -ne 0) { throw 'The approved isolated repair could not be activated and rolled back without losing trial data' }
+          & $runtime -I (Join-Path $checks 'prove_spreadsheet.py') $app (Join-Path $PWD 'out\installed-local-spreadsheet.json')
+          if ($LASTEXITCODE -ne 0) { throw 'The installed app did not build and safely recover an editable workbook from chat' }
+          & $runtime -I (Join-Path $checks 'prove_packaged_workbook_bundle.py') $app (Join-Path $PWD 'out\installed-workbook-bundle.json')
+          if ($LASTEXITCODE -ne 0) { throw 'The installed app did not package the workbook, art, and report from one local request' }
+          & $runtime -I (Join-Path $checks 'prove_public_reference.py') $app (Join-Path $PWD 'out\installed-public-reference.json')
+          if ($LASTEXITCODE -ne 0) { throw 'The installed app did not keep the explicit public page read scoped and sourced' }
+          & $runtime -I (Join-Path $checks 'prove_two_public_sources.py') $app (Join-Path $PWD 'out\installed-two-public-sources.json')
+          if ($LASTEXITCODE -ne 0) { throw 'The installed app did not reopen and cite both named public sources' }
+          & $runtime -I (Join-Path $checks 'prove_attached_books.py') $app (Join-Path $PWD 'out\installed-attached-books.json')
+          if ($LASTEXITCODE -ne 0) { throw 'Document attachment scope was not preserved across restart' }
+          & $runtime -I (Join-Path $checks 'prove_technical_process_recovery.py') $app (Join-Path $PWD 'out\installed-technical-process-recovery.json')
+          if ($LASTEXITCODE -ne 0) { throw 'The local technical process failure interrupted the whole app' }
+          & $runtime -I (Join-Path $checks 'prove_cancel_inflight.py') $app (Join-Path $PWD 'out\installed-job-cancellation.json')
+          if ($LASTEXITCODE -ne 0) { throw 'The installed app failed to stop an active workflow without late publication' }
+          & $runtime -I (Join-Path $checks 'prove_replace_active.py') $app (Join-Path $PWD 'out\installed-active-amendment.json') (Join-Path $data 'models\receptionist')
+          if ($LASTEXITCODE -ne 0) { throw 'The installed app did not replace an unpublished active report safely' }
+          & $runtime -I (Join-Path $checks 'prove_live_queue_snapshot.py') $app (Join-Path $PWD 'out\installed-live-queue-snapshot.json')
+          if ($LASTEXITCODE -ne 0) { throw 'Live status did not distinguish ongoing, queued and completed work' }
+          & $runtime -I (Join-Path $checks 'prove_child_lease_recovery.py') $app (Join-Path $PWD 'out\installed-child-lease-recovery.json')
+          if ($LASTEXITCODE -ne 0) { throw 'The installed app did not resume the same inspected project after child lease loss' }
+          & $runtime -I (Join-Path $checks 'prove_report_resume.py') $app (Join-Path $PWD 'out\installed-report-resume.json')
+          if ($LASTEXITCODE -ne 0) { throw 'The installed app failed to resume a report from its original checked CSV' }
+          & $runtime -I (Join-Path $checks 'prove_scenario_f.py') $app (Join-Path $PWD 'out\installed-scenario-f-recovery.json')
+          if ($LASTEXITCODE -ne 0) { throw 'The checked multi-stage project did not recover safely after process loss' }
+          & $runtime -I (Join-Path $checks 'prove_disposable_cleanup.py') $app (Join-Path $PWD 'out\installed-disposable-cleanup.json')
+          if ($LASTEXITCODE -ne 0) { throw 'The installed app failed the scoped disposable-folder chat cleanup' }
+          & $runtime -I (Join-Path $checks 'prove_commission_milestone.py') $app $compiler (Join-Path $PWD 'out\installed-brief-milestone.json')
+          if ($LASTEXITCODE -ne 0) { throw 'The installed app did not deliver runnable work linked to a saved build brief' }
+          & $runtime -I (Join-Path $checks 'prove_commission_milestone.py') $app $compiler (Join-Path $PWD 'out\installed-natural-brief-milestone.json') natural
+          if ($LASTEXITCODE -ne 0) { throw 'The installed app did not run a requested brief milestone without an owner-authored workflow manifest' }
+          & $runtime -I (Join-Path $checks 'prove_direct_independent_brief.py') $app (Join-Path $PWD 'out\installed-direct-independent-brief.json')
+          if ($LASTEXITCODE -ne 0) { throw 'A preflighted plain delivery brief did not produce its checked archives' }
+          & $runtime -I (Join-Path $checks 'prove_project_bundle.py') $app $compiler (Join-Path $PWD 'out\installed-natural-project.json') natural
+          if ($LASTEXITCODE -ne 0) { throw 'The installed app did not build and reopen the two requested local deliverables from ordinary chat' }
+          & $runtime -I (Join-Path $checks 'prove_bundle_hold.py') $app $compiler (Join-Path $PWD 'out\installed-bundle-hold.json')
+          if ($LASTEXITCODE -ne 0) { throw 'The installed app did not persist a scoped bundle hold and resume the same queued jobs' }
+          & $runtime -I (Join-Path $checks 'prove_diagnostics.py') $app (Join-Path $PWD 'out\installed-diagnostics.json')
+          if ($LASTEXITCODE -ne 0) { throw 'The installed app did not separate support and private diagnostic data' }
+          & $runtime -I (Join-Path $checks 'prove_selected_brief.py') $app $compiler (Join-Path $PWD 'out\installed-selected-brief.json')
+          if ($LASTEXITCODE -ne 0) { throw 'The installed app did not execute the selected parts of one saved brief' }
+          & $runtime -I (Join-Path $checks 'prove_selected_brief.py') $app $compiler (Join-Path $PWD 'out\installed-ready-brief.json') ready
+          if ($LASTEXITCODE -ne 0) { throw 'The installed app did not find and build the supported deliverables from the saved brief' }
+          & $runtime -I (Join-Path $checks 'prove_selected_brief.py') $app $compiler (Join-Path $PWD 'out\installed-prose-brief.json') prose
+          if ($LASTEXITCODE -ne 0) { throw 'The installed app did not build independent prose sections from the saved brief' }
+          & $runtime -I (Join-Path $checks 'prove_brief_dispatch.py') $app $compiler (Join-Path $PWD 'out\installed-brief-dispatch.json')
+          if ($LASTEXITCODE -ne 0) { throw 'One owner brief did not produce two verified outputs without dismissing its unfinished requirements' }
+          & $runtime -I (Join-Path $checks 'prove_self_repair.py') $app (Join-Path $PWD 'out\installed-self-repair.json')
+          if ($LASTEXITCODE -ne 0) { throw 'The installed app did not produce and roll back a checked isolated repair' }
+          & $runtime -I (Join-Path $checks 'prove_creative_memory.py') $app (Join-Path $PWD 'out\installed-creative-memory.json')
+          if ($LASTEXITCODE -ne 0) { throw 'The installed app did not carry scoped memory into its packaged narrated video' }
+          (Get-FileHash -Algorithm SHA256 -LiteralPath $installer).Hash.ToLowerInvariant() | Set-Content 'out\Cobble-Fresh-Setup.exe.sha256'
+      - name: Retain the verified installer
+        uses: actions/upload-artifact@v4
+        with:
+          name: Cobble-Fresh-Setup-Windows
+          path: |
+            Cobble-Fresh/out/Cobble-Fresh-Setup.exe
+            Cobble-Fresh/out/Cobble-Fresh-Setup.exe.sha256
+            Cobble-Fresh/out/windows-install-receipt.json
+            Cobble-Fresh/out/dependency-versions.txt
+            Cobble-Fresh/out/native-build-receipt.json
+            Cobble-Fresh/out/compiler-exe.sha256
+            Cobble-Fresh/out/windows-desktop-app-receipt.json
+            Cobble-Fresh/out/windows-cleanup-receipt.json
+            Cobble-Fresh/out/installed-conversation-receipt.json
+            Cobble-Fresh/out/installed-game-build.json
+            Cobble-Fresh/out/installed-parallel-work.json
+            Cobble-Fresh/out/installed-memory-use.json
+            Cobble-Fresh/out/installed-project-restart.json
+            Cobble-Fresh/out/installed-account-restart.json
+            Cobble-Fresh/out/installed-gmail-metadata.json
+            Cobble-Fresh/out/installed-named-projects.json
+            Cobble-Fresh/out/installed-named-restart.json
+            Cobble-Fresh/out/installed-scheduled-file-check.json
+            Cobble-Fresh/out/installed-file-watch-fairness.json
+            Cobble-Fresh/out/installed-named-gui.json
+            Cobble-Fresh/out/installed-resizable-workspace.json
+            Cobble-Fresh/out/installed-named-live-progress.json
+            Cobble-Fresh/out/installed-named-job-chat-status.json
+            Cobble-Fresh/out/nsis-bundle-receipt.json
+            Cobble-Fresh/out/installed-installer-authoring.json
+            Cobble-Fresh/out/installed-natural-installer.json
+            Cobble-Fresh/out/installed-structured-records-installer.json
+            Cobble-Fresh/out/installed-authored-setup-recovery.json
+            Cobble-Fresh/out/installed-documents.json
+            Cobble-Fresh/out/installed-book-revision-fence.json
+            Cobble-Fresh/out/installed-durable-book-review.json
+            Cobble-Fresh/out/installed-qualified-self-upgrade.json
+            Cobble-Fresh/out/installed-self-repair-resume.json
+            Cobble-Fresh/out/installed-grounded-landscape.json
+            Cobble-Fresh/out/installed-verified-memory-use.json
+            Cobble-Fresh/out/installed-native-gaming-continuity.json
+            Cobble-Fresh/out/installed-qualified-trial-rollback.json
+            Cobble-Fresh/out/installed-local-spreadsheet.json
+            Cobble-Fresh/out/installed-workbook-bundle.json
+            Cobble-Fresh/out/installed-public-reference.json
+            Cobble-Fresh/out/installed-two-public-sources.json
+            Cobble-Fresh/out/installed-attached-books.json
+            Cobble-Fresh/out/installed-technical-process-recovery.json
+            Cobble-Fresh/out/install-target-policy.json
+            Cobble-Fresh/out/installed-job-cancellation.json
+            Cobble-Fresh/out/installed-active-amendment.json
+            Cobble-Fresh/out/installed-live-queue-snapshot.json
+            Cobble-Fresh/out/installed-report-resume.json
+            Cobble-Fresh/out/installed-scenario-f-recovery.json
+            Cobble-Fresh/out/installed-disposable-cleanup.json
+            Cobble-Fresh/out/installed-child-lease-recovery.json
+            Cobble-Fresh/out/installed-creative-memory.json
+            Cobble-Fresh/out/installed-brief-milestone.json
+            Cobble-Fresh/out/installed-diagnostics.json
+            Cobble-Fresh/out/installed-bundle-hold.json
+            Cobble-Fresh/out/installed-natural-project.json
+            Cobble-Fresh/out/installed-natural-brief-milestone.json
+            Cobble-Fresh/out/installed-direct-independent-brief.json
+            Cobble-Fresh/out/installed-selected-brief.json
+            Cobble-Fresh/out/installed-ready-brief.json
+            Cobble-Fresh/out/installed-prose-brief.json
+          if-no-files-found: error
+  verify-installed-product-builds:
+    needs: package-and-test
+    runs-on: windows-2022
+    timeout-minutes: 35
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - uses: actions/checkout@v4
+      - name: Download this run’s exact installer
+        uses: actions/download-artifact@v4
+        with:
+          name: Cobble-Fresh-Setup-Windows
+          path: installer-under-test
+      - name: Install and verify all eight local build and installer cases
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $inputs = (Resolve-Path 'installer-under-test').Path
+          $installer = Join-Path $inputs 'Cobble-Fresh-Setup.exe'
+          $expect = (Get-Content -LiteralPath (Join-Path $inputs 'Cobble-Fresh-Setup.exe.sha256') -Raw).Trim()
+          $anchor = Get-Content -LiteralPath (Join-Path $inputs 'installed-conversation-receipt.json') -Raw | ConvertFrom-Json
+          if ($expect -notmatch '^[a-f0-9]{64}$' -or $anchor.installer_sha256 -ne $expect -or
+              (Get-FileHash -LiteralPath $installer -Algorithm SHA256).Hash.ToLowerInvariant() -ne $expect) {
+            throw 'Product checks must use the same exact native-tested fresh installer'
+          }
+          $fresh = Join-Path $env:RUNNER_TEMP ('cobble build probes ' + [Guid]::NewGuid().ToString('N'))
+          New-Item -ItemType Directory -Path $fresh | Out-Null
+          $setup = Start-Process -FilePath $installer -ArgumentList "/S /D=$fresh" -Wait -PassThru
+          if ($setup.ExitCode -ne 0) { throw "Exact installer exited $($setup.ExitCode)" }
+          $runtime = Join-Path $fresh 'python\python.exe'
+          $app = Join-Path $fresh 'Cobble.pyz'
+          $appHash = (Get-FileHash -LiteralPath $app -Algorithm SHA256).Hash.ToLowerInvariant()
+          if ($appHash -ne $anchor.app_archive_sha256) { throw 'Build proofs received a different installed archive' }
+          $compiler = Join-Path $fresh 'toolchain\zig.exe'
+          $checks = (Resolve-Path 'Cobble-Verification').Path
+          $env:ZIG_GLOBAL_CACHE_DIR = Join-Path $fresh 'zig-verify-global-cache'
+          $env:ZIG_LOCAL_CACHE_DIR = Join-Path $fresh 'zig-verify-local-cache'
+          New-Item -ItemType Directory -Path (Join-Path $PWD 'out') | Out-Null
+          & $runtime -I (Join-Path $checks 'prove_native_source.py') $app $compiler (Join-Path $PWD 'out\installed-plain-native-source.json')
+          if ($LASTEXITCODE -ne 0) { throw 'The installed app did not compile ordinary C and C++ projects' }
+          & $runtime -I (Join-Path $checks 'prove_natural_records.py') $app $compiler (Join-Path $PWD 'out\installed-records-app.json')
+          if ($LASTEXITCODE -ne 0) { throw 'The packaged app did not author a working Windows form that reopened saved records' }
+          $installedNsis=Join-Path $fresh 'toolchain\nsis\makensis.exe'
+          & $runtime -I (Join-Path $checks 'prove_authored_installer.py') $app $compiler $installedNsis (Join-Path $PWD 'out\installed-authored-installer.json')
+          if ($LASTEXITCODE -ne 0) { throw 'The installed app did not turn a named records request into a working fresh installer' }
+          & $runtime -I (Join-Path $checks 'prove_brief_installer.py') $app $compiler $installedNsis (Join-Path $PWD 'out\installed-brief-native-installer.json')
+          if ($LASTEXITCODE -ne 0) { throw 'The selected brief section did not produce its linked Windows installer' }
+          & $runtime -I (Join-Path $checks 'prove_brief_installer.py') $app $compiler $installedNsis (Join-Path $PWD 'out\installed-brief-installer-recovery.json') crash
+          if ($LASTEXITCODE -ne 0) { throw 'The interrupted linked installer did not resume on the same job' }
+          & $runtime -I (Join-Path $checks 'prove_brief_installer.py') $app $compiler $installedNsis (Join-Path $PWD 'out\installed-brief-installer-preclaim.json') queued
+          if ($LASTEXITCODE -ne 0) { throw 'The queued installer did not recover after a pre-claim restart' }
+          & $runtime -I (Join-Path $checks 'prove_brief_installer.py') $app $compiler $installedNsis (Join-Path $PWD 'out\installed-marked-brief-installer.json') marked
+          if ($LASTEXITCODE -ne 0) { throw 'The explicit brief did not start and finish its requested installer automatically' }
+          & $runtime -I (Join-Path $checks 'prove_natural_records.py') $app $compiler (Join-Path $PWD 'out\installed-csv-records-app.json') csv
+          if ($LASTEXITCODE -ne 0) { throw 'The installed app could not make a standalone app retaining real CSV data' }
+          $buildReceipts = [ordered]@{}
+          foreach ($item in @('installed-authored-installer.json', 'installed-brief-installer-preclaim.json', 'installed-brief-installer-recovery.json', 'installed-brief-native-installer.json', 'installed-csv-records-app.json', 'installed-marked-brief-installer.json', 'installed-plain-native-source.json', 'installed-records-app.json')) {
+            $path = Join-Path (Join-Path $PWD 'out') $item
+            if (-not (Test-Path -LiteralPath $path -PathType Leaf)) { throw "Missing native build proof $item" }
+            $buildReceipts[$item] = (Get-FileHash -LiteralPath $path -Algorithm SHA256).Hash.ToLowerInvariant()
+          }
+          [ordered]@{
+            platform='win32'
+            source_commit=$env:GITHUB_SHA
+            installer_sha256=$expect
+            app_archive_sha256=$appHash
+            verified_build_receipts=$buildReceipts
+            full_commissioning_verified=$false
+          } | ConvertTo-Json -Depth 5 | Tee-Object -FilePath (Join-Path $PWD 'out\exact-installed-builds.json')
+      - name: Save all exact installed build receipts
+        uses: actions/upload-artifact@v4
+        with:
+          name: Cobble-Exact-Installed-Product-Builds
+          path: out/*.json
+          if-no-files-found: error
+
+  verify-installed-technical-model:
+    needs: package-and-test
+    runs-on: windows-2022
+    timeout-minutes: 34
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - uses: actions/checkout@v4
+      - name: Download the installer from this exact workflow run
+        uses: actions/download-artifact@v4
+        with:
+          name: Cobble-Fresh-Setup-Windows
+          path: installer-under-test
+      - name: Check rejected-plan recovery with the real installed model
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $PSNativeCommandUseErrorActionPreference = $false
+          $base = Join-Path $env:RUNNER_TEMP ('cobble technical ' + [Guid]::NewGuid().ToString('N'))
+          $inputFiles = (Resolve-Path 'installer-under-test').Path
+          $installer = Join-Path $inputFiles 'Cobble-Fresh-Setup.exe'
+          $expected = (Get-Content -LiteralPath (Join-Path $inputFiles 'Cobble-Fresh-Setup.exe.sha256') -Raw).Trim().ToLowerInvariant()
+          if ($expected -notmatch '^[a-f0-9]{64}$' -or (Get-FileHash -LiteralPath $installer -Algorithm SHA256).Hash.ToLowerInvariant() -ne $expected) {
+            throw 'The current exact setup digest did not verify'
+          }
+          $chatReceipt = Get-Content -LiteralPath (Join-Path $inputFiles 'installed-conversation-receipt.json') -Raw | ConvertFrom-Json
+          if ($chatReceipt.installer_sha256 -ne $expected) { throw 'Installer and conversation receipts belong to different setups' }
+          New-Item -ItemType Directory -Path $base | Out-Null
+          $install = Start-Process -FilePath $installer -ArgumentList "/S /D=$base" -Wait -PassThru
+          if ($install.ExitCode -ne 0) { throw "Exact installer exited $($install.ExitCode)" }
+          $runtime = Join-Path $base 'python\python.exe'
+          $app = Join-Path $base 'Cobble.pyz'
+          $archiveDigest = (Get-FileHash -LiteralPath $app -Algorithm SHA256).Hash.ToLowerInvariant()
+          if ($archiveDigest -ne $chatReceipt.app_archive_sha256) { throw 'The tested code differs from the exact installed archive' }
+          $data = Join-Path $base 'technical-probe-data'
+          $env:HF_HUB_DISABLE_IMPLICIT_TOKEN = '1'
+          & $runtime -I (Join-Path $base 'provision_model.py') --profile technical --data $data
+          if ($LASTEXITCODE -ne 0) { throw 'The exact installer could not provision its pinned technical model' }
+          $checks = (Resolve-Path 'Cobble-Verification').Path
+          $model = Join-Path $data 'models\technical'
+          $receiptDir = Join-Path $PWD 'exact-technical-receipts'
+          New-Item -ItemType Directory -Path $receiptDir | Out-Null
+          $revision = Join-Path $receiptDir 'native-plan-revision.json'
+          $initial = Join-Path $receiptDir 'native-initial-plan.json'
+          & $runtime -I (Join-Path $checks 'prove_plan_revision.py') $app $model $revision
+          if ($LASTEXITCODE -ne 0) { throw 'The exact installed model did not repair the independently rejected plan' }
+          & $runtime -I (Join-Path $checks 'prove_plan_revision.py') $app $model $initial initial
+          if ($LASTEXITCODE -ne 0) { throw 'The exact installed model did not draft an independently checked initial plan' }
+          $refusal = Join-Path $receiptDir 'native-plan-refusal.json'
+          & $runtime -I (Join-Path $checks 'prove_plan_refusal.py') $app $refusal
+          if ($LASTEXITCODE -ne 0) { throw 'The exact installed app did not stop and report five failed checks without dispatch' }
+          & $runtime -I (Join-Path $checks 'prove_real_book_model.py') $app $model (Join-Path $receiptDir 'native-real-book-model.json')
+          if ($LASTEXITCODE -ne 0) { throw 'The actual installed model did not produce checked citations for the reading outline' }
+          $ownRepair = Join-Path $receiptDir 'native-actual-self-repair.json'
+          & $runtime -I (Join-Path $checks 'prove_real_self_upgrade_model.py') $app $model $ownRepair
+          if ($LASTEXITCODE -ne 0) { throw 'The real technical model did not produce a verified scoped repair' }
+          $repairProof = Get-Content -LiteralPath $ownRepair -Raw | ConvertFrom-Json
+          $pinnedTech = Get-Content -LiteralPath (Join-Path $model 'source-receipt.json') -Raw | ConvertFrom-Json
+          if ($repairProof.platform -ne 'win32' -or $repairProof.app_archive_sha256 -ne $archiveDigest -or
+              $repairProof.pinned_local_model_revision -ne $pinnedTech.revision -or -not $repairProof.baseline_unchanged -or
+              -not $repairProof.actual_model_repair_proposal_used -or -not $repairProof.separate_native_window_tested -or
+              $repairProof.candidate_activated) {
+            throw 'Native scoped repair evidence did not match the exact installed model and app'
+          }
+          $observedRefusal = Get-Content -LiteralPath $refusal -Raw | ConvertFrom-Json
+          $observedRevision = Get-Content -LiteralPath $revision -Raw | ConvertFrom-Json
+          $observedInitial = Get-Content -LiteralPath $initial -Raw | ConvertFrom-Json
+          if ($observedRevision.platform -ne 'win32' -or $observedInitial.platform -ne 'win32' -or
+              $observedRefusal.platform -ne 'win32' -or
+              $observedRefusal.app_archive_sha256 -ne $archiveDigest -or
+              $observedRevision.app_archive_sha256 -ne $archiveDigest -or
+              $observedInitial.app_archive_sha256 -ne $archiveDigest -or
+              -not $observedRefusal.five_rejections_recorded -or
+              -not $observedRefusal.four_distinct_model_retry_requests -or
+              -not $observedRefusal.fault_injected_model_reply_only -or
+              -not $observedRefusal.no_unapproved_action -or -not $observedRefusal.reception_reads_failure -or
+              -not $observedRevision.incomplete_plan_rejected -or -not $observedRevision.model_revised_plan -or
+              -not $observedRevision.only_reviewed_tasks_dispatched -or -not $observedRevision.reopened_corrected_bundle -or
+              -not $observedInitial.initial_candidate_from_local_model -or -not $observedInitial.reopened_corrected_bundle) {
+            throw 'The native plan receipts did not demonstrate the specified behavior'
+          }
+          $modelReceipt = Get-Content -LiteralPath (Join-Path $model 'source-receipt.json') -Raw | ConvertFrom-Json
+          [ordered]@{
+            platform='win32'
+            source_commit=$env:GITHUB_SHA
+            installer_sha256=$expected
+            app_archive_sha256=$archiveDigest
+            technical_model_repository=$modelReceipt.repo
+            technical_model_revision=$modelReceipt.revision
+            revision_receipt_sha256=(Get-FileHash -LiteralPath $revision -Algorithm SHA256).Hash.ToLowerInvariant()
+            initial_receipt_sha256=(Get-FileHash -LiteralPath $initial -Algorithm SHA256).Hash.ToLowerInvariant()
+            refusal_receipt_sha256=(Get-FileHash -LiteralPath $refusal -Algorithm SHA256).Hash.ToLowerInvariant()
+            checked_failure_boundary_with_fault_injected_model_replies=$true
+            checked_actual_installed_plan_rejection_and_revision=$true
+            full_commissioning_verified=$false
+          } | ConvertTo-Json | Tee-Object -FilePath (Join-Path $receiptDir 'exact-technical-model.json')
+      - name: Prove real isolated recall in both lanes without dropping any notes
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $env:PYTHONIOENCODING = 'utf-8'
+          $env:HF_HUB_DISABLE_IMPLICIT_TOKEN = '1'
+          $inputFiles = (Resolve-Path 'installer-under-test').Path
+          $installer = Join-Path $inputFiles 'Cobble-Fresh-Setup.exe'
+          $expected = (Get-Content -LiteralPath (Join-Path $inputFiles 'Cobble-Fresh-Setup.exe.sha256') -Raw).Trim()
+          $receipts = (Resolve-Path 'exact-technical-receipts').Path
+          $previous = Get-Content -LiteralPath (Join-Path $receipts 'exact-technical-model.json') -Raw | ConvertFrom-Json
+          if ($previous.source_commit -ne $env:GITHUB_SHA -or $previous.installer_sha256 -ne $expected -or
+              (Get-FileHash -LiteralPath $installer -Algorithm SHA256).Hash.ToLowerInvariant() -ne $expected) {
+            throw 'Recall proof did not receive the exact setup that passed the preceding model tests'
+          }
+          $base = Join-Path $env:RUNNER_TEMP ('cobble recall ' + [Guid]::NewGuid().ToString('N'))
+          New-Item -ItemType Directory -Path $base | Out-Null
+          $install = Start-Process -FilePath $installer -ArgumentList "/S /D=$base" -Wait -PassThru
+          if ($install.ExitCode -ne 0) { throw "Exact installer exited $($install.ExitCode)" }
+          $runtime = Join-Path $base 'python\python.exe'
+          $app = Join-Path $base 'Cobble.pyz'
+          $appHash = (Get-FileHash -LiteralPath $app -Algorithm SHA256).Hash.ToLowerInvariant()
+          if ($appHash -ne $previous.app_archive_sha256) { throw 'Recall test archive does not match the preceding installed model proof' }
+          $data = Join-Path $base 'recall-probe-data'
+          & $runtime -I (Join-Path $base 'provision_model.py') --profile recall --data $data
+          if ($LASTEXITCODE -ne 0) { throw 'The pinned recall model did not provision on the exact clean install' }
+          $proof = Join-Path $receipts 'native-memory-model-lanes.json'
+          & $runtime -I (Join-Path $PWD 'Cobble-Verification\prove_installed_recall.py') $app $data $proof
+          if ($LASTEXITCODE -ne 0) { throw 'Actual model-assisted recall did not pass both native isolated lanes' }
+          $verified = Get-Content -LiteralPath $proof -Raw | ConvertFrom-Json
+          if ($verified.platform -ne 'win32' -or $verified.app_archive_sha256 -ne $appHash -or
+              ($verified.verified_model_order_lanes -join ',') -ne 'active,long_term' -or
+              $verified.exact_scoped_notes -ne 4 -or -not $verified.most_relevant_exact_fact_first_in_each_lane -or
+              -not $verified.cross_project_note_excluded -or $verified.work_queued) {
+            throw 'Native recall proof lost a scoped note, ranked the wrong fact first or dispatched work'
+          }
+          [ordered]@{
+            platform='win32'
+            source_commit=$env:GITHUB_SHA
+            installer_sha256=$expected
+            app_archive_sha256=$appHash
+            recall_model_revision=$verified.model_revision
+            receipt_sha256=(Get-FileHash -LiteralPath $proof -Algorithm SHA256).Hash.ToLowerInvariant()
+            full_commissioning_verified=$false
+          } | ConvertTo-Json | Tee-Object -FilePath (Join-Path $receipts 'exact-native-recall-model.json')
+      - name: Save exact installed technical-model evidence
+        uses: actions/upload-artifact@v4
+        with:
+          name: Cobble-Exact-Installed-Technical-Receipt
+          path: exact-technical-receipts/*.json
+          if-no-files-found: error
+  verify-installed-long-narration:
+    needs: package-and-test
+    runs-on: windows-2022
+    timeout-minutes: 115
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - uses: actions/checkout@v4
+      - name: Download the installer from this exact workflow run
+        uses: actions/download-artifact@v4
+        with:
+          name: Cobble-Fresh-Setup-Windows
+          path: installer-under-test
+      - name: Synthesize and reopen ten-hour media from the exact installed app
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $env:PYTHONIOENCODING = 'utf-8'
+          $inputs = (Resolve-Path 'installer-under-test').Path
+          $installer = Join-Path $inputs 'Cobble-Fresh-Setup.exe'
+          $checksum = (Get-Content -LiteralPath (Join-Path $inputs 'Cobble-Fresh-Setup.exe.sha256') -Raw).Trim()
+          $conversation = Get-Content -LiteralPath (Join-Path $inputs 'installed-conversation-receipt.json') -Raw | ConvertFrom-Json
+          if ($checksum -notmatch '^[a-f0-9]{64}$' -or
+              $conversation.installer_sha256 -ne $checksum -or
+              (Get-FileHash -LiteralPath $installer -Algorithm SHA256).Hash.ToLowerInvariant() -ne $checksum) {
+            throw 'The current exact setup does not match the install and launch evidence'
+          }
+          $base = Join-Path $env:RUNNER_TEMP ('cobble narration ' + [Guid]::NewGuid().ToString('N'))
+          New-Item -ItemType Directory -Path $base | Out-Null
+          $setup = Start-Process -FilePath $installer -ArgumentList "/S /D=$base" -Wait -PassThru
+          if ($setup.ExitCode -ne 0) { throw "Exact installer exited $($setup.ExitCode)" }
+          $runtime = Join-Path $base 'python\python.exe'
+          $app = Join-Path $base 'Cobble.pyz'
+          $appHash = (Get-FileHash -LiteralPath $app -Algorithm SHA256).Hash.ToLowerInvariant()
+          if ($appHash -ne $conversation.app_archive_sha256) { throw 'The installed archive differs from the tested archive' }
+          $checks = (Resolve-Path 'Cobble-Verification').Path
+          $receipts = Join-Path $PWD 'exact-narration-receipts'
+          New-Item -ItemType Directory -Path $receipts | Out-Null
+          $mixed = Join-Path $receipts 'installed-mixed-production.json'
+          $oneMessage = Join-Path $receipts 'installed-one-message-film.json'
+          $proof = Join-Path $receipts 'native-ten-hour-speech.json'
+          $restart = Join-Path $receipts 'native-media-restart.json'
+          & $runtime -I (Join-Path $checks 'prove_long_narrated_video.py') $app $proof --require-native-restart-receipt $restart --mixed-production-receipt $mixed --one-message-receipt $oneMessage
+          if ($LASTEXITCODE -ne 0) { throw 'Ten-hour installed narrated production did not pass' }
+          $mixedProof = Get-Content -LiteralPath $mixed -Raw | ConvertFrom-Json
+          $oneMessageProof = Get-Content -LiteralPath $oneMessage -Raw | ConvertFrom-Json
+          if ($oneMessageProof.platform -ne 'win32' -or $oneMessageProof.app_archive_sha256 -ne $appHash -or
+              -not $oneMessageProof.confirmed_twelve_second_runtime -or -not $oneMessageProof.no_manual_manifest_or_script_file) {
+            throw 'The one-message film was not reopened on the exact installed app'
+          }
+          if ($mixedProof.platform -ne 'win32' -or $mixedProof.app_archive_sha256 -ne $appHash -or
+              $mixedProof.decoded_video_contains_picture_and_audible_speech -ne $true -or
+              $mixedProof.independent_workbook_reopened_with_live_total -ne $true) {
+            throw 'Mixed output evidence does not match the installed archive'
+          }
+          $check = Get-Content -LiteralPath $proof -Raw | ConvertFrom-Json
+          if ($check.platform -ne 'win32' -or $check.synthetic_speech_backend -ne 'sapi' -or
+              $check.app_archive_sha256 -ne $appHash -or $check.duration_seconds -ne 36000 -or
+              $check.frames -ne 864000 -or $check.measured_audible_seconds -lt 18000 -or
+              $check.decoded_audio_seek_rms.Count -ne 4 -or
+              (Get-FileHash -LiteralPath $restart -Algorithm SHA256).Hash.ToLowerInvariant() -ne $check.same_archive_restart_receipt_sha256) {
+            throw 'Native proof does not establish a ten-hour video with independently reopened speech'
+          }
+          [ordered]@{
+            platform='win32'
+            source_commit=$env:GITHUB_SHA
+            installer_sha256=$checksum
+            app_archive_sha256=$appHash
+            narration_receipt_sha256=(Get-FileHash -LiteralPath $proof -Algorithm SHA256).Hash.ToLowerInvariant()
+            same_archive_restart_receipt_sha256=$check.same_archive_restart_receipt_sha256
+            runtime_seconds=$check.duration_seconds
+            measured_audible_seconds=$check.measured_audible_seconds
+            full_commissioning_verified=$false
+          } | ConvertTo-Json | Tee-Object -FilePath (Join-Path $receipts 'exact-native-long-narration.json')
+      - name: Save exact installed narration evidence
+        uses: actions/upload-artifact@v4
+        with:
+          name: Cobble-Exact-Installed-Long-Narration
+          path: exact-narration-receipts/*.json
+          if-no-files-found: error
+
+  verify-installed-conversation-reasoning:
+    needs: package-and-test
+    permissions:
+      contents: read
+    uses: ./.github/workflows/cobble-conversation-windows.yml

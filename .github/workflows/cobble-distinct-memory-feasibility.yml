@@ -1,0 +1,103 @@
+name: Cobble distinct native Memory checkpoint feasibility
+on:
+  push:
+    branches: [cobble-fresh-windows]
+    paths:
+      - 'DeepThorT-Triad/ci_native_distinct_memory.py'
+      - 'DeepThorT-Triad/tests/test_ci_distinct_memory.py'
+      - '.github/workflows/cobble-distinct-memory-feasibility.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: cobble-distinct-memory-feasibility-${{ github.ref }}
+  cancel-in-progress: false
+jobs:
+  distinct-native-memory:
+    runs-on: windows-2022
+    timeout-minutes: 135
+    defaults:
+      run:
+        shell: pwsh
+        working-directory: DeepThorT-Triad
+    steps:
+      - uses: actions/checkout@v4
+        env:
+          GIT_CONFIG_COUNT: '1'
+          GIT_CONFIG_KEY_0: core.autocrlf
+          GIT_CONFIG_VALUE_0: 'false'
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Verify isolated diagnostic contracts and provision pinned installer builder
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $ProgressPreference = 'SilentlyContinue'
+          python -m unittest tests.test_ci_distinct_memory tests.test_scoped_memory_library_evidence tests.test_triad_native_memory -v
+          if ($LASTEXITCODE -ne 0) { throw 'Distinct checkpoint diagnostic contract failed' }
+          $builder = Join-Path $env:RUNNER_TEMP 'innosetup-6.5.3.exe'
+          Invoke-WebRequest 'https://github.com/jrsoftware/issrc/releases/download/is-6_5_3/innosetup-6.5.3.exe' -OutFile $builder
+          if ((Get-FileHash -LiteralPath $builder -Algorithm SHA256).Hash.ToLowerInvariant() -ne '9345ee029faa0b7aed0818c3d5b227699ef9a496cce79e20c19eb9d6ef2e2c2d') { throw 'Unexpected installer builder digest' }
+          $p = Start-Process -FilePath $builder -ArgumentList '/VERYSILENT /SUPPRESSMSGBOXES /NORESTART /ALLUSERS' -Wait -PassThru
+          if ($p.ExitCode -ne 0) { throw 'Pinned installer builder failed' }
+          $runtime = Join-Path $env:RUNNER_TEMP 'cobble-desktop-python.tar.gz'
+          $url = (python -c "from deepthort_local.desktop_runtime_payload import RUNTIME_ASSET; print(RUNTIME_ASSET)").Trim()
+          Invoke-WebRequest $url -OutFile $runtime
+          if ((Get-FileHash -LiteralPath $runtime -Algorithm SHA256).Hash.ToLowerInvariant() -ne '7e10570ab4d0c7b21560f86ddf8b2214f4192a9ec4428c57b8250adab68755cd') { throw 'Unexpected desktop runtime digest' }
+      - name: Build and install exact source in owned empty target
+        run: |
+          $ErrorActionPreference = 'Stop'
+          if ((git rev-parse HEAD) -ne $env:GITHUB_SHA) { throw 'Wrong exact checkout' }
+          $out = Join-Path $env:RUNNER_TEMP 'cobble-distinct-memory-files'
+          python ci_build_windows_package.py $out --desktop-runtime (Join-Path $env:RUNNER_TEMP 'cobble-desktop-python.tar.gz')
+          if ($LASTEXITCODE -ne 0) { throw 'Fresh installer build failed' }
+          $setup = Join-Path $out 'Cobble-Setup.exe'
+          $build = Get-Content -LiteralPath (Join-Path $out 'Build-receipt.json') -Raw | ConvertFrom-Json
+          if ($build.source_commit -ne $env:GITHUB_SHA -or $build.setup_sha256 -ne (Get-FileHash -LiteralPath $setup -Algorithm SHA256).Hash.ToLowerInvariant()) { throw 'Installer source identity mismatch' }
+          $target = Join-Path $env:RUNNER_TEMP ('cobble distinct native memory ' + [Guid]::NewGuid().ToString('N'))
+          New-Item -ItemType Directory -Path $target | Out-Null
+          $install = Start-Process -FilePath $setup -ArgumentList "/VERYSILENT /SUPPRESSMSGBOXES /NORESTART /NOICONS /DIR=`"$target`"" -PassThru -Wait
+          if ($install.ExitCode -ne 0) { throw 'Fresh disposable installation failed' }
+          $python = Join-Path $target 'runtime\desktop-python\python.exe'
+          & $python -I -c "import sys,pathlib; root=pathlib.Path(sys.argv[1]); sys.path.insert(0,str(root)); from deepthort_local.github_self_workspace import verify_installed_source_origin; assert verify_installed_source_origin(root,expected_commit=sys.argv[2],expected_tree=sys.argv[3])" $target $env:GITHUB_SHA $build.source_tree
+          if ($LASTEXITCODE -ne 0) { throw 'Installed source identity mismatch' }
+          "COBBLE_NATIVE_INSTALL=$target" >> $env:GITHUB_ENV
+      - name: Measure two different native checkpoints under unchanged Windows caps
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $env:HF_HUB_DISABLE_IMPLICIT_TOKEN = '1'
+          $env:PYTHONIOENCODING = 'utf-8'
+          $out = Join-Path $env:RUNNER_TEMP 'cobble-distinct-memory-files'
+          $proof = Join-Path $out 'Distinct-memory-proof.json'
+          $python = Join-Path $env:COBBLE_NATIVE_INSTALL 'runtime\desktop-python\python.exe'
+          & $python -E (Join-Path $env:COBBLE_NATIVE_INSTALL 'ci_native_distinct_memory.py') (Join-Path $out 'Build-receipt.json') $proof
+          if ($LASTEXITCODE -ne 0) { throw 'Two distinct native Memory checkpoints did not fit or pass' }
+          $p = Get-Content -LiteralPath $proof -Raw | ConvertFrom-Json
+          $b = Get-Content -LiteralPath (Join-Path $out 'Build-receipt.json') -Raw | ConvertFrom-Json
+          if ($p.scope -ne 'installed-distinct-memory-checkpoint-feasibility' -or $p.platform -ne 'win32' -or
+              $p.source_commit -ne $env:GITHUB_SHA -or $p.setup_sha256 -ne $b.setup_sha256 -or
+              $p.active_revision -ne 'bc0390db9d2caa08e5ab2ba4010e0bfe2f969686' -or
+              $p.long_term_revision -ne '3ed0cd90e9b8abb148df6d0c570be70a7a6fb840' -or
+              $p.candidate_verified_bytes -ne 1835239583 -or
+              $p.worker_pids.active -le 0 -or $p.worker_pids.long_term -le 0 -or $p.worker_pids.active -eq $p.worker_pids.long_term -or
+              $p.memory_worker_limit -ne 3221225472 -or $p.cpu_rate -ne 4000 -or
+              $p.root_cap_bytes -le 1073741824 -or $p.shared_worker_group_limit -ne ($p.root_cap_bytes - 1073741824) -or
+              $p.peak_sampled_sum_private_commit_bytes -gt $p.shared_worker_group_limit -or
+              ($p.parallel_admitted -and $p.native_request_overlap_seconds -le 0) -or
+              $p.peak_child_commit_bytes.active -le 0 -or $p.peak_child_commit_bytes.active -gt $p.memory_worker_limit -or
+              $p.peak_child_commit_bytes.long_term -le 0 -or $p.peak_child_commit_bytes.long_term -gt $p.memory_worker_limit -or
+              @($p.recalls).Count -ne 4 -or $p.production_broker_verified -ne $false -or $p.whole_release_verified -ne $false -or
+              $p.owner_hardware_verified -ne $false) { throw 'Distinct native Memory receipt mismatch' }
+          foreach ($lane in @('active','long_term')) {
+            $rows = @($p.recalls | Where-Object { $_.lane -eq $lane })
+            if ($rows.Count -ne 2) { throw 'Expected two recalls in each separate duty' }
+            foreach ($row in $rows) {
+              if (-not $row.native_tool_selected -or ($row.expected -join ',') -ne ($row.order -join ',') -or $row.pid -ne $p.worker_pids.$lane) { throw 'Scoped native Memory answer mismatch' }
+            }
+          }
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: Cobble-distinct-memory-feasibility-evidence
+          path: ${{ runner.temp }}/cobble-distinct-memory-files/Distinct-memory-proof.json
+          if-no-files-found: ignore

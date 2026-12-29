@@ -1,0 +1,55 @@
+from dataclasses import dataclass
+@dataclass(frozen=True)
+class Case:
+    id:int
+    parent:int
+    source_language:str
+    target:str
+    source:str
+CASES=(
+    Case(1121, 21, "English", "Korean", "On Thursday, ask Mina to leave the blue folder at the reception desk by 11:30 a.m. Do not put it in the parcel locker."),
+    Case(1122, 22, "Vietnamese", "English", "Nếu máy bơm vẫn phát ra tiếng lạ, hãy tắt máy trước khi mở nắp. Đợi ít nhất mười phút rồi mới kiểm tra bộ lọc."),
+    Case(1123, 23, "English", "Thai", "The northern footpath is closed until Monday evening. Visitors must use the bridge beside the old market, not the stairs behind the school."),
+    Case(1124, 24, "Indonesian", "English", "Petugas harus menutup katup utama sebelum mengganti selang yang bocor. Jangan menyalakan pompa sampai tekanan kembali normal."),
+    Case(1125, 25, "English", "Malay", "Please reserve two seats near the window for Farah and her uncle. If the ferry is cancelled, send them a message before 7 p.m."),
+    Case(1126, 26, "Hindi", "English", "बारिश के बाद नदी के किनारे वाली सड़क मत लेना। पुराने पुल के पास से बाएँ मुड़ना और शाम छह बजे तक गाँव पहुँच जाना।"),
+    Case(1127, 27, "English", "Bengali", "The nurse will visit Rina on Tuesday instead of Wednesday. Keep the appointment card in the drawer, not in the medicine box."),
+    Case(1128, 28, "Urdu", "English", "بند لفافہ میز کے نیچے والے خانے میں رکھ دیں۔ اسے کھولے بغیر کل دوپہر پارسل لینے والے شخص کے حوالے کریں۔"),
+    Case(1129, 29, "English", "Tamil", "Before leaving the station, Ravi must count all five boxes and call the driver. One box contains glass, so do not stack anything on it."),
+    Case(1130, 30, "English", "Telugu", "The garden gate will remain locked until the electrician comes at nine. Please leave the red toolbox outside the kitchen."),
+    Case(1131, 31, "English", "Kannada", "If the well water becomes cloudy again, stop using it for cooking. Bring a sample to the laboratory on Friday morning."),
+    Case(1132, 32, "English", "Malayalam", "The museum will reopen on the second Saturday of May. Children under twelve may enter free only when accompanied by an adult."),
+    Case(1033, 33, "Marathi", "English", "गुरुवारी सकाळी सात वाजता जुना पूल बंद होईल. बसचालकाने प्रवाशांना नदीकाठच्या थांब्यावर उतरवावे, बाजारात नाही."),
+    Case(1034, 34, "English", "Gujarati", "The clinic will move to the second floor on Monday, but the pharmacy will stay downstairs. Please bring your appointment letter, not the old receipt."),
+    Case(1035, 35, "Punjabi", "English", "ਮੀਂਹ ਪੈਣ ਤੋਂ ਪਹਿਲਾਂ ਅਮਨ ਨੇ ਦੋਵੇਂ ਖਿੜਕੀਆਂ ਬੰਦ ਕਰ ਦਿੱਤੀਆਂ। ਪਿਛਲੇ ਦਰਵਾਜ਼ੇ ਦੀ ਚਾਬੀ ਉਸ ਨੇ ਮੇਜ਼ ਉੱਤੇ ਛੱਡ ਦਿੱਤੀ।"),
+    Case(1036, 36, "English", "Nepali", "If the road is blocked by snow, take the smaller path past the school. Do not cross the river until the guide arrives."),
+    Case(1037, 37, "Sinhala", "English", "හෙට උදේ දහයට පෙර නිල් පෙට්ටිය ගබඩාවට ගෙන යන්න. රතු පෙට්ටිය කාර්යාලයේම තබන්න."),
+    Case(1038, 38, "English", "Burmese", "The meeting has been moved from Friday afternoon to Saturday morning. Only the village representatives need to attend."),
+    Case(1039, 39, "Khmer", "English", "សូមយកសៀវភៅពីរនេះទៅបណ្ណាល័យនៅថ្ងៃសុក្រ។ កុំដាក់សៀវភៅដែលខូចនៅក្នុងកាបូប។"),
+    Case(1040, 40, "English", "Lao", "The water tank must remain empty until the inspection is finished. Afterward, fill it halfway and check the lower valve."),
+    Case(1041, 41, "Tagalog", "English", "Hindi umalis si Liza nang maaga dahil hinihintay niya ang kapatid niya. Nagdala siya ng tatlong payong, ngunit dalawa lamang ang kailangan nila."),
+    Case(1042, 42, "English", "Swahili", "Amina planted the seedlings beside the eastern fence yesterday. Water them before noon, unless it rains in the morning."),
+    Case(1043, 43, "Amharic", "English", "በሩን ከመዝጋትዎ በፊት ሁለቱንም መስኮቶች ይፈትሹ። ቁልፉን ነገ ጠዋት ለጠባቂው ይስጡ።"),
+    Case(1044, 44, "English", "Yoruba", "When the bell rings three times, leave the courtyard through the western gate. Wait beside the tree until the teacher calls your name."),
+    Case(1045, 45, "Hausa", "English", "Idan motar ba ta zo kafin ƙarfe shida ba, ku jira a ƙarƙashin bishiyar. Kada ku tafi kasuwa sai Musa ya dawo."),
+    Case(1046, 46, "English", "Somali", "The two fishermen repaired their nets at dawn, then returned to the village without their boat. They will collect it when the tide rises."),
+    Case(1047, 47, "Persian", "English", "مریم کلید کوچک را زیر گلدان گذاشت، نه داخل کشو. اگر قبل از غروب برنگشت، به خواهرش خبر بدهید."),
+    Case(1048, 48, "English", "Turkish", "Although the shop opens at eight, the delivery cannot arrive until nine. Please keep the two frozen parcels separate from the fresh vegetables."),
+    Case(1049, 49, "Polish", "English", "Marta nie sprzedała starego roweru, lecz pożyczyła go sąsiadowi na tydzień. Poprosiła, żeby oddał go przed sobotą."),
+    Case(1050, 50, "English", "Ukrainian", "The red lamp is not broken; the battery is simply flat. Replace the battery before you take the lamp into the cellar."),
+    Case(1051, 51, "Czech", "English", "Pokud bude v noci mrznout, přeneste oba květináče do chodby. Ráno je vraťte na balkon, až teplota stoupne nad nulu."),
+    Case(1052, 52, "English", "Slovak", "The engineer must measure the width twice before cutting the wooden panel. The marked edge should face upward."),
+    Case(1053, 53, "Romanian", "English", "Ioana a pus cele patru scrisori pe raftul de sus, dar a păstrat plicul albastru în sertar. Nu l-a deschis."),
+    Case(1054, 54, "English", "Hungarian", "If the kitchen closes early, collect the soup from the side entrance before seven. Do not leave the container in the sun."),
+    Case(1055, 55, "Finnish", "English", "Anna ei vienyt avainta toimistoon, vaan jätti sen kirjekuoressa naapurin postilaatikkoon. Kuoren saa avata vasta maanantaina."),
+    Case(1056, 56, "English", "Swedish", "The library has extended the loan for fourteen days, not fourteen weeks. Return the atlas together with the two maps."),
+    Case(1057, 57, "Norwegian", "English", "Selv om ferga går klokka ni, må passasjerene være ved kaia en halvtime tidligere. Den gamle billetten er fortsatt gyldig."),
+    Case(1058, 58, "English", "Danish", "The carpenter will repair the smaller window first. Do not paint the larger frame until the glass has been replaced."),
+    Case(1059, 59, "Icelandic", "English", "Klara kom ekki með rauðu töskuna heldur þá grænu. Hún skildi hana eftir á bekknum við suðurinnganginn."),
+    Case(1060, 60, "English", "Welsh", "The northern door will be locked after six in the evening. Visitors should use the narrow gate next to the garden, not the main road."),
+    Case(1157, 14, "Chinese", "English", "王琳把四本蓝色笔记本交给陈老师。陈老师必须在星期二上午十点前把三本送到图书馆，剩下的一本自己保留。"),
+    Case(1158, 9, "Dutch", "English", "Omdat de westelijke deur morgen wordt gerepareerd, moet Anouk vandaag haar blauwe sleutel bij de receptie achterlaten. Ze mag hem pas vrijdag ophalen."),
+    Case(1159, 1, "English", "French", "Before the guests arrive, tell Lucie to put four small glass cups beside the white plates on the upper shelf. The chipped cup must stay in the sink."),
+    Case(1160, 13, "Hebrew", "English", "רות הניחה שתי מפות על המדף התחתון. אל תזיזו את המפה הירוקה לפני יום רביעי; את הכחולה מותר לקחת ביום שלישי."),
+    Case(1161, 6, "German", "English", "Die Köchin stellte zwei verschlossene Gläser auf den Tisch. Wenn der Fahrer vor sieben Uhr eintrifft, darf er nur das größere Glas mitnehmen."),
+)

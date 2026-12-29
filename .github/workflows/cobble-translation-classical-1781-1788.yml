@@ -1,0 +1,170 @@
+name: Cobble translation classical replacement holdouts 1781–1788
+'on':
+  push:
+    branches:
+    - cobble-fresh-windows
+    paths:
+    - .github/workflows/cobble-translation-classical-1781-1788.yml
+  workflow_dispatch: null
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: cobble-translation-classical-1781-1788-${{ github.ref }}
+  cancel-in-progress: false
+env:
+  COBBLE_CI_FAST_MODEL_IO: '1'
+  COBBLE_CI_MODEL_CACHE: '1'
+  COBBLE_BASELINE_SHA: ac7f3fd3d1893d31bd3a380f859f2938efe7e5ed
+  COBBLE_BASELINE_TREE: ed1e2b9c075fbc3d7c2e876e1c97fa9d6635364b
+jobs:
+  classical-holdouts:
+    runs-on: windows-2022
+    timeout-minutes: 350
+    defaults:
+      run:
+        shell: pwsh
+        working-directory: DeepThorT-Triad
+    steps:
+    - uses: actions/checkout@v4
+      with:
+        ref: ${{ env.COBBLE_BASELINE_SHA }}
+      env:
+        GIT_CONFIG_COUNT: '1'
+        GIT_CONFIG_KEY_0: core.autocrlf
+        GIT_CONFIG_VALUE_0: 'false'
+    - uses: actions/checkout@v4
+      with:
+        ref: ${{ github.sha }}
+        path: acceptance-harness
+        sparse-checkout: .github/ci
+        sparse-checkout-cone-mode: true
+        persist-credentials: false
+      env:
+        GIT_CONFIG_COUNT: '1'
+        GIT_CONFIG_KEY_0: core.autocrlf
+        GIT_CONFIG_VALUE_0: 'false'
+    - uses: actions/download-artifact@v4
+      with:
+        name: Cobble-original-test-only-exact-setup-handoff
+        path: ${{ runner.temp }}/cobble-original-setup-files
+        run-id: '52292494137'
+        github-token: ${{ github.token }}
+    - name: Install the same hashed setup in a new empty Windows runner
+      run: "$env:COBBLE_ACCEPTANCE_WORKFLOW_SHA = (git -C ../acceptance-harness rev-parse HEAD)\n$env:GITHUB_SHA = $env:COBBLE_BASELINE_SHA\n\
+        $ErrorActionPreference = 'Stop'\n$out = Join-Path $env:RUNNER_TEMP 'cobble-original-setup-files'\n$setup = Join-Path\
+        \ $out 'Cobble-Setup.exe'\n$build = Get-Content -LiteralPath (Join-Path $out 'Build-receipt.json') -Raw | ConvertFrom-Json\n\
+        if ($build.source_tree -ne $env:COBBLE_BASELINE_TREE -or $build.setup_sha256 -ne '0b643af8524acf7b57794e7c7d05ac491ec5edffbe122cab2fa3be906fadbdd5')\
+        \ { throw 'Pinned continuation installer identity mismatch' }\nif ((git rev-parse HEAD) -ne $env:GITHUB_SHA -or $build.source_commit\
+        \ -ne $env:GITHUB_SHA -or\n    $build.setup_sha256 -ne (Get-FileHash -LiteralPath $setup -Algorithm SHA256).Hash.ToLowerInvariant())\
+        \ {\n  throw 'Continuation setup or source identity mismatch'\n}\n$target = Join-Path $env:RUNNER_TEMP ('cobble continuation\
+        \ desktop ' + [Guid]::NewGuid().ToString('N'))\nNew-Item -ItemType Directory -Path $target | Out-Null\n$install =\
+        \ Start-Process -FilePath $setup -ArgumentList \"/VERYSILENT /SUPPRESSMSGBOXES /NORESTART /NOICONS /DIR=`\"$target`\"\
+        \" -PassThru -Wait\nif ($install.ExitCode -ne 0) { throw 'Continuation fresh installation failed' }\n$python = Join-Path\
+        \ $target 'runtime\\desktop-python\\python.exe'\n& $python -I -c \"import struct,tkinter; assert struct.calcsize('P')\
+        \ == 8; w=tkinter.Tk(); w.destroy()\"\nif ($LASTEXITCODE -ne 0) { throw 'Continuation installed desktop runtime failed\
+        \ native Tk' }\n& $python -I -c \"import sys,pathlib; root=pathlib.Path(sys.argv[1]); sys.path.insert(0,str(root));\
+        \ from deepthort_local.github_self_workspace import verify_installed_source_origin; assert verify_installed_source_origin(root,expected_commit=sys.argv[2],expected_tree=sys.argv[3])\"\
+        \ $target $build.source_commit $build.source_tree\nif ($LASTEXITCODE -ne 0 -or (Get-FileHash -LiteralPath (Join-Path\
+        \ $target 'Cobble-source-origin.json') -Algorithm SHA256).Hash.ToLowerInvariant() -ne $build.source_origin_sha256)\
+        \ { throw 'Continuation installed source revision mismatch' }\n$expected = @($build.webview_sha256.PSObject.Properties)\n\
+        if ($expected.Count -ne 7) { throw 'Continuation setup browser manifest differs' }\nforeach ($entry in $expected)\
+        \ {\n  if ($entry.Name -notmatch '^runtime/cobble-webview/[A-Za-z0-9.]+$' -or\n      $entry.Value -ne (Get-FileHash\
+        \ -LiteralPath (Join-Path $target $entry.Name) -Algorithm SHA256).Hash.ToLowerInvariant()) {\n    throw 'Continuation\
+        \ installed browser file hash mismatch'\n  }\n}\n\"COBBLE_NATIVE_INSTALL=$target\" >> $env:GITHUB_ENV\n"
+    - name: Stage reviewed dedicated translation fixtures separately
+      run: '$ErrorActionPreference=''Stop''
+
+        $target=$env:COBBLE_NATIVE_INSTALL
+
+        $python=Join-Path $target ''runtime\desktop-python\python.exe''
+
+        $harness=(Resolve-Path ''../acceptance-harness/.github/ci/translation-classical-1781-1788'').Path
+
+        $out=Join-Path $env:RUNNER_TEMP ''cobble-original-setup-files''
+
+        & $python -I (Join-Path $harness ''stage_dedicated.py'') $target $harness (Join-Path $out ''Build-receipt.json'')
+        (Join-Path $out ''Dedicated-staging.json'')
+
+        if ($LASTEXITCODE -ne 0) { throw ''Dedicated fixture staging failed'' }
+
+        '
+    - name: Provision actual planner and independent receptionist under normal caps
+      run: "$env:COBBLE_ACCEPTANCE_WORKFLOW_SHA = (git -C ../acceptance-harness rev-parse HEAD)\n$env:GITHUB_SHA = $env:COBBLE_BASELINE_SHA\n\
+        $ErrorActionPreference = 'Stop'\n$env:HF_HUB_DISABLE_IMPLICIT_TOKEN = '1'\n$env:PYTHONIOENCODING = 'utf-8'\n$python\
+        \ = Join-Path $env:COBBLE_NATIVE_INSTALL 'runtime\\desktop-python\\python.exe'\n$fixture = Join-Path $env:COBBLE_NATIVE_INSTALL\
+        \ 'ci_translation_repair_provision.py'\n$out = Join-Path $env:RUNNER_TEMP 'cobble-original-setup-files'\n$build =\
+        \ Join-Path $out 'Build-receipt.json'\n$proof = Join-Path $out 'Native-continuation-prerequisites.json'\n& $python\
+        \ -E -X utf8 $fixture $build $proof\nif ($LASTEXITCODE -ne 0) { throw 'Continuation model prerequisite verification\
+        \ failed' }\n$p = Get-Content -LiteralPath $proof -Raw | ConvertFrom-Json\n$b = Get-Content -LiteralPath $build -Raw\
+        \ | ConvertFrom-Json\nif ($p.platform -ne 'win32' -or $p.scope -ne 'same-installer-translation-repair-prerequisites'\
+        \ -or\n    $p.source_commit -ne $env:GITHUB_SHA -or $p.source_tree -ne $b.source_tree -or $p.setup_sha256 -ne $b.setup_sha256\
+        \ -or\n    -not $p.original_libraries_verified -or $p.runtime -ne '2026.4.1.0' -or\n    @($p.roles.PSObject.Properties).Count\
+        \ -ne 2 -or\n    $p.roles.janus.revision -ne '2fa313c463ddcaac532d0ddfc6daa76b08991573' -or\n    $p.roles.receptionist.revision\
+        \ -ne 'b467368d16b75df14055562fe927ae8e1f15f7ef' -or\n    -not $p.roles.janus.smoke_verified -or -not $p.roles.receptionist.smoke_verified\
+        \ -or $p.whole_release_verified -ne $false) {\n  throw 'Continuation exact role prerequisite receipt mismatch'\n}\n"
+    - uses: actions/upload-artifact@v4
+      with:
+        name: ${{ matrix.label }}-prerequisites
+        path: ${{ runner.temp }}/cobble-original-setup-files/Native-continuation-prerequisites.json
+        if-no-files-found: error
+    - name: Execute fresh classical case
+      timeout-minutes: 190
+      run: '$env:COBBLE_ACCEPTANCE_WORKFLOW_SHA = (git -C ../acceptance-harness rev-parse HEAD)
+
+        $env:GITHUB_SHA = $env:COBBLE_BASELINE_SHA
+
+        $ErrorActionPreference=''Stop''
+
+        $env:HF_HUB_DISABLE_IMPLICIT_TOKEN=''1''
+
+        $env:PYTHONIOENCODING=''utf-8''
+
+        $python=Join-Path $env:COBBLE_NATIVE_INSTALL ''runtime\desktop-python\python.exe''
+
+        $fixture=Join-Path $env:COBBLE_NATIVE_INSTALL ''ci_native_classical_holdouts.py''
+
+        $out=Join-Path $env:RUNNER_TEMP ''cobble-original-setup-files''
+
+        $proof=Join-Path $out ''Dedicated-classical-holdouts.json''
+
+        & $python -E -X utf8 $fixture (Join-Path $out ''Build-receipt.json'') $proof --first ${{ matrix.index }} --last ${{
+        matrix.index }}
+
+        if ($LASTEXITCODE -ne 0) { throw ''Dedicated native execution interrupted; retain evidence'' }
+
+        $p=Get-Content -LiteralPath $proof -Raw | ConvertFrom-Json
+
+        if ($p.source_commit -ne $env:COBBLE_BASELINE_SHA -or $p.source_tree -ne $env:COBBLE_BASELINE_TREE -or $p.semantic_cases_verified
+        -ne 0) { throw ''Dedicated native evidence identity mismatch'' }
+
+        if ($p.scope -ne ''dedicated-classical-translation-execution'') { throw ''Incorrect dedicated scope'' }
+
+        '
+    - uses: actions/upload-artifact@v4
+      if: always()
+      with:
+        name: ${{ matrix.label }}-native-evidence
+        path: ${{ runner.temp }}/cobble-original-setup-files/Dedicated-*.json
+        if-no-files-found: error
+        retention-days: 7
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+        - index: 1
+          label: classical-1781
+        - index: 2
+          label: classical-1782
+        - index: 3
+          label: classical-1783
+        - index: 4
+          label: classical-1784
+        - index: 5
+          label: classical-1785
+        - index: 6
+          label: classical-1786
+        - index: 7
+          label: classical-1787
+        - index: 8
+          label: classical-1788

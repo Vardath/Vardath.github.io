@@ -1,0 +1,10 @@
+{
+  "source_commit": "6e58e8bdd267e0ab420c65124efbabaa017c83d2",
+  "source_tree": "7cbe687c007379d6429c7e0f499c7445bf7bdbc0",
+  "setup_sha256": "3bc4b05afbeceb3c2e31a74eecd2b75126685c4f309ade544675bfba4f6089eb",
+  "files": {
+    "ci_hymt_prompt_ab.py": "e8370b0d281b298543248ea656d18e3e8d9bfc762a6dfb906dbd88e5ad8e5ad2",
+    "ci_translation_repair_provision.py": "cef243b32b14ab8d7b04460e6ac542eae53044d0c798e683b3f15b26d434ddc0",
+    "ci_translation_pack_acquisition.py": "498a584f81ca6d46cfe035cd955aa9a74139c7f12b3ccaf852bb00632d6ba025"
+  }
+}

@@ -1,0 +1,31 @@
+name: Cobble Windows saved conversation tabs
+on:
+  push:
+    branches: [cobble-fresh-windows]
+    paths:
+      - 'Cobble-Fresh/cobble/ui/saved_chats.py'
+      - 'Cobble-Verification/prove_saved_chats.py'
+      - '.github/workflows/cobble-saved-chats-windows.yml'
+permissions:
+  contents: read
+jobs:
+  saved-history:
+    runs-on: windows-2022
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Open and close a real saved chat without altering the conversation or its job
+        shell: pwsh
+        run: |
+          python Cobble-Fresh/installer/package_app.py Cobble.pyz
+          if ($LASTEXITCODE -ne 0) { throw 'Candidate package could not be built' }
+          python Cobble-Verification/prove_saved_chats.py Cobble.pyz native-saved-chat-receipt.json
+          if ($LASTEXITCODE -ne 0) { throw 'The Windows saved conversation UI did not pass' }
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Cobble-Windows-Saved-Conversation-Receipt
+          path: native-saved-chat-receipt.json
+          if-no-files-found: error
