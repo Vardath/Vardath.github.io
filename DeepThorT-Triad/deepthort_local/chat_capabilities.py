@@ -364,6 +364,30 @@ def answer_classical_attachment(original, packet, ask, *, source_records=None, c
                     fresh=dict(data_in)
                     fresh.pop('first_draft',None)
                     prompt=prompt.split('\nREVIEW DATA:\n',1)[0]+'\nREVIEW DATA:\n'+json.dumps(fresh,ensure_ascii=False)
+                elif attempt and phase in ('interpretation','grammar') and (
+                        'repeats the literal translation' in feedback or 'Prior section uncertain' in feedback):
+                    # A failed analysis must not be anchored to the earlier
+                    # rendering. Re-read the original and actual annotations
+                    # with one narrow question; external history is not
+                    # needed to describe relationships supported by the text.
+                    fresh=dict(data_in)
+                    fresh.pop('prior_literal_candidate_for_cross_check',None)
+                    task=('Explain the meaning or relationships expressed by this passage in one or two analytical sentences. Do not give another translation.'
+                          if phase=='interpretation' else
+                          'Identify the actual finite verbs, subjects, objects and grammatical relationships in this source. Do not give another translation.')
+                    prompt=(task+' Use the exact quoted source and source-bound evidence only. '
+                            'Distinguish uncertainty about an actual reading from missing external historical or ritual background. '
+                            'Do not invent facts or declare an uncertain reading resolved. '
+                            'Return one JSON object containing status (agrees, corrected, or uncertain), answer (a nonempty string), and note. '
+                            'No markdown.\nREVIEW DATA:\n'+json.dumps(fresh,ensure_ascii=False))
+                elif attempt and terms and 'Untranslated source forms' in feedback:
+                    fresh=dict(data_in)
+                    fresh.pop('prior_literal_candidate_for_cross_check',None)
+                    prompt=('Give short contextual meanings of the exact numbered source forms in the requested target language. '
+                            'Do not return a source-language lemma or silently alter a source form. '
+                            'Verify the surface form, part of speech and immediate neighbours for each ID. Preserve explicit uncertainty. '
+                            'Return one JSON object containing status (agrees, corrected, or uncertain), answer (object with one string per exact ID), and note. '
+                            'No markdown.\nREVIEW DATA:\n'+json.dumps(fresh,ensure_ascii=False))
                 raw=ask('janus','review-'+phase+('' if not attempt else '-retry'),prompt)
                 check()
                 candidate=strict_json(raw)

@@ -94,3 +94,33 @@ class ClassicalSourceEcho(TestCase):
         interpretation=next(prompt for phase,prompt in calls if phase=='review-interpretation')
         self.assertIn('prior_literal_candidate_for_cross_check',interpretation)
         self.assertIn('Do not invent people, ancestry',interpretation)
+
+    def test_interpretation_echo_retry_drops_literal_and_focuses_analysis(self):
+        calls=[]
+        literal='A kind action benefits both people.'
+        question='Translate this Pali text into English with literal translation and interpretation.'
+        def ask(role,phase,prompt):
+            calls.append((phase,prompt))
+            if phase=='draft':return literal
+            answer='The passage links compassion with mutual benefit.' if phase.endswith('-retry') else literal
+            return json.dumps({'status':'corrected','answer':answer,'note':''})
+        result=answer_classical_attachment(question,'source packet',ask,source_records=[{'kind':'text','name':'source.txt','content':self.source}])
+        retry=next(prompt for phase,prompt in calls if phase=='review-interpretation-retry')
+        self.assertNotIn('prior_literal_candidate_for_cross_check',retry)
+        self.assertIn('Do not give another translation',retry)
+        self.assertIn('mutual benefit',result)
+        self.assertNotIn('unverified draft',result)
+
+    def test_uncertain_analysis_retry_preserves_uncertainty(self):
+        calls=[]
+        question='Translate this Pali text into English with literal translation and interpretation.'
+        def ask(role,phase,prompt):
+            calls.append((phase,prompt))
+            if phase=='draft':return 'A kind action benefits both people.'
+            if phase=='review-literal':status,answer='corrected','A kind action benefits both people.'
+            else:status,answer='uncertain','The relationship is unclear.'
+            return json.dumps({'status':status,'answer':answer,'note':'Missing evidence.'})
+        result=answer_classical_attachment(question,'source packet',ask,source_records=[{'kind':'text','name':'source.txt','content':self.source}])
+        retry=next(prompt for phase,prompt in calls if phase=='review-interpretation-retry')
+        self.assertIn('Do not invent facts',retry)
+        self.assertIn('Unresolved local review',result)

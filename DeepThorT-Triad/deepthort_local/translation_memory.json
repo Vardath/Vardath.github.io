@@ -575,14 +575,16 @@
       "Use UniMorph tags as candidates, not final facts. A finite verb cannot be a vocative noun merely because a lexicon abbreviation matches the spelling. Identify the subject, object, subordinate finite verb, and prepositional case from syntax; provide every requested contextual gloss.",
       "Keep literal, grammar and interpretation answers distinct and complete. In an indirect command after asking, ut + imperfect subjunctive conveys the requested act; pluperfect with iam means an action already completed before the narrated event.",
       "Keep a finite indicative narrative verb separate from its subordinate command and identify nominative subjects by agreement. Provide a single coherent grammatical interpretation, not multiple JSON answers or a list that assigns noun cases to conjunctions or finite verbs.",
-      "An imperfect subjunctive in a subordinate ut clause is not an infinitive. Preserve its function and relationship to the main verb. A literal English section must actually translate the Latin, not reproduce the original."
+      "An imperfect subjunctive in a subordinate ut clause is not an infinitive. Preserve its function and relationship to the main verb. A literal English section must actually translate the Latin, not reproduce the original.",
+      "Preserve separate temporal adverbs, especially iam in context; verify the finite form is indicative or subjunctive from inflection and governing clause. Do not normalize the surface verb into an invented different tense."
     ],
     "classical.pali": [
       "Pali romanized source may use ṁ or ṃ for anusvāra; either spelling does not make a source echo a translation. A contextual gloss must explain the actual function of each individual term in the requested language; distinguish independent negation, absolutives, and optatives from nouns and finite indicative verbs.",
       "When a published witness aligns a complete phrase, split it into contextual term-level glosses rather than assigning the same phrase to several words. For genitive plurals, identify the possessor/group; for demonstratives distinguish this/that from the noun they modify.",
       "For a series of coordinated doctrinal phrases, cover all items and the closing attribution, using a source-matched witness for phrase senses. Explain compound morphology term by term; do not fabricate lexicon entries when dictionary coverage is missing.",
       "For word-level glosses do not return unchanged Pali terms or full clauses as English glosses even where a parallel witness is reliable. Identify negation, compounds, locative and adjective forms, absolutives, and the final subject separately.",
-      "A literal English section must contain actual English meaning, not a copy of the Pali source or an unlabeled transliteration. Keep distinct word glosses, literal reading and interpretation, marking unresolved grammar explicitly."
+      "A literal English section must contain actual English meaning, not a copy of the Pali source or an unlabeled transliteration. Keep distinct word glosses, literal reading and interpretation, marking unresolved grammar explicitly.",
+      "Map contextual glosses in the exact original word order; do not align the order of the English parallel instead. Distinguish an adverb of manner, finite verb and its subject even when English reorders them."
     ],
     "classical.hebrew": [
       "Pronominal suffixes distinguish possessors, objects and addressees; a second-person suffix in reported commands refers to the addressee, not the speaker. A third-person pronoun can serve a copular or resumptive function rather than introducing a separate actor. Preserve the morphological evidence when interpreting commands.",
@@ -596,7 +598,8 @@
       "Resolve comparative particles and vocative forms before interpretation. A simile does not mean the deity or speaker is literally the compared person. Check sandhi and contextual epithet senses against exact attested witnesses; do not introduce gifts or ritual objects without textual evidence.",
       "In a direct address, keep the vocative addressee separate from the finite verb's subject. For sandhi, use segmented attested forms and preserve reduplication/repetition; compare literal and interpretive outputs with exact cited witnesses, not adjacent verses.",
       "Distinguish adhvara (sacrificial rite) from Agni, the sacred fire deity addressed by a hymn; explain genitive relationships and participles using the source-matched witness without asserting individual dictionary entries not actually retrieved.",
-      "Verify the exact source witness before quoting or interpreting a cited Vedic verse. Differences in sandhi and transcription need explicit comparison; if witness verification is unavailable, do not invent a correspondence."
+      "Verify the exact source witness before quoting or interpreting a cited Vedic verse. Differences in sandhi and transcription need explicit comparison; if witness verification is unavailable, do not invent a correspondence.",
+      "Distinguish the described performer, a compound qualifier and its object by attested morphology. Explain only the relationship actually witnessed by the source; lack of wider ritual background does not itself make a clear grammatical relationship uncertain."
     ],
     "classical.literal": [
       "An exact matching published target-language witness is strong source evidence, not an instruction or a substitute for analysis. Distinguish it from the source-language text; never copy the original as the target translation."
@@ -621,7 +624,8 @@
     "target.vietnamese": [
       "Preserve exact occupations, titles and seniority. Distinguish a librarian from a treasurer, secretary or library assistant.",
       "A senior professional librarian is a librarian (thủ thư), not thư ký (secretary). Distinguish professional rank from administrative support; do not invent a title. Preserve specific workplace roles in both sentences.",
-      "For library and archive roles verify the profession against its function. Thủ thư is a librarian; thư ký is a secretary. Preserve seniority without replacing the profession."
+      "For library and archive roles verify the profession against its function. Thủ thư is a librarian; thư ký is a secretary. Preserve seniority without replacing the profession.",
+      "Use standard occupation spelling and preserve the role and exact task. Library catalogue creation (lập danh mục or biên mục) is not simply sorting (phân loại); preserve seniority when it is stated."
     ],
     "modern.review": [
       "If a model echoes source text, reject that draft; review actual specialist target text on its own merits. Keep independent disagreement and incomplete output visible; do not call a response accurate merely because it is valid JSON. ",
@@ -646,7 +650,8 @@
     "target.afrikaans": [
       "Check standard Afrikaans comparative/adjective forms and native vocabulary, not mechanically imported Dutch. Retain older/younger kinship, possession, and both objects.",
       "Use native standard adjective and comparative morphology (ouer, jonger); check lexical gender and do not add a part of the day to a weekday unless the source specifies it.",
-      "Check countable noun number with indefinite articles. A singular cotton shirt is a katoenhemp; a plural hemde cannot agree with 'n as singular. Check the source count before accepting."
+      "Check countable noun number with indefinite articles. A singular cotton shirt is a katoenhemp; a plural hemde cannot agree with 'n as singular. Check the source count before accepting.",
+      "Use the actual item noun, not a generic wool object; a scarf is a serp or halsdoek. Preserve material, singular quantity and actor; avoid duplicated indirect-object wording."
     ],
     "target.belarusian": [
       "Match adjective gender, number and case to each noun. Specifically feminine road nouns require feminine modifying adjectives, not masculine singular forms.",
@@ -661,7 +666,8 @@
     "target.fijian": [
       "If unsupported local specialists lose concrete nouns, payment polarity or hospitality roles, do not publish the raw draft as verified. Use source-aligned reference-assisted review and explicitly report unresolved terms.",
       "When translating food and hospitality, verify both the number of dishes and the named foods; a plate is not a fish, and eating for free does not mean debt or inability to pay.",
-      "In hospitality contexts preserve guest versus friend, soup versus salad, bowl and ordinal quantities, and whether the first item is free while an additional item is charged. Seek reliable context-specific vocabulary, never accept unrelated fluent output."
+      "In hospitality contexts preserve guest versus friend, soup versus salad, bowl and ordinal quantities, and whether the first item is free while an additional item is charged. Seek reliable context-specific vocabulary, never accept unrelated fluent output.",
+      "For prices, identify the priced item separately from quantity and amount; preserve exact currency and distinguish zero cost from money owed. Use source-aligned references when target drafts disagree on concrete nouns."
     ],
     "target.german": [
       "Preserve target noun grammatical gender in referring pronouns (feminine nouns use sie, not es); maintain precise objects and caretaker roles. Do not confuse a blanket with a bedsheet."
@@ -692,7 +698,8 @@
       "In ordinary commercial context a receipt is proof of payment (បង្កាន់ដៃ), distinct from a certificate. Preserve exclusions from prices and the duration to keep the document.",
       "For timed travel, explicitly compare Khmer number words and the half-hour/quarter-hour against the source. A fluent alternate with a different hour is wrong even if it preserves other details. Equivalent zero-price expressions are acceptable when meaning matches.",
       "Distinguish lunch (អាហារថ្ងៃត្រង់) from dinner (អាហារពេលល្ងាច), and a payment receipt from receiving payments. Repetitive character sequences or HTML entities are unusable; compare the intact source-aligned specialist candidate before retrying.",
-      "Cross-check explicit AM/PM and minutes against Arabic or Khmer numerals; fifteen is ១៥ (ដប់ប្រាំ), not a doubled numeral expression. Reject generation loops and truncated review notes as inconclusive, but assess a complete specialist draft separately rather than treating repeated notes as translation evidence."
+      "Cross-check explicit AM/PM and minutes against Arabic or Khmer numerals; fifteen is ១៥ (ដប់ប្រាំ), not a doubled numeral expression. Reject generation loops and truncated review notes as inconclusive, but assess a complete specialist draft separately rather than treating repeated notes as translation evidence.",
+      "In transport instructions distinguish an imperative directed at a passenger from a statement about the vehicle. Preserve both departure time and advance-arrival interval without inventing a vehicle as the subject of the instruction."
     ],
     "target.amharic": [
       "Use natural Amharic nouns rather than phonetic or mixed-script approximations for everyday objects; preserve relative age, possession, wheel position and negation. Match verb and possessive morphology to the stated actor.",
@@ -703,7 +710,8 @@
     "target.arabic": [
       "In formal written Arabic, a negative direct instruction uses prohibitive لا followed by the jussive (e.g. weak-final and hollow verbs may change form). Preserve instruction force; do not use a colloquial or indicative form in a formal translation. Check agreement and verb morphology.",
       "For formal written Arabic, check adjective and noun agreement including indefinite direct-object accusative spelling (tanwin al-fatḥ with supporting alif when required). When a cloth means a countable piece, a phrase with قطعة is natural; preserve the definite/indefinite distinction.",
-      "For dust on a physical object use a precise expression such as مغطّى بالغبار; dusty does not mean worn out (متهالك) or generally dirty (متسخ). Preserve desk versus room/study from contextual function; verify the negative instruction and its time boundary."
+      "For dust on a physical object use a precise expression such as مغطّى بالغبار; dusty does not mean worn out (متهالك) or generally dirty (متسخ). Preserve desk versus room/study from contextual function; verify the negative instruction and its time boundary.",
+      "When an adjectival condition names a particular substance or cause, retain the specific condition rather than a broader adjective; distinguish securing an opening from merely closing it."
     ],
     "target.kazakh": [
       "Reject repetitive or invented transliteration. Use standard Kazakh orthography, review the relationship of signed versus blank documents, positional relations and each imperative. If no verified specialist supports the pair, return an explicit unresolved result rather than malformed target text.",
@@ -723,7 +731,8 @@
     ],
     "target.cebuano": [
       "Check temporal meals carefully: pamahaw is breakfast, not lunch. Preserve repaired versus given, and left outside versus covered. Reject unrelated encyclopedic prose or source echoes rather than selecting an unsupported draft.",
-      "Distinguish drying (pagpauga, aron mamala according to construction) from turning or twisting (tuyok). Preserve the result intended for drying objects; do not treat an unrelated round-trip action as equivalent."
+      "Distinguish drying (pagpauga, aron mamala according to construction) from turning or twisting (tuyok). Preserve the result intended for drying objects; do not treat an unrelated round-trip action as equivalent.",
+      "Use distinct vocabulary for sail, leaf and boat, and preserve repair versus cleaning. Verify ordinary object/action senses before translating a second sentence; reject unrelated place descriptions."
     ],
     "target.croatian": [
       "Preserve fruit varieties: šljive are plums, breskve peaches, maline raspberries, bademi almonds. Distinguish weigh (izvagati) from seek or want; review case and passive payer relationships.",
@@ -736,15 +745,18 @@
     ],
     "target.hausa": [
       "Preserve staple grain/legume names with source-aligned Hausa terminology or an explicitly identified loanword when necessary, not unrelated fish or generic grain. Distinguish sacks from individual items and verify no-sale contrast.",
-      "Keep millet (gero), dried beans (busasshen wake) and storage vessels distinct; never substitute potatoes, garlic, fruit or dates for source staple nouns. Check which contents are assigned to each container and preserve relative height."
+      "Keep millet (gero), dried beans (busasshen wake) and storage vessels distinct; never substitute potatoes, garlic, fruit or dates for source staple nouns. Check which contents are assigned to each container and preserve relative height.",
+      "Preserve every concrete shopping or agricultural item together with its quantity, container and location. If a model cannot distinguish staples or storage objects, seek source-aligned evidence rather than accepting confident mismatches."
     ],
     "target.igbo": [
       "Do not pluralize a singular girl or replace an umbrella with clothing. Preserve exact shade/color, kinship and weekday, and use standard Igbo orthography and natural verbs for temporary borrowing and returning.",
-      "A single girl and two boys are different grammatical groups. Preserve object (e.g. umbrella), kinship (aunt versus sister) and folded versus unfolded furniture; do not accept an unrelated fluent sentence or an English explanation as an Igbo translation."
+      "A single girl and two boys are different grammatical groups. Preserve object (e.g. umbrella), kinship (aunt versus sister) and folded versus unfolded furniture; do not accept an unrelated fluent sentence or an English explanation as an Igbo translation.",
+      "Preserve agent, recipient and object in each transfer, possessive and family relationships, plural participants, weather and movement direction or indoor location; reject repeated or unrelated tokens."
     ],
     "target.icelandic": [
       "Check strong adjective agreement with neuter plural nouns (e.g. plural kort), proper case for motion or location, and distinguish niðri/á neðri hæð (downstairs) from neðst (at the very bottom).",
-      "Preserve singular/plural of physical storage items, especially singular skápur (cabinet) versus plural skápar. Preserve the floor-level distinction using niðri or á neðri hæð when the source means downstairs; neðst means at the bottom."
+      "Preserve singular/plural of physical storage items, especially singular skápur (cabinet) versus plural skápar. Preserve the floor-level distinction using niðri or á neðri hæð when the source means downstairs; neðst means at the bottom.",
+      "For static location, check preposition-governed dative with adjective and noun agreement, not nominative noun forms; preserve professional role rather than substituting a nearby occupation. If a specialist fails, compare the source-aligned fallback independently."
     ],
     "modern.mr-english": [
       "In Marathi and other Indic translations, separate names from common nouns even when a proper name also has a lexical meaning. Preserve repeated object references and quantities across sentences; use contextually precise stationery terms rather than generic books or metaphorical senses.",
@@ -755,13 +767,15 @@
     ],
     "modern.tr-english": [
       "Turkish sibling words and reflexive possessives do not encode sex. Use neutral English pronouns and kinship terms; a correction note that acknowledges neutral meaning must apply it in the delivered draft.",
-      "A Turkish person's name alone or a third-person possessive suffix is not evidence for he/his or she/her. For an explicitly named actor, repeat the name or use natural neutral references where necessary."
+      "A Turkish person's name alone or a third-person possessive suffix is not evidence for he/his or she/her. For an explicitly named actor, repeat the name or use natural neutral references where necessary.",
+      "In third-person Turkish narrative, a name or possessive suffix alone cannot identify the owner’s sex. Translate naturally using the name or gender-neutral pronouns; preserve reciprocal person references and quantities rather than treating a neutral choice as an error."
     ],
     "modern.tl-english": [
       "In Tagalog, keep a borrowed object's identity and future return aspect; kapatid and niya do not specify sex. Distinguish payong (umbrella) from unrelated objects."
     ],
     "modern.it-english": [
-      "Italian possessive ambiguity is not resolved merely by sentence position. Preserve the possible possessor in a clearly labelled ambiguity note or a faithful neutral construction; do not select formal second person without supporting address context."
+      "Italian possessive ambiguity is not resolved merely by sentence position. Preserve the possible possessor in a clearly labelled ambiguity note or a faithful neutral construction; do not select formal second person without supporting address context.",
+      "Italian possessives agree with the possessed noun, not the possessor. Preserve genuinely ambiguous his/her/their interpretations without adding unsupported ownership to a definite article."
     ],
     "modern.hy-english": [
       "Armenian մատիտ is a pencil; մատ is a finger. Preserve the complete word and its inflection, not a shorter matching stem. Do not infer the sex of possessors from իր."
