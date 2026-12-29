@@ -48,3 +48,13 @@ class TranslationHandlingTests(unittest.TestCase):
     def test_antecedent_advice_is_source_bound(self):
         self.assertIn("omits an already established subject", book._lexical_review_hint("Mariana chegou ao jardim. Voltou à casa.", {"source_language":"pt"}))
         self.assertNotIn("omits an already established subject", book._lexical_review_hint("Mariana chegou ao jardim. Voltou à casa.", {"source_language":"es"}))
+
+    def test_swahili_common_nouns_verbs_and_fruit_are_source_bound(self):
+        hint = book._lexical_review_hint("Mkulima aliuza mapera.", {"source_language":"sw"}, target="English")
+        self.assertIn("guava", hint)
+        self.assertIn("occupation", hint)
+        self.assertIn("finite verbs", hint)
+        self.assertNotIn("guava", book._lexical_review_hint("Mkulima aliuza mapera.", {"source_language":"en"}, target="English"))
+    def test_korean_magazine_type(self):
+        hint = book._lexical_review_hint("잡지를 읽었다.", {"source_language":"ko"}, target="English")
+        self.assertIn("magazine", hint)

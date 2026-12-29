@@ -372,6 +372,14 @@
       {
         "pattern": "빌려\\s*주",
         "cue": "빌려 주 and 빌려주 are spacing variants: lend to another, not merely give permanently or borrow. Preserve the recipient and unstated continuing subject; avoid switching to first person."
+      },
+      {
+        "pattern": "잡지",
+        "cue": "잡지 denotes a magazine or periodical; distinguish from 책 (book). A counted publication must retain its type as well as its number."
+      },
+      {
+        "pattern": "공책",
+        "cue": "공책 denotes a notebook or exercise book; preserve its function rather than replacing it with an ordinary book or magazine."
       }
     ],
     "nl": [
@@ -536,6 +544,26 @@
       {
         "pattern": "(?<!\\w)(?:alibakiza|akabakiza|kubakiza|bakiza|alibaki|akabaki)(?!\\w)",
         "cue": "Bakiza means leave/reserve some remainder; it does not itself mean the item has been given away or sold. Distinguish keeping something for someone from delivering it. Swahili human subject markers do not determine sex."
+      },
+      {
+        "pattern": "(?<!\\w)(?:pera|mapera)(?!\\w)",
+        "cue": "Pera/mapera denotes guava fruit, not pear, maize, wheat or mango. Retain the fruit type and the count of its containers."
+      },
+      {
+        "pattern": "(?<!\\w)(?:mkulima|wakulima)(?!\\w)",
+        "cue": "Mkulima/wakulima denotes farmer/farmers as an occupation; initial capitalisation does not turn it into a personal name. Translate as a common noun unless context establishes a name."
+      },
+      {
+        "pattern": "(?<!\\w)(?:aliuza|akauza|waliuza|wakauza)(?!\\w)",
+        "cue": "Aliuza/akauza and plural forms are finite verbs meaning sold/and sold; subject concord does not establish sex. Do not treat initial capitalisation as a proper name."
+      },
+      {
+        "pattern": "(?<!\\w)(?:vinne|vitano|sita|viwili)(?!\\w)",
+        "cue": "Vinne is four; vitano is five; sita is six; viwili is two. Keep each numeral attached to its own noun and action; distinguish sold quantities from stored remainder."
+      },
+      {
+        "pattern": "(?<!\\w)kwa\\s+jirani(?!\\w)",
+        "cue": "Kwa jirani can mean for or to/at a neighbor depending on the verb; with a retained remainder, distinguish keeping it for the neighbor from an already completed delivery."
       }
     ],
     "ka": [
@@ -829,11 +857,13 @@
     ],
     "modern.ko-english": [
       "Korean personal name plus 의 동생 denotes that named person's younger sibling; retain both name and relationship even when another specialist candidate omits them. Dongsaeng alone does not specify sex; avoid invented pronouns, possessors or recipients.",
-      "Maintain the named person's relationship and consistent third-person agency when Korean drops later subjects. Do not shift into first person without evidence. A bare English brother/sister is no more justified than younger brother/sister when 동생 lacks explicit gender."
+      "Maintain the named person's relationship and consistent third-person agency when Korean drops later subjects. Do not shift into first person without evidence. A bare English brother/sister is no more justified than younger brother/sister when 동생 lacks explicit gender.",
+      "Check movement source and destination separately, especially 에서 with bring/come/return verbs. Preserve a count of magazines, notebooks or other publications without collapsing to generic books, and retain the neutral sibling relation and lending recipient."
     ],
     "modern.sw-english": [
       "Swahili numeral concord prefixes change with noun class; -tatu denotes three and -wili/-bili two. Check the full phrase and use neutral English personal references unless sex is established.",
-      "Distinguish embe/maembe (mangoes) from apples or a generic fruit. Keep the type and count of each container, what it contains, and the sold versus retained quantities tied to the right participant."
+      "Distinguish embe/maembe (mangoes) from apples or a generic fruit. Keep the type and count of each container, what it contains, and the sold versus retained quantities tied to the right participant.",
+      "Identify sentence-initial occupations and finite verbs as words to translate, not proper names. Validate fruit names, container nouns and noun-class numerals independently, and preserve sold versus kept-for-recipient quantities and unstated human sex."
     ],
     "target.georgian": [
       "Check weekdays individually and preserve corrections and negative contrasts. A different day of the week is not equivalent even if an independent reverse looks fluent. Reject malformed target output.",

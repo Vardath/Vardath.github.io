@@ -983,9 +983,11 @@ def _review_specialist_draft(client,session,language,source,result,cancelled,*,s
                 return 'uncertain',reviewed[1],reviewed[2]+' Alternate specialist has unresolved exact-source discrepancy.'
         return _check_roundtrip_content(client,session,language,source,reviewed,selected,grammar,cancelled)
     lexical_hint=_lexical_review_hint(source,result,target=language)
+    from .translation_lexical_evidence import _source_code
+    name_hint=grammar_hint+(lexical_hint if _source_code(result)=='sw' else '')
     memory_review=handling_cues('modern.review')
     if memory_review:lexical_hint+='Reviewed translation handling: '+' '.join(memory_review)+' '
-    name_guesses=_protected_names(client,session,language,source,cancelled,**({'source_context':source_context} if source_context else {}),**({'grammar_hint':grammar_hint} if grammar_hint else {}))
+    name_guesses=_protected_names(client,session,language,source,cancelled,**({'source_context':source_context} if source_context else {}),**({'grammar_hint':name_hint} if name_hint else {}))
     if language in LATIN_TARGETS:name_guesses=_grammar_review_names(source,name_guesses,raw,grammar)
     names,disputed_names=_corroborate_names(source,raw,name_guesses)
     if name_guesses is None:names=None

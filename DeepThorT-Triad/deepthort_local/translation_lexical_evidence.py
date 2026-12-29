@@ -50,10 +50,12 @@ def lexical_conflicts(source,target,language,receipt,*,context=None):
             # With a bringing/returning verb, the place marked 에서 is
             # the point of departure, not the destination. Only flag the
             # English contrast when the source has no explicit destination.
-            for place,english in (('학교','school'),('사무실','office'),('도서관','library'),('역','station')):
+            for place,english in (('학교','school'),('사무실','office'),('도서관','library'),('역','station'),('서점','bookstore')):
                 if find(place+r'에서[^.!?]{0,45}(?:가져오|가져왔|돌아오|돌아왔)',source):
-                    if find(r'\b(?:brought|came|returned)\b[^.!?]{0,55}\bto\s+(?:the\s+)?'+english+r'\b',target) and not find(place+r'(?:에|으로|로)(?!서)',source):
+                    if find(r'\b(?:brought|bring(?:s|ing)?|came|come(?:s)?|coming|return(?:s|ing|ed)?)\b[^.!?]{0,55}\bto\s+(?:the\s+)?'+english+r'\b',target) and not find(place+r'(?:에|으로|로)(?!서)',source):
                         hits.append('With a motion verb, Korean 에서 marks the source/departure, not a destination. Check the place and direction.')
+            contradiction(r'잡지',r'\bbooks?\b',
+                          'a magazine is not a generic book',except_source=r'책|도서(?!관)',except_context=False)
         elif code in ('tl','fil'):
             contradiction(r'\bkapatid\b',r'\b(?:brother|sister)(?:s)?\b',
                           'sibling does not itself specify sex; check context',
@@ -103,6 +105,16 @@ def lexical_conflicts(source,target,language,receipt,*,context=None):
                           'mango fruit is not meat',except_source=r'\bnyama\b',except_context=False)
             contradiction(r'\b(?:kikapu|vikapu)\b',r'\b(?:bundles?|bunches?)\b',
                           'a basket is a container, not a bundle',except_source=r'\b(?:fungu|mafungu|furushi|mafurushi)\b',except_context=False)
+            for wrong, source_other, label in (
+                (r'\bpears?\b',r'\b(?:pea|peasi|mapera ya ulaya)\b','pear'),
+                (r'\b(?:maize|corn)\b',r'\bmahindi\b','maize'),
+                (r'\bwheat\b',r'\bngano\b','wheat'),
+                (r'\bmango(?:es|s)?\b',r'\b(?:embe|maembe)\b','mango'),
+            ):
+                contradiction(r'\b(?:pera|mapera)\b',wrong,
+                              'guava fruit is not '+label,except_source=source_other,except_context=False)
+            contradiction(r'\bvinne\b',r'\b(?:five|5)\b','four is not five',
+                          except_source=r'\b(?:vitano|watano|mitano|matano|tano|5)\b',except_context=False)
         elif code=='da':
             # A single inden + weekday explicitly excludes that day; by/on
             # can include it. Only compare the same calendar day.

@@ -243,4 +243,22 @@ class RecentLexicalContrasts(unittest.TestCase):
         self.assertFalse(f('The painting was in an exhibition.','Málverkið var á sýningu.','Icelandic',r))
         self.assertFalse(f('The carpenter’s son carried the chair.','Dailidės sūnus nešė kėdę.','Lithuanian',r))
         self.assertFalse(f('A shirt and a scarf were on the bench.','n Hemp en n serp was op die bank.','Afrikaans',r))
+class RecentSourceBoundPublicationAndFruit(unittest.TestCase):
+    def test_korean_publication_and_source_movement(self):
+        from deepthort_local.translation_lexical_evidence import lexical_conflicts as f
+        r={'source_language':'ko'}
+        self.assertTrue(f('도서관에서 잡지를 가져왔다.', 'She brought a book from the library.', 'English',r))
+        self.assertTrue(f('도서관에서 잡지를 가져왔다.', 'She is bringing a magazine to the library.', 'English',r))
+        self.assertFalse(f('도서관에서 잡지를 가져왔다.', 'She brought a magazine from the library.', 'English',r))
+        self.assertFalse(f('도서관에서 책과 잡지를 가져왔다.', 'She brought a book and a magazine from the library.', 'English',r))
+    def test_swahili_quantity_and_fruit(self):
+        from deepthort_local.translation_lexical_evidence import lexical_conflicts as f
+        r={'source_language':'sw'}
+        for fruit in ('pears','maize','wheat','mangoes'):
+            self.assertTrue(f('Vikapu vinne vya mapera.', 'Four baskets of '+fruit+'.', 'English',r))
+        self.assertTrue(f('Vikapu vinne vya mapera.', 'Five baskets of guavas.', 'English',r))
+        self.assertFalse(f('Vikapu vinne vya mapera.', 'Four baskets of guavas.', 'English',r))
+        self.assertFalse(f('Mapera na maembe.', 'Guavas and mangoes.', 'English',r))
+        self.assertFalse(f('Vikapu vinne na vitano.', 'Four and five baskets.', 'English',r))
+
 if __name__=='__main__':unittest.main()
