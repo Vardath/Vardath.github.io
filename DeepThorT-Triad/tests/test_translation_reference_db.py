@@ -46,7 +46,7 @@ class ReferenceDatabase(TestCase):
     def test_hint_connected_to_book_translation(self):
         ref.build("fixture",self.source,self.root)
         original=ref.translation_hint
-        with patch.object(ref,"translation_hint",side_effect=lambda c,s:original(c,s,self.root)):
+        with patch.object(ref,"translation_hint",side_effect=lambda c,s,**kw:original(c,s,self.root,**kw)):
             self.assertIn("light",_lexical_review_hint("lumina",{"source_language":"la"},target="en"))
             self.assertNotIn("light",_lexical_review_hint("lumina",{"source_language_candidates":["la","it"]},target="en"))
             self.assertNotIn("light",_lexical_review_hint("lumina",{"source_language":"it"},target="en"))
@@ -113,7 +113,7 @@ class ReferenceDatabase(TestCase):
         self.assertIn("lumen",ref.target_translation_hint("en","la","light",self.root))
         self.assertFalse(ref.target_translation_hint("fr","la","light",self.root))
         original=ref.target_translation_hint
-        with patch.object(ref,"target_translation_hint",side_effect=lambda c,t,s:original(c,t,s,self.root)):
+        with patch.object(ref,"target_translation_hint",side_effect=lambda c,t,s,**kw:original(c,t,s,self.root,**kw)):
             self.assertIn("lumen",_lexical_review_hint("light",{"source_language":"en"},target="la"))
 
     def test_reverse_gloss_not_arbitrary_definition_word(self):
@@ -207,5 +207,5 @@ class ReferenceDatabase(TestCase):
             self.assertIn("N;NOM;PL",ref.morphology_hint("la","lumina",self.root))
             self.assertIn("N;ACC;PL",ref.reference_question("Inflection of 'lumina' in Latin?",self.root))
             original=ref.morphology_hint
-            with patch.object(ref,"morphology_hint",side_effect=lambda c,s:original(c,s,self.root)):
+            with patch.object(ref,"morphology_hint",side_effect=lambda c,s,**kw:original(c,s,self.root,**kw)):
                 self.assertIn("N;NOM;PL",_lexical_review_hint("lumina",{"source_language":"la"},target="en"))

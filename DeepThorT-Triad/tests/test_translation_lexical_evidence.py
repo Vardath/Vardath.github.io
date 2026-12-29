@@ -16,6 +16,19 @@ class LexicalEvidenceTests(unittest.TestCase):
         self.assertTrue(lexical_conflicts('Dyrnar voru lokaðar.','The doors were locked.','English',ice))
         self.assertFalse(lexical_conflicts('Dyrnar voru lokaðar.','The doors were closed.','English',ice))
 
+    def test_relative_days_direction_and_meal_identity(self):
+        af={'source_language':'af'}
+        en={'source_language':'en'}
+        self.assertTrue(lexical_conflicts('Ons vertrek oormôre.', 'We leave tomorrow.', 'English',af))
+        self.assertFalse(lexical_conflicts('Ons vertrek oormôre.', 'We leave the day after tomorrow.', 'English',af))
+        self.assertFalse(lexical_conflicts('Ons vertrek môre en kom oormôre terug.', 'We leave tomorrow and return in two days.', 'English',af))
+        self.assertTrue(lexical_conflicts('Die stoele is ingedra.', 'The chairs were carried outside.', 'English',af))
+        self.assertFalse(lexical_conflicts('Die stoele is ingedra.', 'The chairs were brought indoors.', 'English',af))
+        self.assertTrue(lexical_conflicts('We prepare breakfast.', 'Tunatayarisha chakula cha mchana.', 'Swahili',en))
+        self.assertFalse(lexical_conflicts('We prepare breakfast and lunch.', 'Tunatayarisha chakula cha asubuhi na chakula cha mchana.', 'Swahili',en))
+        self.assertTrue(lexical_conflicts('Buy bananas.', 'Nunua machungwa.', 'Swahili',en))
+        self.assertFalse(lexical_conflicts('Buy bananas.', 'Nunua ndizi.', 'Swahili',en))
+
     def test_fabric_painting_and_weekday_contrasts(self):
         examples=[
             ('fi','Ostin silkkihuivin.','I bought embroidery.','I bought a silk scarf.','English'),

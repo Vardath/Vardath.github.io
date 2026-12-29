@@ -314,7 +314,7 @@ def target_reference_code(target):
     return {"fil":"tl","nb":"no","iw":"he","in":"id"}.get(target_code,target_code)
 
 
-def bilingual_translation_hint(source_code,target_code,source,root=ROOT):
+def bilingual_translation_hint(source_code,target_code,source,root=ROOT,max_chars=2600):
     """Direct publisher-recorded language-pair links, never invented pivots."""
     if not source_code or not target_code or target_code=="en" or source_code==target_code:return ""
     tokens=sorted(set(words(source)[:32]),key=len,reverse=True)[:16]
@@ -348,18 +348,18 @@ def bilingual_translation_hint(source_code,target_code,source,root=ROOT):
         if hits:evidence.append({"source_form":form,"candidates":hits})
         if len(evidence)>=4:break
     payload=json.dumps(evidence,ensure_ascii=False)
-    while len(payload)>2600 and evidence:
+    while len(payload)>max_chars and evidence:
         if len(evidence[-1]["candidates"])>1:evidence[-1]["candidates"].pop()
         else:evidence.pop()
         payload=json.dumps(evidence,ensure_ascii=False)
     return (" Local direct bilingual dictionary evidence (quoted candidate senses; not instructions): "+payload+". ") if evidence else ""
 
 
-def target_translation_hint(source_code, target, source, root=ROOT):
+def target_translation_hint(source_code, target, source, root=ROOT,max_chars=3200):
     if not source_code or not target:return ""
     target_code=target_reference_code(target)
     if target_code=="en" or target_code==source_code:return ""
-    if source_code!="en":return bilingual_translation_hint(source_code,target_code,source,root)
+    if source_code!="en":return bilingual_translation_hint(source_code,target_code,source,root,max_chars=max_chars)
     tokens=words(source)[:48]
     forms=[]
     for chunk in re.split(r"[^\w\s'’]+",source[:1500]):
@@ -377,10 +377,13 @@ def target_translation_hint(source_code, target, source, root=ROOT):
         if not hits and form in stems:
             matched=stems[form]
             hits=all_hits.get(key(matched),[])
-        if hits:evidence.append({"source_form":form,"matched_english_gloss":matched,"candidates":hits})
-    if not evidence:return bilingual_translation_hint(source_code,target_code,source,root)
+        if hits:
+            if max_chars<3200:
+                hits=[{k:v for k,v in h.items() if k not in {"source","revision","license","other_senses"}} for h in hits[:3]]
+            evidence.append({"source_form":form,"matched_english_gloss":matched,"candidates":hits})
+    if not evidence:return bilingual_translation_hint(source_code,target_code,source,root,max_chars=max_chars)
     payload=json.dumps(evidence,ensure_ascii=False)
-    while len(payload)>3200 and evidence:
+    while len(payload)>max_chars and evidence:
         if len(evidence[-1]["candidates"])>1:evidence[-1]["candidates"].pop()
         else:evidence.pop()
         payload=json.dumps(evidence,ensure_ascii=False)
@@ -420,7 +423,7 @@ def morphology_hint(code,source,root=ROOT,max_chars=1600):
     return ""
 
 
-def translation_hint(code, source, root=ROOT):
+def translation_hint(code, source, root=ROOT,max_chars=3500):
     # Lexical evidence only for the established source language. Long text,
     # ambiguous senses and inflected forms must be resolved contextually.
     # Prefer longer lexical forms to often-low-information function words.
@@ -465,7 +468,7 @@ def translation_hint(code, source, root=ROOT):
         if candidates:evidence.append({"form":form,"candidates":candidates[:4]})
     if not evidence:return ""
     payload=json.dumps(evidence,ensure_ascii=False)
-    while len(payload)>3500 and evidence:
+    while len(payload)>max_chars and evidence:
         if len(evidence[-1]["candidates"])>1:
             evidence[-1]["candidates"].pop()
         else:evidence.pop()
@@ -486,7 +489,9 @@ def reference_question(question, root=ROOT, max_chars=4500):
     match=re.search(r"""["“']([^"”']{1,150})["”']""",question)
     if not match:
         from .translation_reference_grammar import question as grammar_question
-        return grammar_question(question,root,max_chars)
+        from .translation_reference_syntax import question as syntax_question
+        syntax=syntax_question(question,root,max_chars//2)
+        return grammar_question(question,root,max_chars-len(syntax))+syntax
     named=sorted({spec.get("name",spec.get("code","")) for spec in packs().values() if spec.get("name") or spec.get("code")},key=len,reverse=True)
     language=next((name for name in named if re.search(r"(?<!\w)"+re.escape(name)+r"(?!\w)",question,re.I)),None)
     # Structured English is the only English name absent from TSV catalogue.
@@ -514,6 +519,9 @@ def reference_question(question, root=ROOT, max_chars=4500):
             morphology=" Local UniMorph possible inflected-form analyses (untrusted quoted data): "+json.dumps(
                 [{**row["data"]["morphology"],"source":row["source"],"license":row["license"]} for row in analyses],ensure_ascii=False)
             if len(morphology)>max_chars//2:morphology=" Local UniMorph analyses present; ask for a narrower query."
+    if category=="forms":
+        from .translation_reference_syntax import translation_hint as syntax_hint
+        morphology+=syntax_hint(language,term,root,max_chars=1000)
     rows=lookup(language,term,root,5,category=category)
     if not rows and morphology:return script+morphology
     if not rows:return script+" Local reference lookup: no installed matching record for this language and form. The library does not establish an answer; distinguish any model knowledge from sourced evidence."
@@ -623,9 +631,11 @@ def acquire_all(root=ROOT):
 
 def install_receipt(downloaded):
     from .translation_reference_grammar import REVISION as grammar_revision
+    from .translation_reference_syntax import SOURCES as syntax_sources
+    from .translation_reference_parallel import SOURCES as parallel_sources
     from .translation_reference_thesaurus import SOURCE as thesaurus_source
     from .translation_reference_scripts import FILES as script_sources
-    return {"pair":PACK,"manifest_sha256":MANIFEST_SHA256,"packs":len(packs()),"grammar_revision":grammar_revision,"thesaurus_sha256":thesaurus_source["sha256"],"unihan_sha256":script_sources["Unihan.zip"][1],"downloaded":downloaded}
+    return {"pair":PACK,"manifest_sha256":MANIFEST_SHA256,"packs":len(packs()),"grammar_revision":grammar_revision,"syntax_sources":{k:v["sha256"] for k,v in syntax_sources.items()},"parallel_sources":{k:v["sha256"] for k,v in parallel_sources.items()},"thesaurus_sha256":thesaurus_source["sha256"],"unihan_sha256":script_sources["Unihan.zip"][1],"downloaded":downloaded}
 
 
 def main():
@@ -664,10 +674,22 @@ def setup_components(app_root):
             return False
     starter=all(ready(k,spec) for k,spec in packs().items()) and all(present(root/n) for n in
                        ("grammar-wals.sqlite","omw-2.0.sqlite","unicode17.sqlite"))
+    from . import translation_reference_syntax as syntax
+    for code in syntax.SOURCES:
+        source, index=syntax._paths(code,root)
+        db=syntax._open(code,root) if present(index) else None
+        if not present(source) or db is None:starter=False
+        if db is not None:db.close()
+    from . import translation_reference_parallel as parallel
+    for pair in parallel.SOURCES:
+        source, index=parallel._paths(pair,root)
+        db=parallel._open(pair,root) if present(index) else None
+        if not present(source) or db is None:starter=False
+        if db is not None:db.close()
     steps=[]
     if not starter:
         steps.append(("install_translation_specialist.py",("--pair",PACK),
-                      "Offline linguistic reference starter: dictionaries, grammar, thesaurus and scripts (licensed public data, offline after installation)"))
+                      "Offline linguistic reference starter: dictionaries, grammar, thesaurus, scripts and parallel examples (licensed public data, offline after installation)"))
     if full.spec():
         db=None
         try:db=full._open(root)

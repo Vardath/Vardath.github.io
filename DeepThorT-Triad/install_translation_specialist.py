@@ -19,6 +19,8 @@ from deepthort_local import translation_neural as neural
 from deepthort_local import translation_reference_db as reference
 from deepthort_local import translation_reference_full as full_reference
 from deepthort_local import translation_reference_grammar as reference_grammar
+from deepthort_local import translation_reference_syntax as reference_syntax
+from deepthort_local import translation_reference_parallel as reference_parallel
 from deepthort_local import translation_reference_thesaurus as reference_thesaurus
 from deepthort_local import translation_reference_scripts as reference_scripts
 INSTALL_PACKS=(*PACKS,broad.PACK,indic.PACK,grammar.PACK,*neural.PACKS,reference.PACK,*((full_reference.PACK,) if full_reference.spec() else ()))
@@ -183,7 +185,7 @@ def main():
         verify_root_cap(include_cpu=True)
         if sys.argv[2]==full_reference.PACK:full_reference.verify()
         elif sys.argv[2]==reference.PACK:
-            reference.verify_all();reference_grammar.verify();reference_thesaurus.verify();reference_scripts.verify()
+            reference.verify_all();reference_grammar.verify();reference_syntax.verify_all();reference_parallel.verify_all();reference_thesaurus.verify();reference_scripts.verify()
         elif sys.argv[2] in neural.PACKS:
             neural.private_environment();neural.verify(root_default(),sys.argv[2]);neural._runtime(root_default())
         elif sys.argv[2]==broad.PACK:broad.verify(root_default())
@@ -204,7 +206,7 @@ def main():
     if len(sys.argv)==2 and sys.argv[1]=='--reference-data':
         from deepthort_local.triad_job import verify_root_cap
         verify_root_cap(include_cpu=True)
-        reference.acquire_all();reference_grammar.build(reference_grammar.acquire());reference_thesaurus.build(reference_thesaurus.acquire());reference_scripts.build(reference_scripts.acquire());return
+        reference.acquire_all();reference_grammar.build(reference_grammar.acquire());reference_syntax.install_all();reference_parallel.install_all();reference_thesaurus.build(reference_thesaurus.acquire());reference_scripts.build(reference_scripts.acquire());return
     if len(sys.argv)==3 and sys.argv[1]=='--neural-data' and sys.argv[2] in neural.PACKS:
         from deepthort_local.triad_job import verify_root_cap
         verify_root_cap(include_cpu=True)

@@ -26,6 +26,14 @@
       {
         "pattern": "(?<!\\w)(?:sy|hy)\\s+(?:het|sal|is|was|kan|moet|wil)(?!\\w)",
         "cue": "In subject position with a finite auxiliary, sy is she and hy is he. Do not misidentify these ordinary sentence-initial pronouns as names or omit their active agency."
+      },
+      {
+        "pattern": "(?<!\\w)oormôre(?!\\w)",
+        "cue": "Relative day two days after the current day; distinguish it from tomorrow and preserve only/not until when eers is present. Reference: https://www.afrikaans.us/afrikaans/woordeskat/the-basics/time-of-the-day/"
+      },
+      {
+        "pattern": "(?<!\\w)(?:indra|ingedra|dra\\s+in)(?!\\w)",
+        "cue": "Inward movement of an object: carry or bring in; retain the directional particle in a natural target expression. Distinguish from carrying out or merely carrying."
       }
     ],
     "ca": [
@@ -798,14 +806,16 @@
       "For transport or unloading, verify the item and direction of transfer: baskets unloaded from a boat are not nets being set up. Preserve temporal overlap while someone stays aboard.",
       "Keep nets, hooks, lines and baskets distinct. If a reverse diagnostic contradicts a plausible target, explicitly compare the source and the actual target before making any edit; a faulty reverse alone is not proof the forward translation is wrong.",
       "Keep the identity of fishing equipment and containers distinct, and preserve opposite actions such as drying versus wetting. If distinct specialist drafts conflict on these facts, reject the wrong sense rather than paraphrasing it; review each complete clause against the exact source.",
-      "Distinguish fishing nets, pipes, baskets, hooks and rods; do not accept a fishing-equipment translation when the source-aligned nouns or container count changed. Verify each concrete object and whether it was dried, left outside or kept inside."
+      "Distinguish fishing nets, pipes, baskets, hooks and rods; do not accept a fishing-equipment translation when the source-aligned nouns or container count changed. Verify each concrete object and whether it was dried, left outside or kept inside.",
+      "When specialist drafts disagree over concrete objects, compare each noun and verb against compact source-aligned offline dictionary evidence. Repeated target fragments or copied source words do not establish fidelity; retain uncertainty until resolved."
     ],
     "target.swahili": [
       "Preserve distinct fruit names (orange/chungwa, pear/pea, apple/tufaha) and relative age rather than oldness, with correct human noun classes. Check per-person distributions and extra quantities.",
       "Use chungwa for orange, not nazi (coconut); verify each named fruit, distribution and explicit relative superlative rather than reducing youngest to simply young.",
       "Use singular chungwa moja for one orange, machungwa for plural. Preserve youngest as a relative superlative, not merely young; keep each object and singular/plural concord.",
       "When an orange is a counted fruit, distinguish chungwa/machungwa from njano (yellow); distinguish embe/maembe (mango) and noun-class agreement. If the initial specialist changes a fruit or number, request another source-based translation rather than accepting the same mistaken draft.",
-      "Use appropriate human noun class and relative age; oldest/youngest of a group is not a former pupil. Preserve fruit names and count with noun-class concord plus the direction of giving; the teacher and students are distinct participants."
+      "Use appropriate human noun class and relative age; oldest/youngest of a group is not a former pupil. Preserve fruit names and count with noun-class concord plus the direction of giving; the teacher and students are distinct participants.",
+      "Preserve meal and fruit identity: chakula cha asubuhi is breakfast, chakula cha mchana is lunch; ndizi denotes banana(s), not chungwa/machungwa (orange). Source: University of Kansas Swahili Glossary and FSI Swahili Basic Course, Unit 9."
     ],
     "target.khmer": [
       "In ordinary commercial context a receipt is proof of payment (បង្កាន់ដៃ), distinct from a certificate. Preserve exclusions from prices and the duration to keep the document.",

@@ -100,6 +100,12 @@ def lexical_conflicts(source,target,language,receipt,*,context=None):
                           'geleen means borrowed/lent, not cleaned',except_source=r'\b(?:skoongemaak|gewas|gepoleer)\b',except_context=False)
             if find(r'\beers\s+môre\b',source) and not find(r'\btomorrow\b|\bthe next day\b',target):
                 hits.append('Afrikaans eers môre indicates not until tomorrow; retain the explicit relative day.')
+            if find(r'\boormôre\b',source) and not find(r'\b(?:môre|volgende dag)\b',source):
+                if find(r'\b(?:tomorrow|next day)\b',target) and not find(r'\b(?:day after tomorrow|two days (?:from now|later|hence)|in two days|overmorrow)\b',target):
+                    hits.append('Afrikaans oormôre means the day after tomorrow, not tomorrow or the following day.')
+            contradiction(r'\b(?:ingedra|indra)\b',r'\b(?:carried|brought|taken|took)\b[^.!?]{0,65}\b(?:outside|outdoors|out of|out)\b',
+                          'the separable directional verb denotes inward movement, not outward movement',
+                          except_source=r'\b(?:uitgedra|uitdra|buite)\b',except_context=False)
         elif code=='is':
             contradiction(r'\blok[au]ð(?:um|u|a|ar|ur)?\b',r'\blocked\b',
                           'lokaður means closed; locked is a stronger claim unless source separately indicates locking',
@@ -204,6 +210,10 @@ def lexical_conflicts(source,target,language,receipt,*,context=None):
         contradiction(r'\b(?:an|one)\s+orange(?=\s*(?:[,.!?;:]|$|\b(?:and|or|from|for|each|before|after|at|on|in|with)\b))|\boranges\b',
                       r'\bnjano\b','counted orange fruit is not the colour yellow',
                       except_source=r'\byellow\b')
+        contradiction(r'\bbreakfast\b',r'\b(?:chakula cha mchana|mlo wa mchana)\b',
+                      'breakfast is the morning meal, not lunch',except_source=r'\b(?:lunch|midday meal)\b')
+        contradiction(r'\bbananas?\b',r'\b(?:chungwa|machungwa)\b',
+                      'ndizi denotes banana(s), not orange fruit',except_source=r'\boranges?\b')
     if code=='en' and lang=='indonesian':
         # A generic technician is not necessarily a plumber. Permit an
         # explicit plumbing qualifier and genuine extra technician context.

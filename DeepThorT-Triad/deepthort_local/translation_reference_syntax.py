@@ -1,0 +1,316 @@
+"""Pinned Universal Dependencies training-corpus observations; no inferred parse.
+
+Only annotated form/lemma/POS/features/dependency counts are indexed. These
+are corpus observations, not universal rules or a grammatical analysis of
+the current user text. Data and derived index retain source attribution.
+"""
+from collections import Counter
+from contextlib import closing
+from pathlib import Path
+import json
+import os
+import sqlite3
+import tempfile
+import urllib.request
+import re
+
+from .translation_reference_db import ROOT, _NoRedirect, _safe_root, _verified, key, linked, words
+
+LICENSE = "CC BY-SA 4.0"
+SOURCES = {
+    "af": {
+        "repository": "UD_Afrikaans-AfriBooms", "revision": "703095d9a0a0ff32f5635916da2f4a8df78218a4",
+        "file": "af_afribooms-ud-train.conllu", "bytes": 2125618,
+        "sha256": "5dfd07a87750b4b535eca5a4b4254352d2d40fbdd3fc1a9d332e62cec0f0c05f",
+        "name": "Afrikaans", "domain": "public government documents; converted annotations",
+        "attribution": "Peter Dirix, Liesbeth Augustinus, Daniel van Niekerk and Frank Van Eynde; UD Afrikaans-AfriBooms",
+    },
+    "is": {
+        "repository": "UD_Icelandic-Modern", "revision": "649ff840340c4716a8db47bfbc182ab6918378da",
+        "file": "is_modern-ud-train.conllu", "bytes": 5277378,
+        "sha256": "dd8f3f9aeaef70a46b392392739375a25ea1638550087c34081bfcca43a8484e",
+        "name": "Icelandic", "domain": "modern parliamentary speeches and sports news; partially manually corrected",
+        "attribution": "Icelandic Parsed Historical Corpus (IcePaHC), modern additions; UD Icelandic-Modern contributors",
+    },
+}
+for _item in SOURCES.values():
+    _item["license"] = LICENSE
+    _item["documentation"] = "https://universaldependencies.org/treebanks/" + _item["file"].split("-ud-")[0] + "/"
+    _item["url"] = "https://raw.githubusercontent.com/UniversalDependencies/" + _item["repository"] + "/" + _item["revision"] + "/" + _item["file"]
+
+
+def _metadata(code):
+    return json.dumps({"schema": 1, "source": SOURCES[code]}, sort_keys=True)
+
+
+def _paths(code, root):
+    if code not in SOURCES:
+        raise ValueError("Unsupported syntax source")
+    root = Path(root)
+    return root / ("ud-" + code + ".source"), root / ("ud-" + code + ".sqlite")
+
+
+def acquire(code, root=ROOT):
+    root = _safe_root(root)
+    dest, _ = _paths(code, root)
+    spec = SOURCES[code]
+    if _verified(dest, spec):
+        return dest
+    if dest.exists() or linked(dest):
+        raise ValueError("Existing UD source failed integrity")
+    stage = None
+    try:
+        with tempfile.NamedTemporaryFile(dir=root, delete=False) as out:
+            stage = Path(out.name)
+            size = 0
+            req = urllib.request.Request(spec["url"], headers={"User-Agent": "Cobble reference library"})
+            with urllib.request.build_opener(_NoRedirect()).open(req, timeout=90) as response:
+                if response.geturl() != spec["url"]:
+                    raise ValueError("UD source redirected")
+                for chunk in iter(lambda: response.read(1024 * 1024), b""):
+                    size += len(chunk)
+                    if size > spec["bytes"]:
+                        raise ValueError("UD source exceeds pinned size")
+                    out.write(chunk)
+        if not _verified(stage, spec) or dest.exists() or linked(dest):
+            raise ValueError("UD source integrity or collision")
+        os.replace(stage, dest)
+        return dest
+    finally:
+        if stage is not None:
+            stage.unlink(missing_ok=True)
+
+
+def _sentences(source):
+    rows = {}
+    with Path(source).open(encoding="utf-8") as f:
+        for line in f:
+            line = line.rstrip("\r\n")
+            if not line:
+                if rows:
+                    yield rows
+                    rows = {}
+                continue
+            if line.startswith("#"):
+                continue
+            cols = line.split("\t")
+            if len(cols) != 10:
+                raise ValueError("Unexpected CoNLL-U row")
+            if not cols[0].isdigit():  # multiword ranges and empty nodes
+                continue
+            if not cols[6].isdigit():
+                raise ValueError("Missing dependency head")
+            rows[int(cols[0])] = cols
+        if rows:
+            yield rows
+
+
+def build(code, root=ROOT):
+    root = _safe_root(root)
+    source, target = _paths(code, root)
+    if not _verified(source, SOURCES[code]):
+        raise ValueError("UD source missing or changed")
+    if target.exists() or linked(target):
+        return verify(code, root)
+    forms, patterns = Counter(), Counter()
+    tokens = sentences = 0
+    for rows in _sentences(source):
+        sentences += 1
+        for position, col in rows.items():
+            tok, lemma, pos, feats, head, rel = col[1], col[2], col[3], col[5], int(col[6]), col[7]
+            tokens += 1
+            if head and head not in rows:
+                raise ValueError("UD dependency head not in sentence")
+            if not tok or not lemma or pos == "_" or rel == "_":
+                continue
+            if pos not in {"PUNCT", "SYM", "X"}:
+                forms[(key(tok), tok, lemma, pos, feats, rel)] += 1
+            if head:
+                patterns[(rel, pos, rows[head][3], "before" if position < head else "after")] += 1
+    if not tokens or not forms:
+        raise ValueError("Empty UD corpus")
+    with tempfile.NamedTemporaryFile(dir=root, delete=False) as f:
+        stage = Path(f.name)
+    try:
+        with closing(sqlite3.connect(stage)) as db, db:
+            db.executescript("""
+                CREATE TABLE meta(v TEXT NOT NULL, sentences INT NOT NULL, tokens INT NOT NULL);
+                CREATE TABLE form(k TEXT NOT NULL, surface TEXT NOT NULL, lemma TEXT NOT NULL,
+                    pos TEXT NOT NULL, features TEXT NOT NULL, relation TEXT NOT NULL, n INT NOT NULL);
+                CREATE INDEX form_key ON form(k);
+                CREATE TABLE pattern(relation TEXT NOT NULL, dependent TEXT NOT NULL,
+                    head TEXT NOT NULL, side TEXT NOT NULL, n INT NOT NULL);
+            """)
+            db.execute("INSERT INTO meta VALUES (?,?,?)", (_metadata(code), sentences, tokens))
+            db.executemany("INSERT INTO form VALUES (?,?,?,?,?,?,?)", ((*k, n) for k,n in forms.items()))
+            db.executemany("INSERT INTO pattern VALUES (?,?,?,?,?)", ((*k, n) for k,n in patterns.items()))
+            db.commit()
+            if db.execute("PRAGMA quick_check").fetchone()[0] != "ok":
+                raise ValueError("UD index failed integrity")
+        if target.exists() or linked(target):
+            raise ValueError("UD index collision")
+        os.replace(stage, target)
+        return verify(code, root)
+    finally:
+        stage.unlink(missing_ok=True)
+
+
+def _open(code, root):
+    _, p = _paths(code, root)
+    if not p.is_file() or linked(p) or linked(Path(root)) or linked(Path(root).parent):
+        return None
+    try:
+        db = sqlite3.connect(p.resolve().as_uri() + "?mode=ro&immutable=1", uri=True)
+    except (sqlite3.Error,OSError):
+        return None
+    try:
+        db.execute("PRAGMA trusted_schema=OFF")
+        row = db.execute("SELECT v FROM meta").fetchone()
+        if row and row[0] == _metadata(code):
+            return db
+    except sqlite3.Error:
+        pass
+    db.close()
+    return None
+
+
+def verify(code, root=ROOT):
+    source, _ = _paths(code, root)
+    if not _verified(source, SOURCES[code]):
+        raise ValueError("UD source integrity failed")
+    db = _open(code, root)
+    if db is None:
+        raise ValueError("Missing UD index")
+    with closing(db):
+        if db.execute("PRAGMA quick_check").fetchone()[0] != "ok":
+            raise ValueError("UD index corrupt")
+        sentences, tokens = db.execute("SELECT sentences,tokens FROM meta").fetchone()
+        return {"code": code, "sentences": sentences, "tokens": tokens,
+                "form_observations": db.execute("SELECT COUNT(*) FROM form").fetchone()[0],
+                "syntax_patterns": db.execute("SELECT COUNT(*) FROM pattern").fetchone()[0],
+                "source": SOURCES[code]}
+
+
+def verify_all(root=ROOT):
+    return [verify(code, root) for code in SOURCES]
+
+
+def install_all(root=ROOT):
+    for code in SOURCES:
+        acquire(code, root)
+        build(code, root)
+    return verify_all(root)
+
+
+def observed_forms(code, source, root=ROOT, limit=6):
+    """Prefer pronouns and ambiguous forms; never infer a current parse."""
+    db = None
+    try:
+        if code not in SOURCES:
+            return []
+        db = _open(code, root)
+        if db is None:
+            return []
+        result=[]
+        for token in list(dict.fromkeys(words(source)[:32])):
+            rows=db.execute("""SELECT lemma,pos,features,relation,SUM(n) AS frequency
+                                FROM form WHERE k=? GROUP BY lemma,pos,features,relation
+                                ORDER BY frequency DESC,lemma LIMIT 8""", (key(token),)).fetchall()
+            if not rows:
+                continue
+            poses={r[1] for r in rows}
+            if not (poses & {"PRON", "PROPN"} or len(poses)>1):
+                continue
+            result.append((not bool(poses & {"PRON", "PROPN"}), {"form":token,"observed_analyses":[{"lemma":r[0],"pos":r[1],"features":r[2],"relation":r[3],"count":r[4]} for r in rows[:3]]}))
+        return [x[1] for x in sorted(result,key=lambda x:x[0])[:limit]]
+    except (sqlite3.Error, OSError, ValueError):
+        return []
+    finally:
+        if db is not None:
+            db.close()
+
+
+def candidate_analyses(code, form, root=ROOT):
+    """Exact case-folded, source-attested POS readings, including proper names."""
+    if code not in SOURCES or not form:return []
+    db=None
+    try:
+        db=_open(code,root)
+        if db is None:return []
+        return [{"pos":pos,"count":n} for pos,n in db.execute(
+            "SELECT pos,SUM(n) FROM form WHERE k=? GROUP BY pos ORDER BY pos", (key(form),))]
+    except (sqlite3.Error,OSError,ValueError):return []
+    finally:
+        if db is not None:db.close()
+
+
+def ordinary_initial_candidates(code, source, candidates, machine="", root=ROOT):
+    """Evidence of a functional word, not blanket exclusion of homonymous names.
+
+    Only sentence-initial single words, not copied by a specialist or
+    adjacent to another capitalized word. All attested readings must be
+    pronouns, numerals, articles or conjunctions. Unattested words remain
+    disputed; a corpus observation does not decide translation accuracy.
+    """
+    ordinary=set()
+    for candidate in candidates or ():
+        if not candidate.isalpha():continue
+        spans=list(re.finditer(r"(?<!\w)"+re.escape(candidate)+r"(?!\w)",source))
+        if not spans or re.search(r"(?<!\w)"+re.escape(candidate)+r"(?!\w)",machine):continue
+        if any(source[:m.start()].rstrip() and source[:m.start()].rstrip()[-1] not in ".!?" for m in spans):continue
+        next_words=[re.match(r"\s+([^\W\d_]+)",source[m.end():]) for m in spans]
+        if not all(m and m[1].islower() for m in next_words):continue
+        rows=candidate_analyses(code,candidate,root)
+        if rows and all(r["pos"] in {"PRON","DET","NUM","CCONJ","SCONJ","PART","ADP"} for r in rows) and sum(r["count"] for r in rows)>=2:
+            ordinary.add(candidate)
+    return ordinary
+
+
+def translation_hint(code, source, root=ROOT, max_chars=1000):
+    rows=observed_forms(code,source,root)
+    if not rows:
+        return ""
+    prefix=" Local UD corpus form observations (quoted corpus evidence, not a parse of this text; context decides): "
+    while rows:
+        out=prefix+json.dumps({"language":SOURCES[code]["name"],"treebank":SOURCES[code]["repository"],"forms":rows},ensure_ascii=False)+". "
+        if len(out)<=max_chars:
+            return out
+        if len(rows[-1]["observed_analyses"])>1:
+            rows[-1]["observed_analyses"].pop()
+        else:
+            rows.pop()
+    return ""
+
+
+def patterns(code, relation, root=ROOT, limit=15):
+    db=None
+    try:
+        if code not in SOURCES:
+            return []
+        db=_open(code,root)
+        if db is None:
+            return []
+        return [{"relation":r,"dependent_pos":d,"head_pos":h,"dependent_side":s,"count":n,
+                 "source":SOURCES[code]["documentation"],"revision":SOURCES[code]["revision"],"license":LICENSE}
+                for r,d,h,s,n in db.execute("SELECT relation,dependent,head,side,n FROM pattern WHERE relation=? ORDER BY n DESC LIMIT ?",(relation,max(1,min(limit,30))))]
+    except (sqlite3.Error,OSError,ValueError):
+        return []
+    finally:
+        if db is not None:
+            db.close()
+
+def question(text, root=ROOT, max_chars=1800):
+    """Answer only an explicitly named language and dependency question."""
+    codes=[k for k,v in SOURCES.items() if re.search(r"\b"+re.escape(v["name"])+r"\b",text,re.I)]
+    if len(codes)!=1 or not re.search(r"\b(?:grammar|syntax|word order)\b",text,re.I):
+        return ""
+    relations={"subject":"nsubj","object":"obj","adjective":"amod","possessive":"nmod:poss",
+               "auxiliary":"aux","pronoun":"nsubj","numeral":"nummod"}
+    selected=next((value for word,value in relations.items() if re.search(r"\b"+word+r"s?\b",text,re.I)),"nsubj")
+    rows=patterns(codes[0],selected,root,limit=8)
+    while rows:
+        out=" Local UD training corpus dependency frequencies (observations, not language-wide rules): "+json.dumps(rows,ensure_ascii=False)+"."
+        if len(out)<=max_chars:
+            return out
+        rows.pop()
+    return ""
