@@ -651,7 +651,8 @@
       "Do not replace a source-faithful candidate solely because a reverse diagnostic uses a different but equivalent phrasing. Separately verify any factual disagreement against the exact source and target; if no material difference can be established, explain rather than invent a correction.",
       "When the source term is ordinary and sentence-initial capitalization resembles a personal name, classify it using source grammar and quote its actual target phrase. Do not confuse a role, common object, command, pronoun or weekday with a named person.",
       "When no trustworthy source language can be selected, consult the written language evidence, declared source language if supplied, and available specialist coverage; do not guess the language or invent new nouns.",
-      "On interrupted long-document translation, retain source hash, passage index, target and model identity with each completed exchange; reuse the exact completed item on resume rather than re-executing it, and verify source and the saved native output before continuing."
+      "On interrupted long-document translation, retain source hash, passage index, target and model identity with each completed exchange; reuse the exact completed item on resume rather than re-executing it, and verify source and the saved native output before continuing.",
+      "When writing an indexed side-by-side report, preserve exact source line boundaries and characters, including on Windows. In multi-sentence review each candidate must address the same source span, not an adjacent sentence."
     ],
     "target.indonesian": [
       "Use established natural Indonesian occupational terms and concrete plumbing vocabulary. Do not translate a leak as a quality of fatness or replace a professional title with a generic person.",
@@ -680,7 +681,8 @@
       "Distinguish completed passive participles (-ita) from simple adjectives and use document vocabulary that preserves folder versus file; retain the original/revised distinction.",
       "Translate architectural terms specifically; distinguish a floor plan from a general plan, drawing (desegno) from a file or unrecognized word, and folder (dosierujo) from file (dosiero).",
       "Use the actual supported local specialist route; if a candidate is only a correct raw engine draft without completed output, retain it for review, not as a verified translation. Konstruplano and skizaĵo preserve plan and sketch distinctions.",
-      "Preserve concrete spatial and document terms such as a floor plan, drawing, shelf and exact folder; an earlier version is not simply any document. Reject a same-language reverse that loses a specific physical object, even if the reviewer calls it a paraphrase."
+      "Preserve concrete spatial and document terms such as a floor plan, drawing, shelf and exact folder; an earlier version is not simply any document. Reject a same-language reverse that loses a specific physical object, even if the reviewer calls it a paraphrase.",
+      "Basement (kelo or subtera etaĝo as appropriate) is not subtegmento (attic). A shelf is breto, not a storey or floor. For architectural documents preserve the floor-plan function and the exact location."
     ],
     "target.fijian": [
       "If unsupported local specialists lose concrete nouns, payment polarity or hospitality roles, do not publish the raw draft as verified. Use source-aligned reference-assisted review and explicitly report unresolved terms.",
@@ -695,7 +697,8 @@
       "Use idiomatic Basque noun morphology and cases with definite articles, retaining actor, location and purpose. Check the noun and auxiliary agreement; do not accept malformed fragments.",
       "For purpose clauses use idiomatic subjunctive or purpose morphology, and eguerdia for noon; distinguish a carpenter from unrelated nouns and a bench from a bed or chair. Check locative postpositions and noun case.",
       "Distinguish bench (eserleku/aulki luze as appropriate) from table (mahai), shade (itzal) from sun (eguzki), and evening from night. Retain purpose and location without swapping participant or object.",
-      "Furniture and physical seating remain distinct: a long bench is not a table or a chair. Preserve each repeated object, its position relative to another object, its purpose and any time limit; check the source rather than accepting reverse substitutions as paraphrases."
+      "Furniture and physical seating remain distinct: a long bench is not a table or a chair. Preserve each repeated object, its position relative to another object, its purpose and any time limit; check the source rather than accepting reverse substitutions as paraphrases.",
+      "Select a natural word for a pond (urmaela or contextual equivalent) rather than changing it to a reservoir or dam. Keep a bench distinct from an ordinary chair, and distinguish shade (itzalpean) from direct sunlight (eguzkipean)."
     ],
     "target.albanian": [
       "Check noun/adjective agreement, proper-name case and the governing preposition. Retain the intended recipient rather than another person, and the source's instruction and pronoun reference."
@@ -796,7 +799,8 @@
     ],
     "modern.tl-english": [
       "In Tagalog, keep a borrowed object's identity and future return aspect; kapatid and niya do not specify sex. Distinguish payong (umbrella) from unrelated objects.",
-      "Tagalog siya and niya are not male-specific. Preserve neutral antecedents from earlier sentences. Translate ordinary verb phrases and weekdays rather than treating capitalized sentence starts as proper names."
+      "Tagalog siya and niya are not male-specific. Preserve neutral antecedents from earlier sentences. Translate ordinary verb phrases and weekdays rather than treating capitalized sentence starts as proper names.",
+      "When kapatid and niya both refer to a person whose sex is unspecified, a faithful English candidate may use sibling and singular they. Verify the possessive relationship and future return, rather than demanding a gendered choice."
     ],
     "modern.it-english": [
       "Italian possessive ambiguity is not resolved merely by sentence position. Preserve the possible possessor in a clearly labelled ambiguity note or a faithful neutral construction; do not select formal second person without supporting address context.",
@@ -807,11 +811,13 @@
     ],
     "modern.da-english": [
       "Danish først with a clock time conveys not until/only then; weekday plurals or recurring expressions should remain recurring. In library context afleveres means returned or handed back; inden is strictly before the stated deadline.",
-      "Inden followed by a weekday is strictly before that weekday, not an inclusive by/on deadline. Distinguish a recurring weekday from a single occurrence and preserve hand-back or pickup direction in context."
+      "Inden followed by a weekday is strictly before that weekday, not an inclusive by/on deadline. Distinguish a recurring weekday from a single occurrence and preserve hand-back or pickup direction in context.",
+      "For om plus a plural weekday, preserve the recurring schedule. Keep først restrictive when tied to a time and inden strictly exclusive, even when different candidates each preserve only one of these facts."
     ],
     "modern.id-english": [
       "Adik and adiknya are kinship nouns, not personal names: younger sibling (with context-specific possessor). Dia or -nya alone does not establish sex. Keep explicit sibling relationship and use gender-neutral English references when sex is unstated.",
-      "Unqualified adik/kakak indicates younger/older sibling without sex, even if the candidate says only brother or sister. The passive dipinjamkan kepada describes being lent to a recipient, not borrowed from that person. Keep each object and transfer direction distinct."
+      "Unqualified adik/kakak indicates younger/older sibling without sex, even if the candidate says only brother or sister. The passive dipinjamkan kepada describes being lent to a recipient, not borrowed from that person. Keep each object and transfer direction distinct.",
+      "Possessive -nya can refer to a person of unknown sex; avoid his/her guesses when no antecedent establishes gender. Preserve younger/older distinction and the actual lending recipient."
     ],
     "modern.ko-english": [
       "Korean personal name plus 의 동생 denotes that named person's younger sibling; retain both name and relationship even when another specialist candidate omits them. Dongsaeng alone does not specify sex; avoid invented pronouns, possessors or recipients.",

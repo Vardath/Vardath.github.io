@@ -145,6 +145,19 @@ def lexical_conflicts(source,target,language,receipt,*,context=None):
             contradiction(r'\bplumbers?\b',r'\bteknisi\b',
                           'generic technician loses the plumbing occupation',
                           except_source=r'\btechnicians?\b')
+    if code=='en' and lang=='esperanto':
+        contradiction(r'\bbasement\b',r'\bsubtegment\w*\b',
+                      'basement is below ground; subtegmento is an attic',
+                      except_source=r'\b(?:attic|loft)\b',except_context=False)
+        contradiction(r'\bshelf\b',r'\b(?:supra|malsupra)\s+plank\w*\b',
+                      'a shelf is not an upper or lower floor',
+                      except_source=r'\bfloor\b',except_context=False)
+    if code=='en' and lang=='basque':
+        contradiction(r'\bshade\b',r'\beguzkipean\b','shade is not direct sun',
+                      except_source=r'\b(?:sun|sunlight)\b',except_context=False)
+        contradiction(r'\bpond\b',r'\burtegi\w*\b',
+                      'distinguish a pond from a well or reservoir in context',
+                      except_source=r'\b(?:well|reservoir|dam)\b',except_context=False)
     if code=='en' and lang=='vietnamese':
         contradiction(r'\blibrarians?\b',r'\bthư ký\b','librarian is not a secretary',
                       except_source=r'\bsecretar(?:y|ies)\b',except_context=False)

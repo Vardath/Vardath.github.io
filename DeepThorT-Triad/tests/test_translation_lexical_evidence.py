@@ -140,6 +140,16 @@ class LexicalEvidenceTests(unittest.TestCase):
         self.assertNotIn('candidate_b',c.chat.call_args_list[1].args[1])
 
 
+    def test_spatial_lexical_contrasts_are_source_bound(self):
+        r={'source_language':'en'}
+        self.assertTrue(lexical_conflicts('The basement is dry.','La subtegmento estas seka.','Esperanto',r))
+        self.assertFalse(lexical_conflicts('The basement is dry.','La kelo estas seka.','Esperanto',r))
+        self.assertFalse(lexical_conflicts('The attic is above the basement.','La subtegmento estas super la kelo.','Esperanto',r))
+        self.assertTrue(lexical_conflicts('Wait in the shade.','Itxaron eguzkipean.','Basque',r))
+        self.assertFalse(lexical_conflicts('Wait in the shade.','Itxaron itzalpean.','Basque',r))
+        self.assertTrue(lexical_conflicts('The pond is small.','Urtegia txikia da.','Basque',r))
+        self.assertFalse(lexical_conflicts('The pond is small.','Urmaela txikia da.','Basque',r))
+
     def test_separate_document_type_does_not_suppress_local_contradiction(self):
         context='Der Personalausweis liegt im Schrank. Der Reisepass ist in der Tasche.'
         r={'source_language':'de'}

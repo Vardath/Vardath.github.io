@@ -1437,7 +1437,8 @@ def translate(library, client, chat, language, cancelled, stage, *, selected=Non
     pairs=available_for_app(language)
     with _staging(Path(library.path).parent, key) as (root, staged):
         _check(cancelled)
-        with staged.open('x', encoding='utf-8') as handle:
+        # Keep the indexed source's exact newline characters on Windows.
+        with staged.open('x', encoding='utf-8', newline='') as handle:
             handle.write('<!doctype html><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" '
                          'content="default-src \'none\'; style-src \'unsafe-inline\'; base-uri \'none\'">'
                          '<title>Local book translation draft</title><style>body{max-width:76em;margin:2em auto;'

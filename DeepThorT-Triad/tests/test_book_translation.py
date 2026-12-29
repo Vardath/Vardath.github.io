@@ -99,6 +99,14 @@ class Translation(TestCase):
         expected = [part for batch in self.library.batches('work') for row in batch
                     for _, _, part in _fragments(row['body'])]
         self.assertEqual([p['source'] for p in model.packets], expected)
+        # Read exact report bytes, not universal-newline-converted text.
+        # This catches Windows text-mode newline injection into indexed spans.
+        from ci_book_translation_evidence import ReportReader
+        reader = ReportReader()
+        reader.feed(files[0].read_bytes().decode('utf-8'))
+        reader.close()
+        self.assertEqual([row['pre'][0] for row in reader.rows], expected)
+
         self.assertTrue(all(p['target'] == 'French' for p in model.packets))
         self.assertEqual(source_bytes, self.book.read_bytes())
         self.assertEqual(self.library.books('different-chat'), [])
