@@ -719,7 +719,7 @@ def _adjudicate_edit(client,session,language,source,raw,proposed,independent,
         'Adjudicate two existing translations against the exact source field only. Do NOT translate anew. '
         'First examine the source verbs, objects, tense, pronouns, quantities, qualifiers, polarity and directions. '
         'Compare Candidate A and Candidate B for real semantic differences, not stylistic preferences. '+GENDER_REVIEW_HINT+
-        'Choose Candidate A unless Candidate B corrects an actual source error without introducing another. Do not discard exact dates, times, relationships or other specific details merely because a more general expression sounds fluent. '
+        'Select whichever candidate preserves the actual source meaning best, independent of its label. A correction must not introduce another source error. Do not discard exact dates, times, relationships or other specific details merely because a more general expression sounds fluent. '
         'If both candidates preserve the same meaning, choose Candidate A with status draft; stylistic equivalence is not uncertainty. '
         'If neither is faithful, or you cannot determine fidelity, choose the closer candidate and mark uncertain. '
         'Return JSON status, draft (one uppercase letter A or B ONLY, never the candidate text), note (quote original source words and explain why in a concise explanation). '
@@ -761,6 +761,16 @@ def _adjudicate_edit(client,session,language,source,raw,proposed,independent,
                               'check its complete meaning and grammar independently.')
                 continue
             if selected_conflicts:status='uncertain'
+            # A model can emit a label that contradicts its own explicit
+            # conclusion. Do not interpret that as a verified endorsement.
+            conclusions=re.findall(r"\b(?:therefore|thus|hence|overall)[, ]+candidate\s+([AB])\s+(?:is|would be|should be)\s+(?:the\s+)?(?:more\s+)?(?:faithful|accurate|correct|better)",note,re.I)
+            chosen='A' if draft==raw.strip() else 'B'
+            if status=='draft' and conclusions and conclusions[-1].upper()!=chosen:
+                if not attempt:
+                    prior=('uncertain',draft,'Edit adjudication contradicts its selected candidate: '+note)
+                    retry_reason='Your JSON choice contradicted the conclusion in your note. Select the candidate supported by your conclusion.'
+                    continue
+                status='uncertain'
             cited=_reason_cites_source(source,note)
             if status=='draft' and not cited and not attempt:
                 prior=('uncertain',draft,'Edit adjudication: '+note)

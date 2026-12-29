@@ -1,4 +1,4 @@
-"""Optional full multilingual Wiktextract reference index, built in batches.
+"""Full multilingual Wiktextract reference index, built in batches.
 
 A compressed source archive is retained intact; only relevant linguistic
 fields enter the index. The index is never presented as complete coverage of
@@ -19,10 +19,11 @@ import unicodedata
 import urllib.request
 import zlib
 
-from .translation_reference_db import linked, key, _safe_root, ROOT
+from .translation_reference_db import linked, key, _safe_root, _reverse_keys, ROOT
 
 SOURCE_META=Path(__file__).with_name("translation_reference_full_manifest.json")
-SCHEMA=2
+SCHEMA=3
+READABLE_SCHEMAS={2,SCHEMA}
 BATCH=25000
 FIELDS=("word","pos","senses","forms","sounds","etymology_text","etymology_links","synonyms","antonyms","related","derived","descendants","hyponyms","hypernyms","translations","hyphenation","hyphenations","tags","coordinate_terms","abbreviations","anagrams","head_templates","etymology_templates","etymology_number","meronyms","holonyms")
 SENSE_FIELDS=("glosses","raw_glosses","tags","raw_tags","topics","examples","synonyms","antonyms","form_of","alt_of","related","translations","links","qualifier","english")
@@ -83,6 +84,7 @@ def verify(root=ROOT):
     try:
         db=_open(root)
         if db is None:raise ValueError("Full archive index incomplete")
+        if db.execute("SELECT v FROM meta WHERE k='schema'").fetchone()[0]!=str(SCHEMA):raise ValueError("Full archive reverse index upgrade required")
         if db.execute("PRAGMA quick_check").fetchone()[0]!="ok":raise ValueError("Full reference index is corrupt")
     finally:
         if db is not None:db.close()
@@ -110,7 +112,7 @@ def _open_stage(path, meta):
     db.execute("PRAGMA journal_mode=DELETE")
     db.execute("PRAGMA synchronous=NORMAL")
     if new:
-        db.executescript("CREATE TABLE meta(k TEXT PRIMARY KEY,v TEXT NOT NULL); CREATE TABLE language(code TEXT NOT NULL,name TEXT NOT NULL,PRIMARY KEY(code,name)) WITHOUT ROWID; CREATE TABLE entry(id INTEGER PRIMARY KEY,code TEXT NOT NULL,head TEXT NOT NULL,data BLOB NOT NULL); CREATE TABLE form(code TEXT NOT NULL,form TEXT NOT NULL,entry_id INTEGER NOT NULL,PRIMARY KEY(code,form,entry_id)) WITHOUT ROWID; CREATE TABLE stats(code TEXT NOT NULL,category TEXT NOT NULL,n INTEGER NOT NULL,PRIMARY KEY(code,category)) WITHOUT ROWID;")
+        db.executescript("CREATE TABLE meta(k TEXT PRIMARY KEY,v TEXT NOT NULL); CREATE TABLE language(code TEXT NOT NULL,name TEXT NOT NULL,PRIMARY KEY(code,name)) WITHOUT ROWID; CREATE TABLE entry(id INTEGER PRIMARY KEY,code TEXT NOT NULL,head TEXT NOT NULL,data BLOB NOT NULL); CREATE TABLE form(code TEXT NOT NULL,form TEXT NOT NULL,entry_id INTEGER NOT NULL,PRIMARY KEY(code,form,entry_id)) WITHOUT ROWID; CREATE TABLE stats(code TEXT NOT NULL,category TEXT NOT NULL,n INTEGER NOT NULL,PRIMARY KEY(code,category)) WITHOUT ROWID; CREATE TABLE reverse_gloss(code TEXT NOT NULL,gloss TEXT NOT NULL,entry_id INTEGER NOT NULL,sense TEXT NOT NULL,PRIMARY KEY(code,gloss,entry_id,sense)) WITHOUT ROWID;")
         db.executemany("INSERT INTO meta VALUES (?,?)",[("schema",str(SCHEMA)),("source",json.dumps(meta,sort_keys=True)),("lines","0"),("complete","0")]);db.commit()
     seen=dict(db.execute("SELECT k,v FROM meta"))
     if seen.get("schema")!=str(SCHEMA) or json.loads(seen["source"])!=meta or seen["complete"]!="0":
@@ -129,10 +131,16 @@ def build(source, root=ROOT, *, progress=None, reserve_bytes=1024**3):
     source=Path(source);root=_safe_root(root)
     if not _source_valid(source,meta):raise ValueError("Full archive failed pinned verification")
     final=root/"full-reference.sqlite";stage=root/"full-reference.sqlite.part"
+    upgrading=False
     if final.exists() or final.is_symlink():
-        verify(root)
-        with closing(sqlite3.connect(final.resolve().as_uri()+"?mode=ro&immutable=1",uri=True)) as existing, existing:
-            return int(existing.execute("SELECT v FROM meta WHERE k='lines'").fetchone()[0])
+        existing=_open(root)
+        if existing is None:raise ValueError("Unexpected full reference index")
+        with closing(existing):
+            old_schema=existing.execute("SELECT v FROM meta WHERE k='schema'").fetchone()[0]
+            if old_schema==str(SCHEMA):
+                verify(root)
+                return int(existing.execute("SELECT v FROM meta WHERE k='lines'").fetchone()[0])
+            upgrading=True
     # A process can stop after committing the final batch and before the
     # atomic rename. Recover only a matching, complete and intact stage.
     if stage.is_file() and not linked(stage):
@@ -144,7 +152,7 @@ def build(source, root=ROOT, *, progress=None, reserve_bytes=1024**3):
                 last=int(state["lines"])
             else:last=None
         if last is not None:
-            if final.exists() or final.is_symlink():raise ValueError("Full reference index collision")
+            if final.is_symlink() or (final.exists() and not upgrading):raise ValueError("Full reference index collision")
             os.replace(stage,final);return last
     db,last=_open_stage(stage,meta)
     stats=Counter()
@@ -178,6 +186,11 @@ def build(source, root=ROOT, *, progress=None, reserve_bytes=1024**3):
                             w=form.get("form")
                             if isinstance(w,str) and 0<len(w)<=240:forms.add(key(w))
                         db.executemany("INSERT OR IGNORE INTO form VALUES(?,?,?)",[(code,w,cur.lastrowid) for w in forms if w])
+                        if code!="en":
+                            reverse=set(_reverse_keys(d))
+                            db.executemany("INSERT OR IGNORE INTO reverse_gloss VALUES(?,?,?,?)",
+                                [(code,g,cur.lastrowid,sense) for g,sense in reverse])
+                            if reverse:stats[(code,"reverse_gloss_entries")]+=1
                         stats[(code,"entries")]+=1
                         for field in FIELDS:
                             if d.get(field):stats[(code,field)]+=1
@@ -186,7 +199,7 @@ def build(source, root=ROOT, *, progress=None, reserve_bytes=1024**3):
         db.execute("UPDATE meta SET v='1' WHERE k='complete'")
         db.commit()
         db.close();db=None
-        if final.exists() or final.is_symlink():raise ValueError("Full reference index collision")
+        if final.is_symlink() or (final.exists() and not upgrading):raise ValueError("Full reference index collision")
         os.replace(stage,final)
         return n
     finally:
@@ -200,7 +213,7 @@ def _open(root):
     db=sqlite3.connect(p.resolve().as_uri()+"?mode=ro&immutable=1",uri=True)
     db.execute("PRAGMA trusted_schema=OFF")
     state=dict(db.execute("SELECT k,v FROM meta"))
-    if state.get("schema")!=str(SCHEMA) or state.get("complete")!="1" or json.loads(state["source"])!=meta:
+    if state.get("schema") not in {str(v) for v in READABLE_SCHEMAS} or state.get("complete")!="1" or json.loads(state["source"])!=meta:
         db.close();return None
     return db
 
@@ -217,5 +230,38 @@ def lookup(language,form,root=ROOT,limit=6):
         code=rows[0][0]
         return [{"head":h,"data":json.loads(zlib.decompress(d)),"source":meta["url"],"revision":meta["revision"],"license":meta["license"]} for h,d in db.execute("SELECT e.head,e.data FROM form f JOIN entry e ON f.entry_id=e.id WHERE f.code=? AND f.form=? LIMIT ?",(code,key(form),min(20,max(1,limit))))]
     except (sqlite3.Error,OSError,ValueError,KeyError):return []
+    finally:
+        if db is not None:db.close()
+
+
+def reverse_lookup_many(language, forms, root=ROOT, limit=6):
+    """Use exact English sense labels in the full archive, not word fragments.
+
+    Existing schema-2 indexes remain readable in the forward direction. Their
+    absent reverse index is not treated as evidence for a missing translation.
+    """
+    if not language or language=="en":return {}
+    forms=list(dict.fromkeys(key(form) for form in forms
+                             if isinstance(form,str) and 0<len(form)<=240))[:150]
+    db=None
+    try:
+        db=_open(root)
+        if db is None:return {}
+        if db.execute("SELECT v FROM meta WHERE k='schema'").fetchone()[0]!=str(SCHEMA):return {}
+        codes=db.execute("SELECT DISTINCT code FROM language WHERE code=? OR name=?", (language,language)).fetchall()
+        if len(codes)!=1:return {}
+        code=codes[0][0];meta=spec()
+        rows={}
+        for form in forms:
+            entries=[]
+            for head,sense,body in db.execute(
+                "SELECT e.head,r.sense,e.data FROM reverse_gloss r JOIN entry e ON e.id=r.entry_id "
+                "WHERE r.code=? AND r.gloss=? ORDER BY length(r.sense),e.head LIMIT ?",
+                (code,form,max(1,min(limit,20))*3)):
+                entries.append({"head":head,"sense":sense,"data":json.loads(zlib.decompress(body)),
+                                "source":meta["url"],"revision":meta["revision"],"license":meta["license"]})
+            if entries:rows[form]=entries
+        return rows
+    except (sqlite3.Error,OSError,ValueError,KeyError):return {}
     finally:
         if db is not None:db.close()

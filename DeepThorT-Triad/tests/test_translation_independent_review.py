@@ -233,6 +233,16 @@ class IndependentTranslationReview(unittest.TestCase):
         self.assertIn('original script',self.client.chat.call_args.args[1])
         self.assertEqual(self.client.chat.call_args.args[0],'a-source-citation-retry')
 
+    def test_adjudication_retries_choice_conflicting_with_conclusion(self):
+        source='The gate must remain closed.'
+        raw='Le portail doit rester ouvert.'
+        proposed='Le portail doit rester fermé.'
+        self.client.chat.side_effect=[
+            json.dumps({'status':'draft','draft':'A','note':'Source closed. Therefore, Candidate B is the more faithful translation.'}),
+            json.dumps({'status':'draft','draft':'B','note':'The word closed requires fermé.'})]
+        self.assertEqual(b._adjudicate_edit(self.client,'a','French',source,raw,proposed,None,[],lambda:False)[:2],('draft',proposed))
+        self.assertIn('contradicted the conclusion',self.client.chat.call_args.args[1])
+
     def test_adjudication_repairs_truncated_json_without_inventing_candidate(self):
         source='The gate must remain closed.'
         raw='Le portail doit rester fermé.'

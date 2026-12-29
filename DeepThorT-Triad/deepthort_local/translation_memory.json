@@ -34,6 +34,10 @@
       {
         "pattern": "(?<!\\w)(?:indra|ingedra|dra\\s+in)(?!\\w)",
         "cue": "Inward movement of an object: carry or bring in; retain the directional particle in a natural target expression. Distinguish from carrying out or merely carrying."
+      },
+      {
+        "pattern": "(?<!\\w)(?:kom\\s+haal|gaan\\s+haal)(?!\\w)",
+        "cue": "The verb sequence kom haal/gaan haal indicates coming/going to fetch or collect something. Preserve the movement/action and its timing, not a generic do it."
       }
     ],
     "ca": [
@@ -196,6 +200,14 @@
       {
         "pattern": "(?<!\\w)(?:pond|ponds|waterfall|waterfalls)(?!\\w)",
         "cue": "Maintain water-body type: small standing water versus a falling stream or large artificial reservoir."
+      },
+      {
+        "pattern": "(?<!\\w)(?:nails?|screws?|hammers?)(?!\\w)",
+        "cue": "In a woodworking, construction or fastening context, a nail is a metal fastener, not a fingernail/claw, a screw is a threaded fastener, not a key, and a hammer is a tool, not a broom. Check multiple documented senses and use the surrounding objects to disambiguate."
+      },
+      {
+        "pattern": "(?<!\\w)(?:ripe|unripe|green|dried|mango(?:es|s)?|bananas?)(?!\\w)",
+        "cue": "Fruit names and ripeness or colour are independent details. Do not change ripe to dried, green to ripe, or replace the fruit with a different crop; preserve quantity and any intended recipient."
       }
     ],
     "eo": [
@@ -576,6 +588,10 @@
       {
         "pattern": "(?<!\\w)(?:lokað\\w*|lokuð\\w*|læst\\w*)(?!\\w)",
         "cue": "Lokaður is closed; læstur is locked. Do not strengthen closed into locked without further evidence."
+      },
+      {
+        "pattern": "(?<!\\w)(?:bíða|bið(?:ur|um|ið|u)?|beið|biðuð|beðið)(?!\\w)",
+        "cue": "Icelandic bíða means wait; distinguish waiting from merely standing (standa) or staying. Preserve the finite verb and its tense, using the source morphology and context."
       }
     ],
     "mr": [

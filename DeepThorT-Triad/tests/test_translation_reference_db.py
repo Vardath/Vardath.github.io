@@ -209,3 +209,16 @@ class ReferenceDatabase(TestCase):
             original=ref.morphology_hint
             with patch.object(ref,"morphology_hint",side_effect=lambda c,s,**kw:original(c,s,self.root,**kw)):
                 self.assertIn("N;NOM;PL",_lexical_review_hint("lumina",{"source_language":"la"},target="en"))
+
+    def test_short_action_not_crowded_out_by_long_nouns(self):
+        # Synthetic dictionary fixture, unrelated to acceptance sentences.
+        words=[('elephantine','noun','large animal'),('bookshelves','noun','shelves'),('sculptures','noun','statues'),('windowsills','noun','ledges'),('curtains','noun','drapes'),('sat','verb','sit in the past')]
+        def hits(code,form,*args,**kwargs):
+            for word,pos,meaning in words:
+                if word==form:return [{'head':word,'source':'https://example.invalid/'+('x'*150),'data':{'pos':pos,'senses':[{'glosses':[meaning,'alternative meaning','third meaning']}]}}]
+            return []
+        with patch.object(ref,'lookup',side_effect=hits):
+            hint=ref.translation_hint('xx','elephantine bookshelves sculptures windowsills curtains sat',self.root,max_chars=800)
+            self.assertIn('sit in the past',hint)
+            self.assertIn('drapes',hint)
+            self.assertIn('statues',hint)
