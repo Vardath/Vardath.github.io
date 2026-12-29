@@ -75,6 +75,84 @@ MINUTE_WORDS={
     'en':{'oh five':5,'five':5,'ten':10,'fifteen':15,'twenty':20,'twenty-five':25,'thirty':30,'forty':40,'forty-five':45,'fifty':50,'fifty-five':55},
     'de':{'fünf':5,'zehn':10,'fünfzehn':15,'zwanzig':20,'fünfundzwanzig':25,'dreißig':30,'vierzig':40,'fünfundvierzig':45,'fünfzig':50,'fünfundfünfzig':55},
 }
+# Written English time expressions with explicit day parts. A span is
+# normalized only when it is unambiguous, e.g. quarter to 8 in the evening.
+# Do not change quoted or metalinguistic material, dates, or durations.
+_EN_HOUR={word:i for i,word in enumerate(CLOCK_WORDS['en'].split(),1)}
+_EN_MINUTE={**MINUTE_WORDS['en'],'quarter':15,'a quarter':15}
+_EN_HOUR_PATTERN=r'(?:'+ '|'.join(_EN_HOUR)+r'|[0-9]{1,2})'
+_EN_MINUTE_PATTERN=r'(?:'+ '|'.join(sorted(_EN_MINUTE,key=len,reverse=True))+r'|[0-9]{1,2})'
+_EN_CLOCK=re.compile(
+    r'(?<!\w)(?P<cue>at|by)\s+(?:(?P<offset>half|'+_EN_MINUTE_PATTERN+
+    r')\s+(?P<relative>past|to)\s+(?P<rh>'+_EN_HOUR_PATTERN+
+    r')|(?P<h>'+_EN_HOUR_PATTERN+r')(?:(?::(?P<digits>[0-9]{2}))|(?:\s+(?P<minutes>'+
+    _EN_MINUTE_PATTERN+r"))|(?:\s+o[’']clock))?)"
+    r'\s+(?P<period>in the (?:morning|afternoon|evening)|a\.?m\.?|p\.?m\.?)(?!\w)',re.I)
+
+def explicit_english_clocks(text):
+    if not isinstance(text,str) or len(text)>2600:return []
+    def num(token,table):
+        return int(token) if token.isdigit() else table.get(token)
+    hits=[]
+    for m in _EN_CLOCK.finditer(text):
+        g={k:v.casefold() if v else v for k,v in m.groupdict().items()}
+        h=num(g['rh'] or g['h'],_EN_HOUR)
+        if not h or h>12:continue
+        if g['relative']:
+            if g['offset']=='half' and g['relative']=='to':continue
+            minute=30 if g['offset']=='half' else num(g['offset'],_EN_MINUTE)
+            if minute is None or not 1<=minute<=59:continue
+            if g['relative']=='to':
+                h=(h-1)%12 or 12
+                minute=60-minute
+        else:minute=num(g['digits'] or g['minutes'] or '0',_EN_MINUTE)
+        if minute is None or not 0<=minute<=59:continue
+        period=g['period'].replace('.','')
+        # Avoid ambiguous daypart around midnight/noon in colloquial prose.
+        if h==12 and period.startswith('in the'):continue
+        pm=period in ('pm','in the afternoon','in the evening')
+        hour=h%12+(12 if pm else 0)
+        hits.append({'form':m.group(),'clock_modulo_12':f'{h}:{minute:02d}',
+                     'clock_24h':f'{hour:02d}:{minute:02d}',
+                     'start':m.start(),'end':m.end(),'cue':m.group('cue')})
+    return hits
+
+def normalize_specialist_source(source,source_code,target_code):
+    # Use only on the recurrent low-resource routes, where ordinary time
+    # wording repeatedly caused meaning loss. Keep the exact original for
+    # review and provenance. The normalized copy is an inference input only.
+    if source_code!='en' or target_code not in ('km','ka') or not isinstance(source,str):
+        return source
+    if re.search(r"""["“”«»`]|(?<!\w)'[^']+'(?!\w)""",source) or re.search(
+        r'\b(?:quote|quoted|phrase|expression|spelled|wording|literal|verbatim)\b',source,re.I):
+        return source
+    for hit in reversed(explicit_english_clocks(source)):
+        if not re.search(r'in the (?:morning|afternoon|evening)$',hit['form'],re.I):continue
+        # Do not normalize an already numeric 24h expression.
+        source=source[:hit['start']]+hit['cue']+' '+hit['clock_24h']+source[hit['end']:]
+    return source
+
+def numeric_24h_clocks(text,code):
+    if not isinstance(text,str) or len(text)>2600:return set()
+    # No clock inference from a bare number. Khmer clock marker and Georgian
+    # hour inflections delimit numeric time; English uses an explicit at/by.
+    patterns={
+        'en':r'(?<!\w)(?:at|by)\s+(?P<h>[0-9]{1,2}):(?P<m>[0-9]{2})(?![\w:])',
+        'km':r'ម៉ោង[\s\u200b]*(?P<h>\d{1,2}):(?P<m>\d{2})(?![\d:])',
+        'ka':r'(?<![\d:])(?P<h>\d{1,2}):(?P<m>\d{2})\s*(?:საათ(?:ზე|ამდე|იდან)|ს)(?!\w)',
+    }
+    result=set()
+    for m in re.finditer(patterns.get(code,r'(?!)'),text,re.I):
+        hour,minute=int(m['h']),int(m['m'])
+        if 0<=hour<=23 and 0<=minute<=59 and (hour==0 or hour>12):
+            result.add(f'{hour:02d}:{minute:02d}')
+    return result
+
+def normalized_source_identity(source,source_code,target_code):
+    from hashlib import sha256
+    normalized=normalize_specialist_source(source,source_code,target_code)
+    return {'normalized_source_sha256':sha256(normalized.encode('utf8')).hexdigest()} if normalized!=source else {}
+
 def clock_mentions(text,code):
     code=ALIASES.get(code,code)
     if code not in CLOCK_WORDS or not isinstance(text,str) or len(text)>2600:return []
@@ -93,6 +171,8 @@ def clock_mentions(text,code):
             if h is None or not 0<=h<=23:continue
             if rule=='next half':h=(h-1)%12;mi=30
             elif rule=='past half':mi=30
+            elif rule=='quarter past':mi=15
+            elif rule=='quarter to':h=(h-1)%12;mi=45
             else:mi=number(g.get('m') or '0',MINUTE_WORDS.get(code,{}))
             if mi is None or not 0<=mi<=59:continue
             if any(m.start()<b and a<m.end() for a,b,*_ in hits):continue
@@ -107,9 +187,16 @@ def clock_mentions(text,code):
         scan(r'um\s+(?P<h>'+hour+r')\s+uhr\s+(?P<m>'+minute+r')','exact')
         scan(r'um\s+(?P<h>'+hour+r')\s+uhr','exact')
     if code=='en':
+        scan(r'at\s+(?:a\s+)?quarter\s+past\s+(?P<h>'+hour+r')','quarter past')
+        scan(r'at\s+(?:a\s+)?quarter\s+to\s+(?P<h>'+hour+r')','quarter to')
+        scan(r'at\s+(?P<m>'+minute+r')\s+past\s+(?P<h>'+hour+r')','exact')
         scan(r'at\s+half\s+past\s+(?P<h>'+hour+r')','past half')
         scan(r'at\s+(?P<h>'+hour+r')\s+(?P<m>'+minute+r')','exact')
         scan(r"at\s+(?P<h>"+hour+r")\s+o['’]clock",'exact')
+    if code=='en':
+        for exact in explicit_english_clocks(text):
+            hits=[row for row in hits if not (exact['start']<row[1] and row[0]<exact['end'])]
+            hits.append((exact['start'],exact['end'],exact['form'],exact['clock_modulo_12']))
     return [{'form':form,'clock_modulo_12':clock} for _,_,form,clock in sorted(hits)]
 
 # Only explicit date-preposition forms in languages with clear full-day
@@ -261,6 +348,7 @@ def calendar_evidence(source,language,receipt):
     if not code or not target:return None
     hits=mentions(source,code)
     clocks=clock_mentions(source,code)
+    full_clocks=[{k:x[k] for k in ('form','clock_24h')} for x in explicit_english_clocks(source)] if code=='en' else []
     restrictive=bool(code in _TEMPORAL_RESTRICT and re.search(_TEMPORAL_RESTRICT[code],_normalize(source)))
     deictic_period=bool(code in _DEICTIC_PERIOD and re.search(_DEICTIC_PERIOD[code],_normalize(source)))
     restricted=restrictive_quantity(source,code)
@@ -268,7 +356,7 @@ def calendar_evidence(source,language,receipt):
     weeks=relative_week_mentions(source,code)
     relative_days=relative_weekday_mentions(source,code)
     if not (hits or clocks or restrictive or restricted or thresholds or weeks or relative_days or deictic_period):return None
-    return {'source_weekday_lexical_candidates':hits,'explicit_weekdays':explicit_days(source,code,hits),'source_clock_candidates':clocks,'restrictive_temporal_qualifier':restrictive,'nonpresent_deictic_period':deictic_period,'restrictive_quantity_expressions':restricted,'quantitative_threshold_candidates':thresholds,'target_language_code':target,'explicit_relative_weeks':weeks,'explicit_relative_weekdays':sorted(relative_days)}
+    return {'source_weekday_lexical_candidates':hits,'explicit_weekdays':explicit_days(source,code,hits),'source_clock_candidates':clocks,'explicit_24h_clock_candidates':full_clocks,'restrictive_temporal_qualifier':restrictive,'nonpresent_deictic_period':deictic_period,'restrictive_quantity_expressions':restricted,'quantitative_threshold_candidates':thresholds,'target_language_code':target,'explicit_relative_weeks':weeks,'explicit_relative_weekdays':sorted(relative_days)}
 
 def roundtrip_fact_diagnostics(source,receipt):
     """Exact-source English diagnostic for low-resource translation candidates.
@@ -317,6 +405,13 @@ def roundtrip_fact_diagnostics(source,receipt):
     b=explicit_days(en,'en',mentions(en,'en'))
     if a and b and {x['weekday'] for x in a}!={x['weekday'] for x in b}:
         diagnostics['explicit_weekdays']={'source':a,'reverse_diagnostic':b}
+    a,b=clock_mentions(source,'en'),clock_mentions(en,'en')
+    if a and b and {x['clock_modulo_12'] for x in a}!={x['clock_modulo_12'] for x in b}:
+        diagnostics['explicit_clock_values']={'source':a,'reverse_diagnostic':b}
+    a={x['clock_24h'] for x in explicit_english_clocks(source)}|numeric_24h_clocks(source,'en')
+    b={x['clock_24h'] for x in explicit_english_clocks(en)}|numeric_24h_clocks(en,'en')
+    if a and b and a!=b:
+        diagnostics['explicit_24h_clock_values']={'source':sorted(a),'reverse_diagnostic':sorted(b)}
     # The two texts are both in English, so when a personal subject pronoun
     # is explicitly female or male in each (and not mixed), an opposite
     # pronoun is evidence to recheck the forward translation. An omitted
@@ -359,7 +454,7 @@ def review_hint(source,language,receipt):
     if not e:return hint
     return hint+('Independent offline temporal evidence (lexical candidates, not a translation): '
             +json.dumps(e,ensure_ascii=False)+'. '
-            'Check weekday context and preserve explicit weekdays and relative weeks, restrictions (only after/not until; explicit restrictive quantity or action means only that amount or action; Japanese だけを restricts the direct object, not the destination, time, instrument or recipient), numeric thresholds (inclusive boundaries are not strict comparisons), and each clock value. Clock values are modulo twelve, not an assertion about AM/PM. Do not infer a time from a name or unrelated number. ')
+            'Check weekday context and preserve explicit weekdays and relative weeks, restrictions (only after/not until; explicit restrictive quantity or action means only that amount or action; Japanese だけを restricts the direct object, not the destination, time, instrument or recipient), numeric thresholds (inclusive boundaries are not strict comparisons), and each clock value. Clock values are modulo twelve unless explicit_24h_clock_candidates gives an unambiguous daypart; preserve its 24-hour value and distinguish a duration from a clock time. Do not infer a time from a name or unrelated number. ')
 
 def conflict(source,draft,language,receipt):
     # An unchanged draft with a concrete reverse discrepancy warrants a
@@ -411,4 +506,11 @@ def conflict(source,draft,language,receipt):
     if target in EXPLICIT_DAY_CUES and {x['weekday'] for x in e['explicit_weekdays']}-b:return True
     ac={x['clock_modulo_12'] for x in e['source_clock_candidates']}
     bc={x['clock_modulo_12'] for x in clock_mentions(draft,target)}
-    return bool(ac and bc and ac!=bc)
+    if ac and bc and ac!=bc:return True
+    if source_code(receipt)=='en':
+        a={x['clock_24h'] for x in e['explicit_24h_clock_candidates']}|numeric_24h_clocks(source,'en')
+        b=numeric_24h_clocks(draft,target)
+        # An explicit target 24h value that conflicts is negative evidence.
+        # Unparsed/ambiguous target time is not itself proof of omission.
+        if len(a)==len(b)==len(ac)==1 and b-a:return True
+    return False

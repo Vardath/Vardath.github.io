@@ -67,6 +67,13 @@ def lexical_conflicts(source,target,language,receipt,*,context=None):
                         hits.append('With a motion verb, Korean 에서 marks the source/departure, not a destination. Check the place and direction.')
             contradiction(r'잡지',r'\bbooks?\b',
                           'a magazine is not a generic book',except_source=r'책|도서(?!관)',except_context=False)
+            contradiction(r'공책',r'\btextbooks?\b',
+                          'notebooks are not textbooks',except_source=r'교과서|교재',except_context=False)
+            # A continuation which leaves its subject implicit must not
+            # invent a gender for the only preceding neutral sibling.
+            if (source.count('동생')==1 or (source.count('동생')==0 and (context or '').count('동생')==1)) and not find(r'남동생|여동생|남자|여자|형제|자매|오빠|누나|언니',surrounding):
+                if find(r'\b(?:he|she|him|her|his|hers|himself|herself)\b',target):
+                    hits.append('The source has a neutral sibling antecedent; gendered English pronouns need explicit source justification.')
         elif code in ('tl','fil'):
             contradiction(r'\bkapatid\b',r'\b(?:brother|sister)(?:s)?\b',
                           'sibling does not itself specify sex; check context',
@@ -81,6 +88,16 @@ def lexical_conflicts(source,target,language,receipt,*,context=None):
             neg=find(r'\bhindi\s+pa\b',source)
             if neg and not find(r"\b(?:not|never|yet\s+to|no\s+[^.!?]{0,30}yet)\b|n['’]t\b",target):
                 hits.append(f'Source {neg.group()!r} requires negation or incomplete-aspect equivalent; check target')
+        elif code=='fr':
+            # Pièce is polysemous. Money/metal objects with a count and
+            # inscriptions are not rooms; never infer coins from pièce alone.
+            if find(r"\bpièces?\s+d['’](?:argent|or)\b|\bpièces?\s+de\s+monnaie\b",source):
+                contradiction(r"\bpièces?\s+d['’](?:argent|or)\b|\bpièces?\s+de\s+monnaie\b",r'\brooms?\b',
+                              'metal or currency objects require a contextual object sense, not rooms',
+                              except_source=r'\b(?:chambres?|salons?|salles?|pièces?\s+(?:de\s+la\s+maison|à\s+coucher))\b',except_context=False)
+            contradiction(r'\bferm(?:oir|oirs)\b',r'\blocks?\b',
+                          'a clasp or fastener is not necessarily a lock; preserve the mechanism',
+                          except_source=r'\b(?:serrures?|verrous?)\b',except_context=False)
         elif code=='tr':
             # Third-person reflexive kendisi is not inherently male/female;
             # restrict this to neutral personal context and an explicit
@@ -102,6 +119,8 @@ def lexical_conflicts(source,target,language,receipt,*,context=None):
                           'neighbor and possessives do not specify sex; check context',
                           except_source=r'\b(?:erkek|kız|kadın|adam|abi|abla|ağabey|birader|baba|anne|oğlan)\b')
         elif code=='fi':
+            contradiction(r'\bsilkkihuivi\w*\b',r'\bembroider(?:y|ies|ed)\b',
+                          'silk scarf is not embroidery',except_source=r'\b(?:kirjont|kirjail)\w*\b',except_context=False)
             contradiction(r'\bhän(?:en|elle|eltä|estä|ellä)?\b',r'\b(?:he|she|him|her|his|hers)\b',
                           'Finnish personal pronoun does not specify sex; check context',
                           except_source=r'\b(?:mies|nainen|poika|tyttö|äiti|isä|veli|sisko|sisar)\w*\b')
@@ -128,6 +147,8 @@ def lexical_conflicts(source,target,language,receipt,*,context=None):
             ):
                 contradiction(r'\b(?:pera|mapera)\b',wrong,
                               'guava fruit is not '+label,except_source=source_other,except_context=False)
+            contradiction(r'\b(?:kikapu|vikapu)\b',r'\bbags?\b','baskets are not bags',except_source=r'\b(?:mfuko|mifuko)\b',except_context=False)
+            contradiction(r'\bakabakiza\b',r'\b(?:gave|handed)\b','retained a remainder is not necessarily already gave it away',except_source=r'\b(?:alitoa|akatoa|alimpa|akampa)\b',except_context=False)
             contradiction(r'\bvinne\b',r'\b(?:five|5)\b','four is not five',
                           except_source=r'\b(?:vitano|watano|mitano|matano|tano|5)\b',except_context=False)
         elif code=='da':
@@ -198,16 +219,27 @@ def lexical_conflicts(source,target,language,receipt,*,context=None):
         contradiction(r'\bcaps?\b',r'(?<![\w\u0900-\u097f])कप(?![\w\u0900-\u097f])',
                       'cap is not a cup',except_source=r'\bcups?\b',except_context=False)
     if code=='en' and lang=='icelandic':
+        contradiction(r'\boil paintings?\b',r'\b(?:olíu)?ljósmynd\w*\b',
+                      'oil painting is not a photograph',except_source=r'\b(?:photos?|photographs?)\b',except_context=False)
         contradiction(r'\bpaintings?\b',r'\bsýning(?:in|ar|um|u|una|arnar)?\b',
                       'a physical painting is not an exhibition',
                       except_source=r'\b(?:exhibitions?|shows?|displays?)\b')
+    if code=='en' and lang=='indonesian':
+        contradiction(r'\bworn\s+tyres?\b|\bworn\s+tires?\b',r'\bban\s+(?:yang\s+)?rusak\b',
+                      'worn means worn out, not necessarily broken',except_source=r'\b(?:broken|damaged)\b',except_context=False)
+        contradiction(r'\bloose\s+switch\b',r'\blongsor\b',
+                      'loose is not a landslide or collapse',except_source=r'\b(?:collapse|landslide)\b',except_context=False)
     if code=='en' and lang=='lithuanian':
+        contradiction(r'\b(?:bread\s+rolls?|warm\s+rolls?)\b',r'\bsausain\w*\b',
+                      'bread rolls are not cookies',except_source=r'\b(?:cookies?|biscuits?)\b',except_context=False)
         # dailidės can also be genitive singular; require direct subject
         # followed by an action verb rather than a possession construction.
         contradiction(r'\b(?:the|a|one)\s+carpenter\b',r'\bdailidės\s+(?:nunešė|atnešė|nešė|padėjo|pastatė)\b',
                       'singular carpenter as subject cannot become plural carpenters',
                       except_source=r'\bcarpenters\b')
     if code=='en' and lang=='afrikaans':
+        contradiction(r'\bFriday\b',r'\bVrijdag\b',
+                      'standard Afrikaans weekday is Vrydag, not Dutch Vrijdag',except_source=r'\bVrijdag\b',except_context=False)
         contradiction(r'\bscarves?\b|\bscarf\b',r'\b(?:katoen)?hemp(?:de)?\b',
                       'a scarf is not a shirt',except_source=r'\bshirts?\b')
         contradiction(r'\b(?:a|one)\s+(?:\w+\s+){0,3}shirt\b',r"(?<!\w)(?:['’]n|een)\s+(?:\w+\s+){0,3}(?:katoen)?hemde\b",

@@ -222,7 +222,12 @@ def translate_local(base,language,source,*,source_context=None):
         return sp.decode([t for t in h if t not in ('</s>','<s>','<pad>')]).strip()
     segments=_aligned_sentences(source)
     if not segments:raise ValueError('Empty source')
-    results=tr.translate_batch([toks(s,target) for s in segments],beam_size=4,max_decoding_length=512)
+    from deepthort_local.translation_calendar_evidence import normalize_specialist_source,normalized_source_identity
+    normalized=normalize_specialist_source(source,code,target) if len(evidence)==1 else source
+    normalization=normalized_source_identity(source,code,target) if normalized!=source else {}
+    inference_segments=_aligned_sentences(normalized)
+    if len(inference_segments)!=len(segments):raise ValueError('Normalized source changed sentence alignment')
+    results=tr.translate_batch([toks(s,target) for s in inference_segments],beam_size=4,max_decoding_length=512)
     if len(results)!=len(segments) or any(not r.hypotheses for r in results):raise ValueError('Incomplete multilingual translation')
     drafts=[dec(r.hypotheses[0]) for r in results]
     if any(not d for d in drafts):raise ValueError('Empty translated sentence')
@@ -236,7 +241,7 @@ def translate_local(base,language,source,*,source_context=None):
     return dict(pair=PACK,draft=draft,source_sha256=hashlib.sha256(source.encode()).hexdigest(),
         manifest_sha256=MANIFEST_SHA256,model_sha256=FILES['model.bin'][1],license=LICENSE,
         source_language=code,source_language_candidates=list(evidence),target_language=language,backend='MADLAD-400 CTranslate2 CPU int8',
-        roundtrip=' '.join(backs),**({'source_context_sha256':context_hash} if context_hash else {}),aligned_units=[dict(source=s,draft=d,roundtrip=r) for s,d,r in zip(segments,drafts,backs,strict=True)],human_reviewed=False)
+        roundtrip=' '.join(backs),**normalization,**({'source_context_sha256':context_hash} if context_hash else {}),aligned_units=[dict(source=s,draft=d,roundtrip=r) for s,d,r in zip(segments,drafts,backs,strict=True)],human_reviewed=False)
 
 def _call(operation,language,source,cancelled=lambda:False,*,source_context=None):
     import subprocess
@@ -284,6 +289,10 @@ def checked(receipt,language,source,*,source_context=None):
         or not isinstance(receipt.get('draft'),str) or not 1<=len(receipt['draft'])<=2600
         or not isinstance(receipt.get('roundtrip'),str) or not 1<=len(receipt['roundtrip'])<=2600):
         raise ValueError('Multilingual translation receipt mismatch')
+    if 'normalized_source_sha256' in receipt:
+        from .translation_calendar_evidence import normalized_source_identity
+        if len(receipt['source_language_candidates'])!=1 or normalized_source_identity(source,receipt['source_language'],CODES.get(language))!={'normalized_source_sha256':receipt['normalized_source_sha256']}:
+            raise ValueError('Normalized inference source receipt mismatch')
     if 'source_context_sha256' in receipt and (not isinstance(source_context,str) or not 1<=len(source_context)<=420 or source not in source_context or receipt['source_context_sha256']!=hashlib.sha256(source_context.encode('utf8')).hexdigest()):raise ValueError('Contextual language evidence mismatch')
     from .book_translation import _receipt_alignment
     _receipt_alignment(source,receipt)

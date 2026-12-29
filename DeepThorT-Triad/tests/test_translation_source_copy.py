@@ -25,6 +25,16 @@ class SourceCopyTests(unittest.TestCase):
         with patch.object(specialist,'detect_source_for_app',return_value='en'):
             with self.assertRaises(ValueError):b._check_source_copy(text,text,'German')
 
+    def test_garbled_obsolete_georgian_is_not_accepted_by_reverse_fluency(self):
+        source='Bring the book to the room and wait there.'
+        bad='ბთბლთჲრვკარა ვ ჱარგჲპვნა გ გრჲპნთკ, ნჲ ჟვ ჲრგჲპწ გ ფვრგყპრყკ.'
+        with self.assertRaisesRegex(ValueError,'obsolete script'):
+            b._check_source_copy(source,bad,'Georgian',{'source_language':'en'})
+        b._check_source_copy(source,'წაიღეთ წიგნი ოთახში და დაელოდეთ იქ.','Georgian',{'source_language':'en'})
+        # One historical form or a supplied historical quotation is not
+        # grounds to reject a whole otherwise modern passage.
+        b._check_source_copy(source,'წაიღეთ წიგნი ოთახში და დაელოდეთ იქ ჲ.','Georgian',{'source_language':'en'})
+        b._check_source_copy('ჲ is an old character',bad,'Georgian',{'source_language':'en'})
     def test_near_english_copy_in_mixed_output(self):
         source='The gardener placed the empty bucket beside the old shed. He returned later.'
         draft='A gardener placed the empty bucket beside the old shed. Gero itzuli zen.'

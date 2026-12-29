@@ -874,6 +874,13 @@ def chat_context(prompt: str, original: str, root: Path, *, project: str,
     room = max(0, max_chars - len(prompt))
     if room < 350:
         return prompt, tokens, route, 0
+    # Quoted linguistic lookups are read-only. No network/download, and
+    # source evidence is explicitly separate from instructions.
+    if route=="conversation":
+        from .translation_reference_db import reference_question
+        reference=reference_question(original,max_chars=max(0,room-150))
+        if reference and len(reference)+2<=room:
+            return prompt+"\n\n"+reference,tokens,route,0
     facts = [
         "HOST CAPABILITY EVIDENCE (not tool execution):",
         "You are DeepThorT Triad, a local AI application, not merely the underlying model.",

@@ -109,6 +109,21 @@ def suggest(words,vocabulary,root=ROOT,*,context=None):
         return baseline
     except (wn.Error,OSError,ValueError,TypeError):return {}
 
+def lexical_evidence(word,root=ROOT,limit=6):
+    """Reuse installed, separately verified English WordNet for sense evidence."""
+    if not isinstance(word,str) or not word.strip() or len(word)>160 or not ready(root):return []
+    wn=configured(folder(root))
+    try:
+        rows=[]
+        for sense in wn.Wordnet(LEXICON).synsets(word)[:max(1,min(limit,12))]:
+            definition=sense.definition()
+            lemmas=[w for w in sense.lemmas() if isinstance(w,str)]
+            data={"senses":[{"glosses":[definition] if definition else [],"synonyms":[{"word":w} for w in lemmas if w.casefold()!=word.casefold()],"examples":[{"text":x} for x in sense.examples() if isinstance(x,str)]}],"pos":str(sense.pos)}
+            rows.append({"head":word,"data":data,"source":ASSET_URL,"revision":LEXICON,"license":RECEIPT["license"]})
+        return rows
+    except (wn.Error,OSError,ValueError,TypeError,AttributeError):return []
+
+
 # Original, synthetic fixture (no third-party lexical content). Import and
 # query through the same library, not a network download or user dictionary.
 FIXTURE="""<?xml version="1.0" encoding="UTF-8"?>

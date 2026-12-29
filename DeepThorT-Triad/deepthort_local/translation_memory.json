@@ -214,6 +214,14 @@
       {
         "pattern": "(?<!\\w)(?:hän|vasta)(?!\\w)",
         "cue": "Finnish hän is gender-neutral unless context establishes a named individual's gender; prefer singular they for an unspecified person. Preserve promise, future possibility and the restriction expressed by vasta (not until/only then)."
+      },
+      {
+        "pattern": "(?<!\\w)(?:asiakas|asiakka\\w*|asiakast\\w*)",
+        "cue": "ordinary customer/client noun, not a proper name or generic software user; determine case from the complete word"
+      },
+      {
+        "pattern": "(?<!\\w)silkki(?:huivi|huivin|huivia|huivilla|huivista|huiviin|huiville)(?!\\w)",
+        "cue": "silk scarf (silkki + huivi), not embroidery"
       }
     ],
     "fr": [
@@ -696,6 +704,7 @@
       "Use standard occupation spelling and preserve the role and exact task. Library catalogue creation (lập danh mục or biên mục) is not simply sorting (phân loại); preserve seniority when it is stated."
     ],
     "modern.review": [
+      "For damaged text, hold each explicit gap and adjacent clause separators outside model output, preserve exact gap markers and punctuation at joins, and independently verify all readable spans without reconstructing the missing text. Use broader context to resolve an ambiguous physical object rather than selecting an unrelated homonym.",
       "If a model echoes source text, reject that draft; review actual specialist target text on its own merits. Keep independent disagreement and incomplete output visible; do not call a response accurate merely because it is valid JSON. ",
       "When the source language has gender-neutral pronouns, kinship nouns or names, preserve unknown gender; do not add he/she or brother/sister from cultural stereotypes. Treat failed output separately from semantic review even if the raw specialist candidate looks promising.",
       "Require exact source evidence for changes to occupations, objects, actors, personal gender or named entities. Grammar fixes must not alter meaning. Preserve ambiguous actor, sex or antecedent. For incomplete output, retain the rejected draft separately and retry complete source-aligned review; expose unresolved uncertainty.",
@@ -704,14 +713,16 @@
       "When the source term is ordinary and sentence-initial capitalization resembles a personal name, classify it using source grammar and quote its actual target phrase. Do not confuse a role, common object, command, pronoun or weekday with a named person.",
       "When no trustworthy source language can be selected, consult the written language evidence, declared source language if supplied, and available specialist coverage; do not guess the language or invent new nouns.",
       "On interrupted long-document translation, retain source hash, passage index, target and model identity with each completed exchange; reuse the exact completed item on resume rather than re-executing it, and verify source and the saved native output before continuing.",
-      "When writing an indexed side-by-side report, preserve exact source line boundaries and characters, including on Windows. In multi-sentence review each candidate must address the same source span, not an adjacent sentence."
+      "When writing an indexed side-by-side report, preserve exact source line boundaries and characters, including on Windows. In multi-sentence review each candidate must address the same source span, not an adjacent sentence.",
+      "Treat a numeric-normalized inference input as a separate derived source, never overwrite the original. Preserve clock hours, minutes and AM/PM, distinguish elapsed durations and deadlines, and retain source-to-candidate provenance. A fluent reverse does not establish target-language readability."
     ],
     "target.indonesian": [
       "Use established natural Indonesian occupational terms and concrete plumbing vocabulary. Do not translate a leak as a quality of fatness or replace a professional title with a generic person.",
       "A pipe joint is sambungan pipa, not an anatomical sendi. Shut off the water means mematikan/menutup aliran air; avoid deciding, cutting the wrong object, or changing who acts.",
       "Use tukang pipa or a precise equivalent for plumber; teknisi alone is generic and loses the explicit occupation. Do not replace a precise term merely to improve surface fluency.",
       "Indonesian verbs do not obligatorily mark tense; distinguish completed past actions from ongoing or future actions by context and natural temporal or aspectual wording where necessary. Preserve singular occupational agents and completed-event contrast, without adding unrelated dates.",
-      "Both teknisi listrik and tukang listrik are natural equivalents for electrician; do not demand an unsupported correction merely for wording variation. Sentence-initial kemarin is a time adverb, not a proper name; bengkel fits workshop and garasi fits garage."
+      "Both teknisi listrik and tukang listrik are natural equivalents for electrician; do not demand an unsupported correction merely for wording variation. Sentence-initial kemarin is a time adverb, not a proper name; bengkel fits workshop and garasi fits garage.",
+      "For a loose electrical switch use saklar yang longgar; longsor is a landslide or collapse, not loose. A worn tyre is ban yang aus, not necessarily broken (rusak). Preserve lunch as makan siang instead of an invented clock time. English capitalized demonstratives in ordinary time phrases are not personal names."
     ],
     "target.malay": [
       "A human tour guide is pemandu pelancong or an equivalent human role, not panduan (guidance). Preserve action, people and destination.",
@@ -724,7 +735,8 @@
       "Use native standard adjective and comparative morphology (ouer, jonger); check lexical gender and do not add a part of the day to a weekday unless the source specifies it.",
       "Check countable noun number with indefinite articles. A singular cotton shirt is a katoenhemp; a plural hemde cannot agree with 'n as singular. Check the source count before accepting.",
       "Use the actual item noun, not a generic wool object; a scarf is a serp or halsdoek. Preserve material, singular quantity and actor; avoid duplicated indirect-object wording.",
-      "Distinguish eldest (oudste) from older (ouer) and younger (jonger); a scarf (serp or sjaal) is not a shirt (hemp). Return a physical object with teruggee where appropriate; Woensdag is standard Afrikaans Wednesday. Do not replace these accurate forms based on an erroneous reviewer explanation."
+      "Distinguish eldest (oudste) from older (ouer) and younger (jonger); a scarf (serp or sjaal) is not a shirt (hemp). Return a physical object with teruggee where appropriate; Woensdag is standard Afrikaans Wednesday. Do not replace these accurate forms based on an erroneous reviewer explanation.",
+      "Standard Afrikaans Friday is Vrydag, not Dutch Vrijdag. In a return-of-loaned-property context teruggegee is a valid past participle meaning given back; do not replace faithful vocabulary merely for stylistic reasons."
     ],
     "target.belarusian": [
       "Match adjective gender, number and case to each noun. Specifically feminine road nouns require feminine modifying adjectives, not masculine singular forms.",
@@ -781,7 +793,8 @@
       "Distinguish lunch (អាហារថ្ងៃត្រង់) from dinner (អាហារពេលល្ងាច), and a payment receipt from receiving payments. Repetitive character sequences or HTML entities are unusable; compare the intact source-aligned specialist candidate before retrying.",
       "Cross-check explicit AM/PM and minutes against Arabic or Khmer numerals; fifteen is ១៥ (ដប់ប្រាំ), not a doubled numeral expression. Reject generation loops and truncated review notes as inconclusive, but assess a complete specialist draft separately rather than treating repeated notes as translation evidence.",
       "In transport instructions distinguish an imperative directed at a passenger from a statement about the vehicle. Preserve both departure time and advance-arrival interval without inventing a vehicle as the subject of the instruction.",
-      "Normalize relative clock expressions separately before drafting: quarter past means hour plus fifteen minutes, not half past; retain AM/PM, the stated departure time, and the independent advance-arrival interval. A pier is not the bridge of a ship."
+      "Normalize relative clock expressions separately before drafting: quarter past means hour plus fifteen minutes, not half past; retain AM/PM, the stated departure time, and the independent advance-arrival interval. A pier is not the bridge of a ship.",
+      "Use source-derived explicit 24-hour values for written times, preserving the complete minutes and the distinct advance-arrival interval. In station and passenger context a coach is a vehicle (រថយន្តក្រុង), not an athletic trainer (គ្រូបង្វឹក)."
     ],
     "target.amharic": [
       "Use natural Amharic nouns rather than phonetic or mixed-script approximations for everyday objects; preserve relative age, possession, wheel position and negation. Match verb and possessive morphology to the stated actor.",
@@ -839,7 +852,8 @@
       "Check strong adjective agreement with neuter plural nouns (e.g. plural kort), proper case for motion or location, and distinguish niðri/á neðri hæð (downstairs) from neðst (at the very bottom).",
       "Preserve singular/plural of physical storage items, especially singular skápur (cabinet) versus plural skápar. Preserve the floor-level distinction using niðri or á neðri hæð when the source means downstairs; neðst means at the bottom.",
       "For static location, check preposition-governed dative with adjective and noun agreement, not nominative noun forms; preserve professional role rather than substituting a nearby occupation. If a specialist fails, compare the source-aligned fallback independently.",
-      "A painting (málverk) is a physical work, not an exhibition (sýning). Preserve the count, condition and continued location of the paintings; do not invent a named museum that is absent from the source."
+      "A painting (málverk) is a physical work, not an exhibition (sýning). Preserve the count, condition and continued location of the paintings; do not invent a named museum that is absent from the source.",
+      "An oil painting is olíumálverk, not ljósmynd or olíuljósmynd (photograph). Málverk is neuter; three paintings normally uses þrjú málverk. Preserve restoration versus reconstruction and the role of a curator (sýningarstjóri in exhibition context)."
     ],
     "modern.mr-english": [
       "In Marathi and other Indic translations, separate names from common nouns even when a proper name also has a lexical meaning. Preserve repeated object references and quantities across sentences; use contextually precise stationery terms rather than generic books or metaphorical senses.",
@@ -848,20 +862,25 @@
     "modern.fi-english": [
       "Finnish hän does not identify sex; use a natural gender-neutral English referent. Preserve the modal ability or availability expressed by ehtiä and temporal restrictions rather than converting it to simple absence.",
       "In the absence of explicit gender, Finnish hän can be rendered by singular they in an English sentence, preserving the verb’s tense and temporal restriction. Review the actual target pronoun, not a generic claim of neutrality.",
-      "Finnish compounds retain their components: villahuivi is a wool scarf, not a wild scarf; lukusali is a reading room, not a lobby. Preserve an unknown-gender hän and the restriction expressed by vasta with the time phrase."
+      "Finnish compounds retain their components: villahuivi is a wool scarf, not a wild scarf; lukusali is a reading room, not a lobby. Preserve an unknown-gender hän and the restriction expressed by vasta with the time phrase.",
+      "Finnish sentence-initial Asiakas (customer/client) and Hän (gender-neutral personal pronoun) are ordinary words. Translate them; do not protect them as names or return a Finnish paraphrase. A temporal vasta is restrictive, not merely the date."
     ],
     "modern.tr-english": [
       "Turkish sibling words and reflexive possessives do not encode sex. Use neutral English pronouns and kinship terms; a correction note that acknowledges neutral meaning must apply it in the delivered draft.",
       "A Turkish person's name alone or a third-person possessive suffix is not evidence for he/his or she/her. For an explicitly named actor, repeat the name or use natural neutral references where necessary.",
       "In third-person Turkish narrative, a name or possessive suffix alone cannot identify the owner’s sex. Translate naturally using the name or gender-neutral pronouns; preserve reciprocal person references and quantities rather than treating a neutral choice as an error.",
       "Turkish third-person verbs and kendisi do not establish personal sex. Preserve the antecedent across sentence boundaries; use a neutral English reflexive where warranted, maintaining who keeps or receives each item.",
-      "Kardeşim may be my sibling of either sex, not necessarily brother. Kendisi is reflexive/emphatic without gender. Preserve the future suffix -ecek/-acak and neutral English antecedent rather than strengthening inferred gender."
+      "Kardeşim may be my sibling of either sex, not necessarily brother. Kendisi is reflexive/emphatic without gender. Preserve the future suffix -ecek/-acak and neutral English antecedent rather than strengthening inferred gender.",
+      "English he/his/himself and she/her/herself are gendered. They/their/themselves or a repeated name can preserve an unspecified third-person gender. Turkish sentence-initial Kardeşim and İkisini are not personal names without other evidence."
     ],
     "modern.tl-english": [
       "In Tagalog, keep a borrowed object's identity and future return aspect; kapatid and niya do not specify sex. Distinguish payong (umbrella) from unrelated objects.",
       "Tagalog siya and niya are not male-specific. Preserve neutral antecedents from earlier sentences. Translate ordinary verb phrases and weekdays rather than treating capitalized sentence starts as proper names.",
       "When kapatid and niya both refer to a person whose sex is unspecified, a faithful English candidate may use sibling and singular they. Verify the possessive relationship and future return, rather than demanding a gendered choice.",
       "Resolve capitalized finite verbs as verbs unless context specifically supports a name. A library is a place, not the furniture that holds books."
+    ],
+    "modern.fr-english": [
+      "French pièce can denote a room, part or coin; use the immediate count, metal, monetary and inscription context to choose the object sense, not a generic room. Fermoir means clasp or fastener and does not by itself establish a lock. Preserve terminology across chapters."
     ],
     "modern.it-english": [
       "Italian possessive ambiguity is not resolved merely by sentence position. Preserve the possible possessor in a clearly labelled ambiguity note or a faithful neutral construction; do not select formal second person without supporting address context.",
@@ -884,22 +903,26 @@
     "modern.ko-english": [
       "Korean personal name plus 의 동생 denotes that named person's younger sibling; retain both name and relationship even when another specialist candidate omits them. Dongsaeng alone does not specify sex; avoid invented pronouns, possessors or recipients.",
       "Maintain the named person's relationship and consistent third-person agency when Korean drops later subjects. Do not shift into first person without evidence. A bare English brother/sister is no more justified than younger brother/sister when 동생 lacks explicit gender.",
-      "Check movement source and destination separately, especially 에서 with bring/come/return verbs. Preserve a count of magazines, notebooks or other publications without collapsing to generic books, and retain the neutral sibling relation and lending recipient."
+      "Check movement source and destination separately, especially 에서 with bring/come/return verbs. Preserve a count of magazines, notebooks or other publications without collapsing to generic books, and retain the neutral sibling relation and lending recipient.",
+      "Korean personal names often have two syllables; preserve all syllables (with reasonable transliteration), not only the first syllable. In a continuation with an omitted subject, maintain the established neutral sibling antecedent; changing he to she does not resolve unsupported gender. 공책 is notebook/exercise book, not a textbook; 나머지 is the remainder, not necessarily a single other item."
     ],
     "modern.sw-english": [
       "Swahili numeral concord prefixes change with noun class; -tatu denotes three and -wili/-bili two. Check the full phrase and use neutral English personal references unless sex is established.",
       "Distinguish embe/maembe (mangoes) from apples or a generic fruit. Keep the type and count of each container, what it contains, and the sold versus retained quantities tied to the right participant.",
-      "Identify sentence-initial occupations and finite verbs as words to translate, not proper names. Validate fruit names, container nouns and noun-class numerals independently, and preserve sold versus kept-for-recipient quantities and unstated human sex."
+      "Identify sentence-initial occupations and finite verbs as words to translate, not proper names. Validate fruit names, container nouns and noun-class numerals independently, and preserve sold versus kept-for-recipient quantities and unstated human sex.",
+      "For alipeleka (took/carried to), preserve destination rather than picking up from the vendor. A basket count is not a count of individual fruit. Aliuza is the finite verb sold, not a person; English must supply a contextually neutral subject rather than omit the subject in a complete declarative sentence. Kubakiza means leave/retain a remainder, not necessarily already give it away."
     ],
     "target.georgian": [
       "Check weekdays individually and preserve corrections and negative contrasts. A different day of the week is not equivalent even if an independent reverse looks fluent. Reject malformed target output.",
       "Use actual source weekday and deadline evidence, including Georgian dative inflections for dates; distinguish Monday from Tuesday and do not accept a different target weekday even if a general review model approves. Preserve separate negative and affirmative clauses.",
-      "Reject archaic-script or garbled target output if modern Georgian was requested, even when its reverse translation looks plausible. Verify weekday, numerals, AM/PM and request verb directly; return an item is not leave it in place."
+      "Reject archaic-script or garbled target output if modern Georgian was requested, even when its reverse translation looks plausible. Verify weekday, numerals, AM/PM and request verb directly; return an item is not leave it in place.",
+      "When a written clock has an explicit daypart, verify its numeric 24-hour value independently. Standard modern Georgian uses Mkhedruli; a substantial sequence of obsolete letters or garbled words is not validated by a plausible reverse translation. Check document nouns and weekday inflections against the original."
     ],
     "target.lithuanian": [
       "For bread-making context baker is kepėjas or kepėja; avoid inventions formed from unrelated cooking implements. Verify natural occupational nouns, case and each clause against the source.",
       "Translate complete occupational nouns in their real context, not related tools or homemade compounds; preserve singular agents, each concrete item carried, and the non-present deictic time expression such as that afternoon, not this afternoon.",
-      "For singular carpenter as the subject use dailidė, not plural dailidės; verify sentence-level case, since dailidės can also be singular genitive. Keep distinct tray, stool, bread, destinations and time, not generic furniture or unrelated occupations."
+      "For singular carpenter as the subject use dailidė, not plural dailidės; verify sentence-level case, since dailidės can also be singular genitive. Keep distinct tray, stool, bread, destinations and time, not generic furniture or unrelated occupations.",
+      "Dailidė is singular nominative, dailidės is plural nominative or singular genitive; do not approve dailidės as a singular direct subject. Bread rolls are bandelės, not sausainiai (cookies); a tray is padėklas, not lėkštė (plate). A single completed past action is not the habitual past in -davo."
     ]
   }
 }

@@ -1,0 +1,220 @@
+"""Optional full multilingual Wiktextract reference index, built in batches.
+
+A compressed source archive is retained intact; only relevant linguistic
+fields enter the index. The index is never presented as complete coverage of
+languages, and incomplete imports stay visibly incomplete. No network query
+or model output is treated as independently verified linguistic evidence.
+"""
+from __future__ import annotations
+from collections import Counter
+import gzip
+import hashlib
+import json
+import os
+from pathlib import Path
+import shutil
+import sqlite3
+import unicodedata
+import urllib.request
+import zlib
+
+from .translation_reference_db import linked, key, _safe_root, ROOT
+
+SOURCE_META=Path(__file__).with_name("translation_reference_full_manifest.json")
+SCHEMA=2
+BATCH=25000
+FIELDS=("word","pos","senses","forms","sounds","etymology_text","etymology_links","synonyms","antonyms","related","derived","descendants","hyponyms","hypernyms","translations","hyphenation","hyphenations","tags","coordinate_terms","abbreviations","anagrams","head_templates","etymology_templates","etymology_number","meronyms","holonyms")
+SENSE_FIELDS=("glosses","raw_glosses","tags","raw_tags","topics","examples","synonyms","antonyms","form_of","alt_of","related","translations","links","qualifier","english")
+FORM_FIELDS=("form","tags","raw_tags","source","roman")
+SOUND_FIELDS=("ipa","enpr","sampa","zh_pron","roman","tags","raw_tags","homophone","rhymes")
+
+
+def spec():
+    if not SOURCE_META.is_file():return None
+    value=json.loads(SOURCE_META.read_text(encoding="utf8"))
+    if set(value)!={"url","revision","license","attribution","sha256","bytes"}:raise ValueError("Invalid full reference source manifest")
+    return value
+
+
+def _source_valid(source, meta):
+    if linked(source) or not source.is_file() or source.stat().st_size!=meta["bytes"]:return False
+    h=hashlib.sha256()
+    with source.open("rb") as f:
+        for b in iter(lambda:f.read(1024*1024),b""):h.update(b)
+    return h.hexdigest()==meta["sha256"]
+
+
+PACK="reference-full"
+
+
+def acquire(root=ROOT):
+    """Download only configured public data; resumable source, checked hash."""
+    meta=spec()
+    if meta is None:raise ValueError("Full archive not configured")
+    root=_safe_root(root);target=root/"full-reference.source.gz";part=root/"full-reference.source.gz.part"
+    if _source_valid(target,meta):return target
+    if target.exists() or target.is_symlink() or linked(part):raise ValueError("Unexpected full source cache")
+    from .translation_reference_db import _NoRedirect
+    n=part.stat().st_size if part.is_file() else 0
+    if n>meta["bytes"]:raise ValueError("Partial full source exceeds pinned size")
+    if n<meta["bytes"]:
+        headers={"User-Agent":"Cobble local reference library"}
+        if n:headers["Range"]="bytes=%d-"%n
+        req=urllib.request.Request(meta["url"],headers=headers)
+        with urllib.request.build_opener(_NoRedirect()).open(req,timeout=120) as response:
+            if response.geturl()!=meta["url"] or not response.geturl().startswith("https://"):raise ValueError("Unexpected archive URL")
+            if n and (response.status!=206 or response.headers.get("Content-Range")!=f"bytes {n}-{meta['bytes']-1}/{meta['bytes']}"):
+                raise ValueError("Publisher did not provide exact requested byte range")
+            with part.open("ab") as out:
+                for block in iter(lambda:response.read(1024*1024),b""):
+                    n+=len(block)
+                    if n>meta["bytes"]:raise ValueError("Full source exceeds pinned size")
+                    out.write(block)
+    if not _source_valid(part,meta):raise ValueError("Full source failed verification; partial file retained")
+    if target.exists() or target.is_symlink():raise ValueError("Source cache collision")
+    os.replace(part,target)
+    return target
+
+
+def verify(root=ROOT):
+    meta=spec();db=None
+    if meta is None or not _source_valid(Path(root)/"full-reference.source.gz",meta):raise ValueError("Full source unavailable")
+    try:
+        db=_open(root)
+        if db is None:raise ValueError("Full archive index incomplete")
+        if db.execute("PRAGMA quick_check").fetchone()[0]!="ok":raise ValueError("Full reference index is corrupt")
+    finally:
+        if db is not None:db.close()
+
+
+def install_receipt(downloaded):
+    meta=spec()
+    if meta is None:raise ValueError("Full archive source not configured")
+    return {"pair":PACK,"sha256":meta["sha256"],"bytes":meta["bytes"],"downloaded":downloaded}
+
+
+def _dictionary_fields(row):
+    d={k:row[k] for k in FIELDS if k in row}
+    for name, allowed in (("forms",FORM_FIELDS),("sounds",SOUND_FIELDS),("senses",SENSE_FIELDS)):
+        if name in d and isinstance(d[name],list):
+            d[name]=[{k:v for k,v in item.items() if k in allowed} for item in d[name] if isinstance(item,dict)]
+    # The actual source archive retains fields not indexed here.
+    return d
+
+
+def _open_stage(path, meta):
+    if linked(path):raise ValueError("Linked full reference staging refused")
+    new=not path.exists()
+    db=sqlite3.connect(path)
+    db.execute("PRAGMA journal_mode=DELETE")
+    db.execute("PRAGMA synchronous=NORMAL")
+    if new:
+        db.executescript("CREATE TABLE meta(k TEXT PRIMARY KEY,v TEXT NOT NULL); CREATE TABLE language(code TEXT NOT NULL,name TEXT NOT NULL,PRIMARY KEY(code,name)) WITHOUT ROWID; CREATE TABLE entry(id INTEGER PRIMARY KEY,code TEXT NOT NULL,head TEXT NOT NULL,data BLOB NOT NULL); CREATE TABLE form(code TEXT NOT NULL,form TEXT NOT NULL,entry_id INTEGER NOT NULL,PRIMARY KEY(code,form,entry_id)) WITHOUT ROWID; CREATE TABLE stats(code TEXT NOT NULL,category TEXT NOT NULL,n INTEGER NOT NULL,PRIMARY KEY(code,category)) WITHOUT ROWID;")
+        db.executemany("INSERT INTO meta VALUES (?,?)",[("schema",str(SCHEMA)),("source",json.dumps(meta,sort_keys=True)),("lines","0"),("complete","0")]);db.commit()
+    seen=dict(db.execute("SELECT k,v FROM meta"))
+    if seen.get("schema")!=str(SCHEMA) or json.loads(seen["source"])!=meta or seen["complete"]!="0":
+        db.close();raise ValueError("Full reference staging differs from pinned source")
+    return db,int(seen["lines"])
+
+
+def build(source, root=ROOT, *, progress=None, reserve_bytes=1024**3):
+    """Resume a verified archive import, committing bounded batches.
+
+    A cancelled build resumes from the last committed line. Gzip replay to
+    that checkpoint does not insert duplicate rows. A source change is refused.
+    """
+    meta=spec()
+    if meta is None:raise ValueError("Full reference archive not configured")
+    source=Path(source);root=_safe_root(root)
+    if not _source_valid(source,meta):raise ValueError("Full archive failed pinned verification")
+    final=root/"full-reference.sqlite";stage=root/"full-reference.sqlite.part"
+    if final.exists() or final.is_symlink():
+        verify(root)
+        with sqlite3.connect(final.resolve().as_uri()+"?mode=ro&immutable=1",uri=True) as existing:
+            return int(existing.execute("SELECT v FROM meta WHERE k='lines'").fetchone()[0])
+    # A process can stop after committing the final batch and before the
+    # atomic rename. Recover only a matching, complete and intact stage.
+    if stage.is_file() and not linked(stage):
+        with sqlite3.connect(stage) as probe:
+            state=dict(probe.execute("SELECT k,v FROM meta"))
+            if state.get("complete")=="1":
+                if state.get("schema")!=str(SCHEMA) or json.loads(state["source"])!=meta or probe.execute("PRAGMA quick_check").fetchone()[0]!="ok":
+                    raise ValueError("Completed staging failed verification")
+                last=int(state["lines"])
+            else:last=None
+        if last is not None:
+            if final.exists() or final.is_symlink():raise ValueError("Full reference index collision")
+            os.replace(stage,final);return last
+    db,last=_open_stage(stage,meta)
+    stats=Counter()
+    def flush(line):
+        db.executemany("INSERT INTO stats(code,category,n) VALUES(?,?,?) ON CONFLICT(code,category) DO UPDATE SET n=n+excluded.n",[(a,b,n) for (a,b),n in stats.items()])
+        stats.clear()
+        db.execute("UPDATE meta SET v=? WHERE k='lines'",(str(line),));db.commit()
+        if progress:progress(line)
+        if shutil.disk_usage(root).free<reserve_bytes:raise OSError("Reference index storage reserve reached; progress preserved")
+    n=last
+    try:
+        with gzip.open(source,"rt",encoding="utf8") as f:
+            for n,line in enumerate(f,1):
+                if n<=last:continue
+                record=json.loads(line)
+                code=record.get("lang_code");head=record.get("word")
+                # Redirects are catalogued as such, not silently interpreted.
+                if not isinstance(code,str) or not isinstance(head,str) or not head.strip():
+                    stats[("und","non-lexical-record")]+=1
+                else:
+                    d=_dictionary_fields(record)
+                    text=json.dumps(d,ensure_ascii=False,separators=(",",":"))
+                    if len(text)>8*1024*1024:
+                        stats[(code,"oversized-record")]+=1
+                    else:
+                        name=record.get("lang",code)
+                        db.execute("INSERT OR IGNORE INTO language VALUES(?,?)",(code,name))
+                        cur=db.execute("INSERT INTO entry(code,head,data) VALUES(?,?,?)",(code,head,zlib.compress(text.encode("utf8"),1)))
+                        forms={key(head)}
+                        for form in d.get("forms",[]):
+                            w=form.get("form")
+                            if isinstance(w,str) and 0<len(w)<=240:forms.add(key(w))
+                        db.executemany("INSERT OR IGNORE INTO form VALUES(?,?,?)",[(code,w,cur.lastrowid) for w in forms if w])
+                        stats[(code,"entries")]+=1
+                        for field in FIELDS:
+                            if d.get(field):stats[(code,field)]+=1
+                if n%BATCH==0:flush(n)
+        flush(n)
+        db.execute("UPDATE meta SET v='1' WHERE k='complete'")
+        db.commit()
+        db.close();db=None
+        if final.exists() or final.is_symlink():raise ValueError("Full reference index collision")
+        os.replace(stage,final)
+        return n
+    finally:
+        if db is not None:db.close()
+
+
+def _open(root):
+    meta=spec()
+    p=Path(root)/"full-reference.sqlite"
+    if meta is None or not p.is_file() or linked(p) or linked(Path(root)):return None
+    db=sqlite3.connect(p.resolve().as_uri()+"?mode=ro&immutable=1",uri=True)
+    db.execute("PRAGMA trusted_schema=OFF")
+    state=dict(db.execute("SELECT k,v FROM meta"))
+    if state.get("schema")!=str(SCHEMA) or state.get("complete")!="1" or json.loads(state["source"])!=meta:
+        db.close();return None
+    return db
+
+
+def lookup(language,form,root=ROOT,limit=6):
+    if not language or not form or len(form)>240:return []
+    db=None
+    try:
+        db=_open(root)
+        if db is None:return []
+        meta=spec()
+        rows=db.execute("SELECT DISTINCT code FROM language WHERE code=? OR name=?",(language,language)).fetchall()
+        if len(rows)!=1:return []
+        code=rows[0][0]
+        return [{"head":h,"data":json.loads(zlib.decompress(d)),"source":meta["url"],"revision":meta["revision"],"license":meta["license"]} for h,d in db.execute("SELECT e.head,e.data FROM form f JOIN entry e ON f.entry_id=e.id WHERE f.code=? AND f.form=? LIMIT ?",(code,key(form),min(20,max(1,limit))))]
+    except (sqlite3.Error,OSError,ValueError,KeyError):return []
+    finally:
+        if db is not None:db.close()

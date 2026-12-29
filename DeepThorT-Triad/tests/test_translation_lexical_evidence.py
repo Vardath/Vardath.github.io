@@ -5,6 +5,40 @@ from deepthort_local import book_translation as b
 from deepthort_local.translation_lexical_evidence import lexical_conflicts
 
 class LexicalEvidenceTests(unittest.TestCase):
+    def test_fabric_painting_and_weekday_contrasts(self):
+        examples=[
+            ('fi','Ostin silkkihuivin.','I bought embroidery.','I bought a silk scarf.','English'),
+            ('en','They admired an oil painting.','Þau dáðust að olíuljósmynd.','Þau dáðust að olíumálverki.','Icelandic'),
+            ('en','We leave Friday.','Ons vertrek Vrijdag.','Ons vertrek Vrydag.','Afrikaans'),
+        ]
+        for code,source,bad,good,target in examples:
+            with self.subTest(target=target):
+                receipt={'source_language':code}
+                self.assertTrue(lexical_conflicts(source,bad,target,receipt))
+                self.assertFalse(lexical_conflicts(source,good,target,receipt))
+        self.assertFalse(lexical_conflicts('They compared an oil painting with a photograph.','Þau báru saman olíumálverk og ljósmynd.','Icelandic',{'source_language':'en'}))
+
+    def test_french_metal_object_and_clasp_disambiguation(self):
+        r={'source_language':'fr'}
+        self.assertTrue(lexical_conflicts("Deux pièces d'or portent une étoile.",'Two gold rooms bear a star.','English',r))
+        self.assertFalse(lexical_conflicts("Deux pièces d'or portent une étoile.",'Two gold coins bear a star.','English',r))
+        self.assertFalse(lexical_conflicts('La maison contient deux pièces.','The house contains two rooms.','English',r))
+        self.assertTrue(lexical_conflicts('Le fermoir est tordu.','The lock is twisted.','English',r))
+        self.assertFalse(lexical_conflicts('Le fermoir est tordu.','The clasp is twisted.','English',r))
+        self.assertFalse(lexical_conflicts('Le fermoir et la serrure sont cassés.','The clasp and lock are broken.','English',r))
+
+    def test_specific_occupational_and_container_review(self):
+        en={'source_language':'en'}
+        sw={'source_language':'sw'}
+        self.assertTrue(lexical_conflicts('Replace worn tires.','Ganti ban rusak.','Indonesian',en))
+        self.assertFalse(lexical_conflicts('Replace worn tires.','Ganti ban yang aus.','Indonesian',en))
+        self.assertTrue(lexical_conflicts('She baked bread rolls.','Ji kepė sausainius.','Lithuanian',en))
+        self.assertFalse(lexical_conflicts('She baked bread rolls.','Ji kepė bandeles.','Lithuanian',en))
+        self.assertTrue(lexical_conflicts('Vikapu vililetwa.','Bags were brought.','English',sw))
+        self.assertFalse(lexical_conflicts('Vikapu na mifuko.','Baskets and bags.','English',sw))
+        self.assertTrue(lexical_conflicts('Akabakiza kimoja.','They gave one away.','English',sw))
+        self.assertFalse(lexical_conflicts('Akabakiza kimoja.','They kept one.','English',sw))
+
     def test_neutral_kinship_and_explicit_gender(self):
         self.assertTrue(lexical_conflicts('Adikku sedang tidur.','My younger sister is asleep.','English',{'pair':'id-en'}))
         self.assertFalse(lexical_conflicts('Adikku sedang tidur.','My younger sibling is asleep.','English',{'pair':'id-en'}))
@@ -68,6 +102,14 @@ class LexicalEvidenceTests(unittest.TestCase):
         self.assertFalse(lexical_conflicts('Vikapu vya maembe.','Baskets of mangoes.','English',r))
         self.assertFalse(lexical_conflicts('Maembe na nyama.','Mangoes and meat.','English',r))
         self.assertFalse(lexical_conflicts('Vikapu na mafungu.','Baskets and bundles.','English',r))
+
+    def test_korean_notebook_and_implicit_subject_gender(self):
+        r={'source_language':'ko'}
+        self.assertTrue(lexical_conflicts('공책을 샀다.','They bought a textbook.','English',r))
+        self.assertFalse(lexical_conflicts('공책을 샀다.','They bought a notebook.','English',r))
+        self.assertTrue(lexical_conflicts('친구에게 줬다.','She gave it to a friend.','English',r,context='동생이 가게에 갔다.'))
+        self.assertFalse(lexical_conflicts('친구에게 줬다.','They gave it to a friend.','English',r,context='동생이 가게에 갔다.'))
+        self.assertFalse(lexical_conflicts('친구에게 줬다.','She gave it to a friend.','English',r,context='여동생이 가게에 갔다.'))
 
     def test_korean_motion_direction(self):
         r={'source_language':'ko'}

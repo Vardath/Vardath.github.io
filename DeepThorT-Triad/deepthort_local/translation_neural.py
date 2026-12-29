@@ -156,28 +156,36 @@ def translate_local(base,pack,language,source,*,source_context=None):
     if not src:raise ValueError('No admitted modern translation route')
     evidence,context_hash=broad.contextual_source_evidence(source,source_context)
     dst=target(pack,language);path=verify(base,pack);_runtime(base)
+    from deepthort_local.translation_calendar_evidence import normalize_specialist_source,normalized_source_identity
+    normalized=normalize_specialist_source(source,src,dst) if len(evidence)==1 else source
+    normalization=normalized_source_identity(source,src,dst) if normalized!=source else {}
     import torch
     with torch.inference_mode():
         if pack=='hymt3':
             from transformers import AutoTokenizer,AutoModelForCausalLM
             tokenizer=AutoTokenizer.from_pretrained(path,local_files_only=True,trust_remote_code=False)
             model=AutoModelForCausalLM.from_pretrained(path,local_files_only=True,trust_remote_code=False,use_safetensors=True,dtype=torch.bfloat16,device_map='cpu').eval()
-            draft=_infer_hymt(model,tokenizer,src,dst,source)
+            draft=_infer_hymt(model,tokenizer,src,dst,normalized)
             back=_infer_hymt(model,tokenizer,dst,src,draft)
         else:
             from transformers import AutoProcessor,AutoModelForImageTextToText,pipeline
             processor=AutoProcessor.from_pretrained(path,local_files_only=True,trust_remote_code=False)
             model=AutoModelForImageTextToText.from_pretrained(path,local_files_only=True,trust_remote_code=False,use_safetensors=True,dtype=torch.bfloat16,device_map='cpu').eval()
             pipe=pipeline('image-text-to-text',model=model,processor=processor)
-            draft=_infer_gemma(pipe,src,dst,source)
+            draft=_infer_gemma(pipe,src,dst,normalized)
             back=_infer_gemma(pipe,dst,src,draft)
     receipt=install_receipt(pack,False);receipt.pop('downloaded')
     receipt.update(draft=draft,roundtrip=back,source_sha256=hashlib.sha256(source.encode()).hexdigest(),
-        source_language=src,source_language_candidates=[src,*evidence[1:]],**({'source_context_sha256':context_hash} if context_hash else {}),target_language=language,backend=pack+' offline Transformers CPU',human_reviewed=False)
+        **normalization,source_language=src,source_language_candidates=[src,*evidence[1:]],**({'source_context_sha256':context_hash} if context_hash else {}),target_language=language,backend=pack+' offline Transformers CPU',human_reviewed=False)
     return checked(pack,receipt,language,source,source_context=source_context)
 def checked(pack,row,language,source,*,source_context=None):
     base=install_receipt(pack,False);base.pop('downloaded')
     required=set(base)|{'draft','roundtrip','source_sha256','source_language','source_language_candidates','target_language','backend','human_reviewed'}
+    if isinstance(row,dict) and 'normalized_source_sha256' in row:
+        from .translation_calendar_evidence import normalized_source_identity
+        required.add('normalized_source_sha256')
+        if len(row.get('source_language_candidates') or [])!=1 or normalized_source_identity(source,row.get('source_language'),target(pack,language))!={'normalized_source_sha256':row['normalized_source_sha256']}:
+            raise ValueError('Normalized inference source receipt mismatch')
     if isinstance(row,dict) and 'source_context_sha256' in row:
         required.add('source_context_sha256')
         if not isinstance(source_context,str) or not 1<=len(source_context)<=420 or source not in source_context or row['source_context_sha256']!=hashlib.sha256(source_context.encode('utf8')).hexdigest():raise ValueError('Contextual language evidence mismatch')

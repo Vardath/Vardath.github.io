@@ -1,6 +1,6 @@
 import hashlib,json,os,tempfile,unittest
 from pathlib import Path
-from unittest.mock import patch
+from unittest.mock import Mock,patch
 from deepthort_local import translation_neural as n
 from deepthort_local import translation_specialist_dialog as d
 
@@ -60,6 +60,38 @@ class NeuralTests(unittest.TestCase):
         self.assertEqual(n.checked(p,row,'French',source),row)
         with self.assertRaises(ValueError):n.checked(p,row,'French','The red door.')
         with self.assertRaises(ValueError):n.checked('hymt3',row,'French',source)
+    def test_normalized_receipt_stays_bound_to_original_source(self):
+        from deepthort_local.translation_calendar_evidence import normalized_source_identity
+        source='Meet at quarter past six in the evening.'
+        p='hymt3';row=n.install_receipt(p,False);row.pop('downloaded')
+        row.update(draft='A native draft.',roundtrip='Meet at 18:15.',
+                   source_sha256=hashlib.sha256(source.encode()).hexdigest(),
+                   source_language='en',source_language_candidates=['en'],target_language='Khmer',
+                   backend=p+' offline Transformers CPU',human_reviewed=False,
+                   **normalized_source_identity(source,'en','km'))
+        self.assertIn('normalized_source_sha256',row)
+        self.assertEqual(n.checked(p,row,'Khmer',source),row)
+        with self.assertRaises(ValueError):n.checked(p,dict(row,normalized_source_sha256='bad'),'Khmer',source)
+        with self.assertRaises(ValueError):n.checked(p,row,'Khmer','Meet at quarter past seven in the evening.')
+    def test_native_neural_backend_uses_normalized_clock_input(self):
+        import types,sys
+        from contextlib import nullcontext
+        fake_torch=types.SimpleNamespace(inference_mode=nullcontext,bfloat16=object())
+        model=Mock();model.eval.return_value=model
+        fake_transformers=types.SimpleNamespace(
+            AutoTokenizer=Mock(),AutoModelForCausalLM=Mock())
+        fake_transformers.AutoModelForCausalLM.from_pretrained.return_value=model
+        source='Leave at twenty-five past eight in the evening.'
+        with patch.dict(sys.modules,{'torch':fake_torch,'transformers':fake_transformers}), \
+             patch.object(n,'available',return_value='en'),patch.object(n,'verify',return_value='local'), \
+             patch.object(n,'_runtime'),patch.object(n.broad,'contextual_source_evidence',return_value=(('en',),None)), \
+             patch.object(n,'_infer_hymt',side_effect=['native draft','Leave at 20:25.']) as infer:
+            receipt=n.translate_local('.', 'hymt3','Khmer',source)
+        self.assertEqual(infer.call_args_list[0].args[-1],'Leave at 20:25.')
+        self.assertEqual(infer.call_args_list[1].args[-1],'native draft')
+        self.assertEqual(receipt['source_sha256'],hashlib.sha256(source.encode()).hexdigest())
+        self.assertEqual(receipt['normalized_source_sha256'],hashlib.sha256(b'Leave at 20:25.').hexdigest())
+
     def test_gemma_template(self):
         calls=[]
         def fake(**kw):

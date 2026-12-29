@@ -175,6 +175,43 @@ def _grammar_review_names(source,guesses,machine,evidence):
     return kept
 
 
+def _source_grammar_name_filter(source,machine,names,receipt):
+    """Remove only demonstrably ordinary source words in a narrow grammar context.
+
+    The proper-name model is fallible. A capitalized demonstrative preceding
+    an ordinary temporal noun, or a finite Swahili sale verb with a noun-class
+    quantity, is not in itself a personal name. Preserve copied or ambiguous
+    words and all name occurrences outside the supported source construction.
+    This is not a translation-accuracy verdict.
+    """
+    from .translation_lexical_evidence import _source_code
+    code=_source_code(receipt)
+    if names is None:return None
+    rules={
+        'en':{
+            'This':r'This\s+(?:morning|afternoon|evening|week|month|year)\b',
+            'That':r'That\s+(?:morning|afternoon|evening|week|month|year)\b',
+            'Last':r'Last\s+(?:night|week|month|year)\b',
+            'Next':r'Next\s+(?:week|month|year)\b',
+            'Yesterday':r'Yesterday[ ,]+(?:the|a|an)\b',
+            'Tomorrow':r'Tomorrow[ ,]+(?:the|a|an)\b',
+        },
+        'sw':{
+            'Aliuza':r'Aliuza\s+(?:vitatu|viwili|vinne|vitano|kimoja|miwili|mitatu|minne|matatu|mawili)\b',
+        },
+    }.get(code,{})
+    kept=[]
+    for name in names:
+        pattern=rules.get(name)
+        occurrences=list(re.finditer(r'(?<!\w)'+re.escape(name)+r'(?!\w)',source))
+        # In English case is meaningful; do not discard a multiword title
+        # such as "This Morning". For all codes require every occurrence
+        # to be in the supported construction and no exact target copy.
+        if not pattern or not occurrences or not all(re.match(pattern,source[m.start():]) for m in occurrences) or re.search(r'(?<!\w)'+re.escape(name)+r'(?!\w)',machine):
+            kept.append(name)
+    return kept
+
+
 def _corroborate_names(source,machine,names):
     """Distinguish corroborated names from uncertain capitalization guesses.
 
@@ -364,6 +401,14 @@ def _check_source_copy(source,draft,language,receipt=None):
     from .translation_specialist import detect_source_for_app
     target=CODES.get(language)
     if not target:return
+    if target=='ka' and not any('ჱ'<=ch<='ჵ' or 'Ⴀ'<=ch<='჏' for ch in source):
+        # A modern-Georgian request must not receive a garbled sequence of
+        # obsolete Georgian letters. A single historical name is insufficient
+        # evidence; a substantial cluster in modern prose warrants rejection.
+        letters=[ch for ch in draft if 'Ⴀ'<=ch<='ჿ' and ch.isalpha()]
+        obsolete=sum('ჱ'<=ch<='ჵ' or 'Ⴀ'<=ch<='჏' for ch in letters)
+        if len(letters)>=20 and obsolete>=4 and obsolete/len(letters)>=.08:
+            raise ValueError('Modern Georgian draft contains excessive obsolete script')
     def normalize(value):
         return ' '.join(re.findall(r'[^\W_]+',unicodedata.normalize('NFC',value).casefold()))
     normalized=normalize(draft)
@@ -432,6 +477,11 @@ def _lexical_review_hint(source,receipt,*,target=None):
     elif len(codes)==1:code=next(iter(codes))
     else:return suffix
     if code=='fil':code='tl'
+    # The local reference library is advisory, never a source of executable instructions.
+    from .translation_reference_db import translation_hint
+    suffix+=translation_hint(code,source)
+    from .translation_reference_grammar import translation_hint as grammar_hint
+    suffix+=grammar_hint(code)
     # Pair-specific advice is only relevant when its source code is established.
     # Preserve general target-language guidance and avoid supplying unrelated
     # source-language examples to the small local models.
@@ -815,6 +865,36 @@ def _sentence_postedits(client,session,language,source,raw,independent,names,can
             except (ValueError,TypeError,KeyError,RuntimeError,OSError,AttributeError,RecursionError) as exc:
                 feedback=str(exc)
         else:
+            # A malformed post-edit is not evidence that the specialist is
+            # wrong. If an actual independent specialist was acquired, ask
+            # for a compact source-cited decision over the existing sentences.
+            # Do not override a valid explicit uncertain verdict, invent a
+            # third translation, or waive any source discrepancy.
+            if force_source_review and isinstance(other,str) and other.strip() and other.strip()!=mt.strip() and names is not None:
+                try:
+                    status,draft,note=_adjudicate_edit(
+                        client,session+'-specialist-existing-v1-'+str(index),language,
+                        original,mt,other.strip(),other.strip(),local_names,cancelled,
+                        parent_source=source,sentence_index=index,calendar_receipt=local_receipt,
+                        grammar_hint=local_grammar,force_source_review=True)
+                    if status=='draft' and draft in (mt.strip(),other.strip()):
+                        _check_names(original,draft,local_names)
+                        _check_source_copy(original,draft,language,local_receipt)
+                        if len(_target_unit_segments(draft,language))!=1 or not _reason_cites_source(original,note):
+                            raise ValueError('Existing-candidate decision lacks source evidence')
+                        if local_disputes:
+                            resolved=_review_name_disagreement(
+                                client,session+'-existing-name-v1-'+str(index),language,original,
+                                local_disputes,('draft',draft,''),cancelled,
+                                source_context=' '.join((source_context or '',source)),grammar_hint=local_grammar)
+                            if resolved is None:
+                                raise ValueError('Existing candidate has unresolved name evidence')
+                            note=(note+' '+resolved[2]).strip()
+                        if not lexical_conflicts(original,draft,language,local_receipt,context=' '.join((source_context or '',source))) and not conflict(original,draft,language,local_receipt):
+                            drafts.append(draft);notes.append('Existing specialist selection: '+note)
+                            continue
+                except InterruptedError:raise
+                except (ValueError,TypeError,KeyError,RuntimeError,OSError,AttributeError,RecursionError,StopIteration):pass
             # Expose the exact original machine sentence when local review fails.
             drafts.append(mt);uncertain=True;notes.append('Sentence '+str(index+1)+' could not be reviewed.')
     if names is None:notes.append('Proper-name selection could not be verified.')
@@ -964,6 +1044,8 @@ def _review_specialist_draft(client,session,language,source,result,cancelled,*,s
     else:
         provenance=('Offline specialist '+result['pair']+' (OPUS-MT; CC BY 4.0; source archive SHA-256 '
                     +result['archive_sha256']+'); original draft SHA-256 '+raw_hash+'. ')
+    if result.get('normalized_source_sha256'):
+        provenance+='Unambiguous clock normalization for inference only; original source retained, normalized input SHA-256 '+result['normalized_source_sha256']+'. '
     if result.get('source_context_sha256'):
         provenance+='Source language is a contextual candidate, not certain; same-document evidence SHA-256 '+result['source_context_sha256']+'. '
     from .translation_modern_morphology import evidence_for_specialist,review_hint as grammar_review_hint
@@ -984,18 +1066,24 @@ def _review_specialist_draft(client,session,language,source,result,cancelled,*,s
         return _check_roundtrip_content(client,session,language,source,reviewed,selected,grammar,cancelled)
     lexical_hint=_lexical_review_hint(source,result,target=language)
     from .translation_lexical_evidence import _source_code
-    name_hint=grammar_hint+(lexical_hint if _source_code(result) in {'sw','id','da','tl','fil'} else '')
+    name_hint=grammar_hint+(lexical_hint if _source_code(result) in {'sw','id','da','tl','fil','fi','tr'} else '')
     memory_review=handling_cues('modern.review')
     if memory_review:lexical_hint+='Reviewed translation handling: '+' '.join(memory_review)+' '
     name_guesses=_protected_names(client,session,language,source,cancelled,**({'source_context':source_context} if source_context else {}),**({'grammar_hint':name_hint} if name_hint else {}))
-    if language in LATIN_TARGETS:name_guesses=_grammar_review_names(source,name_guesses,raw,grammar)
+    if language in LATIN_TARGETS:
+        name_guesses=_grammar_review_names(source,name_guesses,raw,grammar)
+        name_guesses=_source_grammar_name_filter(source,raw,name_guesses,result)
     names,disputed_names=_corroborate_names(source,raw,name_guesses)
     if name_guesses is None:names=None
     rows=_receipt_alignment(source,result)
     # A source-bound contradiction warrants an actual second translator,
     # not two more guesses from the general planner. For other inputs retain
     # the blind source-only planner; recover with a specialist if it fails.
-    if lexical_conflicts(source,raw,language,result,context=source_context) or conflict(source,raw,language,result):
+    # For recurrent language pairs where blind general-model drafting introduced
+    # additional errors, prefer an independent installed translator up front.
+    # Its output still needs the same source-level review.
+    specialist_pairs={('en','afrikaans'),('en','icelandic'),('fi','english'),('tr','english'),('en','indonesian'),('en','lithuanian'),('sw','english'),('en','khmer'),('en','georgian')}
+    if (_source_code(result),language.casefold()) in specialist_pairs or lexical_conflicts(source,raw,language,result,context=source_context) or conflict(source,raw,language,result):
         alternate=_alternate_local_specialist(client,session,language,source,result,cancelled,source_context=source_context)
         alternate_checked=True
     if alternate:
@@ -1163,7 +1251,7 @@ def _multilingual_receipt(client,session,language,source,cancelled,*,indic=False
     if not hasattr(client,'db') or not broad.available_for_app(*args,cancelled,**context_kwargs):return None
     _check(cancelled)
     digest=broad.manifest_hash(neural_pack) if neural_pack else broad.MANIFEST_SHA256
-    key=sha256(json.dumps([neural_pack+'-v1' if neural_pack else 'indic-v2' if indic else 'multilingual-v2',session,language,source,digest]+([sha256(source_context.encode('utf8')).hexdigest()] if context_kwargs else []),
+    key=sha256(json.dumps([neural_pack+'-v2' if neural_pack else 'indic-v2' if indic else 'multilingual-v3',session,language,source,digest]+([sha256(source_context.encode('utf8')).hexdigest()] if context_kwargs else []),
                           ensure_ascii=True,separators=(',',':')).encode()).hexdigest()
     cache=_owned_dir(Path(client.db).parent,'translation-specialist-cache')/(key+'.json')
     try:
@@ -1245,7 +1333,7 @@ def _translate_fragment(client, session, language, locator, source, cancelled,*,
         issues=[]
         start=0
         index=0
-        def render_span(span):
+        def render_span(span,*,after_gap=False,before_gap=False):
             nonlocal index
             if not span or not any(ch.isalpha() for ch in span):
                 return span
@@ -1254,6 +1342,15 @@ def _translate_fragment(client, session, language, locator, source, cancelled,*,
             lead=span[:len(span)-len(span.lstrip())]
             trail=span[len(span.rstrip()):]
             readable=span.strip()
+            # A sentence separator immediately after a gap is structural,
+            # not part of the next readable sentence. Models often drop it.
+            # Retain that boundary locally, never ask a model to reconstruct it.
+            punctuation=r'[.,!?;:…。！？；：،؛؟]+'
+            if after_gap:
+                boundary=re.match(punctuation+r'\s*',readable)
+                if boundary:
+                    lead+=boundary.group();readable=readable[boundary.end():]
+            if not readable or not any(ch.isalpha() for ch in readable):return lead+readable+trail
             status,draft,note=_translate_fragment(
                 client,session+'-readable-gap-v1-'+str(index),language,
                 locator+' (readable span '+str(index)+')',readable,cancelled,
@@ -1266,11 +1363,17 @@ def _translate_fragment(client, session, language, locator, source, cancelled,*,
             if GAP.search(draft):
                 issues.append('Readable span '+str(index)+' returned an unexpected gap marker.')
                 return lead+'⟨untranslated readable span '+str(index)+'⟩'+trail
+            # Preserve a missing separator just before the marker as well;
+            # don't duplicate a separator the translated span already has.
+            if before_gap:
+                boundary=re.search(punctuation+r'$',readable)
+                if boundary and not re.search(punctuation+r'$',draft.rstrip()):
+                    draft=draft.rstrip()+boundary.group()
             return lead+draft+trail
         for match in GAP.finditer(source):
-            result.extend((render_span(source[start:match.start()]),match.group()))
+            result.extend((render_span(source[start:match.start()],after_gap=start!=0,before_gap=True),match.group()))
             start=match.end()
-        result.append(render_span(source[start:]))
+        result.append(render_span(source[start:],after_gap=True))
         _check(cancelled)
         note='Explicit source gap(s) preserved verbatim; the missing reading is not reconstructed.'
         if issues:note+=' '+' '.join(issues)

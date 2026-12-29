@@ -1,0 +1,2479 @@
+{
+  "version": 1,
+  "revision": "be0cfb8d614470bc8b9d9006ddff8b921cd5c2e3",
+  "source": "https://github.com/Vuizur/Wiktionary-Dictionaries",
+  "license": "CC BY-SA 3.0 / GFDL (source README)",
+  "files": [
+    {
+      "name": "Abkhaz",
+      "code": null,
+      "file": "Abkhaz-English Wiktionary dictionary.tsv",
+      "bytes": 94322,
+      "git_blob": "a2726f3127812ee29f2c988382f5ce6e5c86162a"
+    },
+    {
+      "name": "Adyghe",
+      "code": "ady",
+      "file": "Adyghe-English Wiktionary dictionary.tsv",
+      "bytes": 1297465,
+      "git_blob": "fc7f957e66ccd950396574edc9c3031a4cfccb68"
+    },
+    {
+      "name": "Afar",
+      "code": "aa",
+      "file": "Afar-English Wiktionary dictionary.tsv",
+      "bytes": 379884,
+      "git_blob": "f7eb62ccc6353f6661c8b89ca5466bea1eae3dd7"
+    },
+    {
+      "name": "Afrikaans",
+      "code": "af",
+      "file": "Afrikaans-English Wiktionary dictionary.tsv",
+      "bytes": 360840,
+      "git_blob": "29de03ce1a0a15aaed8a0ce3db4396279475dcea"
+    },
+    {
+      "name": "Aghwan",
+      "code": "xag",
+      "file": "Aghwan-English Wiktionary dictionary.tsv",
+      "bytes": 61294,
+      "git_blob": "3c1e21ab66c1f7f88440c284623189d7b9b607ce"
+    },
+    {
+      "name": "Ainu",
+      "code": "ain",
+      "file": "Ainu-English Wiktionary dictionary.tsv",
+      "bytes": 39524,
+      "git_blob": "432aca649a172b30bff5edc4addacce753e0ef89"
+    },
+    {
+      "name": "Akkadian",
+      "code": "akk",
+      "file": "Akkadian-English Wiktionary dictionary.tsv",
+      "bytes": 113367,
+      "git_blob": "ec1c993ecb60893c8c809686a2b040122fae2268"
+    },
+    {
+      "name": "Albanian",
+      "code": "sq",
+      "file": "Albanian-English Wiktionary dictionary.tsv",
+      "bytes": 2083899,
+      "git_blob": "8c5ec78be7c0a87878b54d07c985229a01f95a20"
+    },
+    {
+      "name": "Alemannic German",
+      "code": null,
+      "file": "Alemannic German-English Wiktionary dictionary.tsv",
+      "bytes": 130212,
+      "git_blob": "2f8f4c3b70f3215decd8144a63e6a5cf80b522a5"
+    },
+    {
+      "name": "Amharic",
+      "code": "am",
+      "file": "Amharic-English Wiktionary dictionary.tsv",
+      "bytes": 84175,
+      "git_blob": "acfdca391f60305f093b2d0d2b65c7a42bc74868"
+    },
+    {
+      "name": "Amis",
+      "code": "ami",
+      "file": "Amis-English Wiktionary dictionary.tsv",
+      "bytes": 44679,
+      "git_blob": "dde6a25696d5f2e6612600cafe448830bd6ec717"
+    },
+    {
+      "name": "Ancient Greek",
+      "code": "grc",
+      "file": "Ancient Greek-English Wiktionary dictionary.tsv",
+      "bytes": 16372784,
+      "git_blob": "d5d091f01668223156a033127b7cfc196ff353f3"
+    },
+    {
+      "name": "Anguthimri",
+      "code": "awg",
+      "file": "Anguthimri-English Wiktionary dictionary.tsv",
+      "bytes": 33736,
+      "git_blob": "18fcf3c2a7d88f92b4fab059d5ccb769c8693faa"
+    },
+    {
+      "name": "Arabic",
+      "code": "ar",
+      "file": "Arabic-English Wiktionary dictionary.tsv",
+      "bytes": 16992068,
+      "git_blob": "c04fed383d2f7b48c20db5c4a5607772c19e52f6"
+    },
+    {
+      "name": "Aragonese",
+      "code": "an",
+      "file": "Aragonese-English Wiktionary dictionary.tsv",
+      "bytes": 71756,
+      "git_blob": "05090760b0eb1c65777d10ab9df98d385c02e96b"
+    },
+    {
+      "name": "Aramaic",
+      "code": "arc",
+      "file": "Aramaic-English Wiktionary dictionary.tsv",
+      "bytes": 155930,
+      "git_blob": "4f46f44148478b06a578eaf5449d44042c6ff0f3"
+    },
+    {
+      "name": "Armenian",
+      "code": "hy",
+      "file": "Armenian-English Wiktionary dictionary.tsv",
+      "bytes": 19348483,
+      "git_blob": "59e2843a0de0443e3345ebcf6efb37b5281eb01e"
+    },
+    {
+      "name": "Aromanian",
+      "code": null,
+      "file": "Aromanian-English Wiktionary dictionary.tsv",
+      "bytes": 283512,
+      "git_blob": "de442621c00ed3c0d77cd4acbf69f403dfed4331"
+    },
+    {
+      "name": "Assamese",
+      "code": "as",
+      "file": "Assamese-English Wiktionary dictionary.tsv",
+      "bytes": 3780398,
+      "git_blob": "1ca4d20634fc068da628d082b63ed8e4f2cf7445"
+    },
+    {
+      "name": "Assyrian Neo-Aramaic",
+      "code": "aii",
+      "file": "Assyrian Neo-Aramaic-English Wiktionary dictionary.tsv",
+      "bytes": 693123,
+      "git_blob": "034a6a4802a01af9d897bd90327c2299893a286c"
+    },
+    {
+      "name": "Asturian",
+      "code": "ast",
+      "file": "Asturian-English Wiktionary dictionary.tsv",
+      "bytes": 725786,
+      "git_blob": "21eadaa7ade7dd5bd3fee267709b7f1dd4970cf4"
+    },
+    {
+      "name": "Avar",
+      "code": null,
+      "file": "Avar-English Wiktionary dictionary.tsv",
+      "bytes": 55580,
+      "git_blob": "005881d9ce0da9c2998ea51d283c862fb778f9c2"
+    },
+    {
+      "name": "Azerbaijani",
+      "code": "az",
+      "file": "Azerbaijani-English Wiktionary dictionary.tsv",
+      "bytes": 12956028,
+      "git_blob": "fd8dbb11f4ea667b6df6180d4735423d9a3d501d"
+    },
+    {
+      "name": "Balinese",
+      "code": "ban",
+      "file": "Balinese-English Wiktionary dictionary.tsv",
+      "bytes": 63372,
+      "git_blob": "be2de51f4f562ef2c412cc61d39d52696598ea97"
+    },
+    {
+      "name": "Baluchi",
+      "code": "bal",
+      "file": "Baluchi-English Wiktionary dictionary.tsv",
+      "bytes": 25071,
+      "git_blob": "83688704a14f84af05ac72cd2699989d6386eea8"
+    },
+    {
+      "name": "Bambara",
+      "code": "bm",
+      "file": "Bambara-English Wiktionary dictionary.tsv",
+      "bytes": 45580,
+      "git_blob": "541a1ef50f0376680115c4a0e26471797985d307"
+    },
+    {
+      "name": "Bashkir",
+      "code": "ba",
+      "file": "Bashkir-English Wiktionary dictionary.tsv",
+      "bytes": 582187,
+      "git_blob": "690c78f0bb85571738b21551c84e772c87b97ae7"
+    },
+    {
+      "name": "Basque",
+      "code": "eu",
+      "file": "Basque-English Wiktionary dictionary.tsv",
+      "bytes": 1641658,
+      "git_blob": "14ab3823dc7e075606f298aa186eb63dacf046f6"
+    },
+    {
+      "name": "Bavarian",
+      "code": "bar",
+      "file": "Bavarian-English Wiktionary dictionary.tsv",
+      "bytes": 27758,
+      "git_blob": "f190e84e7df5cb7e962f1144e9ebd57a306ab2e4"
+    },
+    {
+      "name": "Belarusian",
+      "code": "be",
+      "file": "Belarusian-English Wiktionary dictionary.tsv",
+      "bytes": 978608,
+      "git_blob": "6c02bba51c7243b93b56b9bccd249626c7df3f1b"
+    },
+    {
+      "name": "Bengali",
+      "code": "bn",
+      "file": "Bengali-English Wiktionary dictionary.tsv",
+      "bytes": 1287102,
+      "git_blob": "01fa8dda347d2bb57f5d224c65e42b289c246449"
+    },
+    {
+      "name": "Bikol Central",
+      "code": null,
+      "file": "Bikol Central-English Wiktionary dictionary.tsv",
+      "bytes": 367711,
+      "git_blob": "96d4e4a361d33e64e0869f9180edd8310afb3b57"
+    },
+    {
+      "name": "Bourguignon",
+      "code": null,
+      "file": "Bourguignon-English Wiktionary dictionary.tsv",
+      "bytes": 57535,
+      "git_blob": "ebf2185f571ba24a5e2884f94c02cb2ffa0aca40"
+    },
+    {
+      "name": "Breton",
+      "code": "br",
+      "file": "Breton-English Wiktionary dictionary.tsv",
+      "bytes": 122014,
+      "git_blob": "fb50a10f6a8e448865316f8b5fd2460ece2e0b3d"
+    },
+    {
+      "name": "Brunei Malay",
+      "code": null,
+      "file": "Brunei Malay-English Wiktionary dictionary.tsv",
+      "bytes": 32123,
+      "git_blob": "5369a2e59ecd4453344014c13afbb67d62771de4"
+    },
+    {
+      "name": "Bulgarian",
+      "code": "bg",
+      "file": "Bulgarian-English Wiktionary dictionary.tsv",
+      "bytes": 4054814,
+      "git_blob": "9fdbd99fe886e7a957246f0c63ef8d4ef95df1ac"
+    },
+    {
+      "name": "Burmese",
+      "code": "my",
+      "file": "Burmese-English Wiktionary dictionary.tsv",
+      "bytes": 593094,
+      "git_blob": "6d9bca0a49f6b9c57c5ce5a0e4beb6f8cf4d6466"
+    },
+    {
+      "name": "Buryat",
+      "code": null,
+      "file": "Buryat-English Wiktionary dictionary.tsv",
+      "bytes": 34653,
+      "git_blob": "45c13471f2c7f2b14d467def1b95bdf5461f95a3"
+    },
+    {
+      "name": "Cahuilla",
+      "code": "chl",
+      "file": "Cahuilla-English Wiktionary dictionary.tsv",
+      "bytes": 36686,
+      "git_blob": "a6916b35a4401237477e996a1b233bbb6a3c8895"
+    },
+    {
+      "name": "Cantonese",
+      "code": "yue",
+      "file": "Cantonese-English Wiktionary dictionary.tsv",
+      "bytes": 409255,
+      "git_blob": "f96a4f94985b1c24bd1ae0da3f45f6c966ef9aa0"
+    },
+    {
+      "name": "Cebuano",
+      "code": "ceb",
+      "file": "Cebuano-English Wiktionary dictionary.tsv",
+      "bytes": 1284275,
+      "git_blob": "1cf0a7fddc702049fbc037d7f63fbc4f92156674"
+    },
+    {
+      "name": "Central Atlas Tamazight",
+      "code": "tzm",
+      "file": "Central Atlas Tamazight-English Wiktionary dictionary.tsv",
+      "bytes": 46404,
+      "git_blob": "34f3ac6993e932b2f2b0bc452f39b074651d1255"
+    },
+    {
+      "name": "Central Franconian",
+      "code": null,
+      "file": "Central Franconian-English Wiktionary dictionary.tsv",
+      "bytes": 88169,
+      "git_blob": "f1124ade17133f3f0bde300c1cdf9d5e7da3f30a"
+    },
+    {
+      "name": "Central Huasteca Nahuatl",
+      "code": "nch",
+      "file": "Central Huasteca Nahuatl-English Wiktionary dictionary.tsv",
+      "bytes": 42382,
+      "git_blob": "f4e889510b07f07a4ca573518c6b0816cf575b38"
+    },
+    {
+      "name": "Central Nahuatl",
+      "code": "nhn",
+      "file": "Central Nahuatl-English Wiktionary dictionary.tsv",
+      "bytes": 93322,
+      "git_blob": "7e985b12687a3d9dbe376b576055f4167d502de9"
+    },
+    {
+      "name": "Chechen",
+      "code": "ce",
+      "file": "Chechen-English Wiktionary dictionary.tsv",
+      "bytes": 64068,
+      "git_blob": "606a1d72ba04a65f523998ef904e4d143fbb7b80"
+    },
+    {
+      "name": "Cherokee",
+      "code": "chr",
+      "file": "Cherokee-English Wiktionary dictionary.tsv",
+      "bytes": 150318,
+      "git_blob": "b6d00059015a549138a2b8adce7ba05a5f1723ac"
+    },
+    {
+      "name": "Chichewa",
+      "code": "ny",
+      "file": "Chichewa-English Wiktionary dictionary.tsv",
+      "bytes": 47839,
+      "git_blob": "fc7b5e9ab95f0d9b9b28fe917c226965582a3b52"
+    },
+    {
+      "name": "Chickasaw",
+      "code": "cic",
+      "file": "Chickasaw-English Wiktionary dictionary.tsv",
+      "bytes": 82017,
+      "git_blob": "ac526a0b1fc73a4a12167485db339bd445f617f5"
+    },
+    {
+      "name": "Chinese",
+      "code": "zh",
+      "file": "Chinese-English Wiktionary dictionary.tsv",
+      "bytes": 14940546,
+      "git_blob": "9635d5d2039381e4a664a34e6a55b3176a910918"
+    },
+    {
+      "name": "Choctaw",
+      "code": "cho",
+      "file": "Choctaw-English Wiktionary dictionary.tsv",
+      "bytes": 41017,
+      "git_blob": "75dfa34e10a4553864e8f8a1bd04be93382451d1"
+    },
+    {
+      "name": "Chuukese",
+      "code": "chk",
+      "file": "Chuukese-English Wiktionary dictionary.tsv",
+      "bytes": 43397,
+      "git_blob": "7abfbe94fc46f68871d8e64f71d2c0ed0d598d51"
+    },
+    {
+      "name": "Chuvash",
+      "code": "cv",
+      "file": "Chuvash-English Wiktionary dictionary.tsv",
+      "bytes": 71122,
+      "git_blob": "7c5793e389557fbffcd8d6e8938f2583a2910279"
+    },
+    {
+      "name": "Cimbrian",
+      "code": "cim",
+      "file": "Cimbrian-English Wiktionary dictionary.tsv",
+      "bytes": 444930,
+      "git_blob": "daf6cf7162577189c5b4f25ac8e9b5917f607213"
+    },
+    {
+      "name": "Classical Nahuatl",
+      "code": "nci",
+      "file": "Classical Nahuatl-English Wiktionary dictionary.tsv",
+      "bytes": 206385,
+      "git_blob": "1ea0ff2ad6e02aa235207de293c149ab4b031699"
+    },
+    {
+      "name": "Classical Syriac",
+      "code": "syc",
+      "file": "Classical Syriac-English Wiktionary dictionary.tsv",
+      "bytes": 895171,
+      "git_blob": "413db9701eacf99607994442ae930200651754b8"
+    },
+    {
+      "name": "Coptic",
+      "code": "cop",
+      "file": "Coptic-English Wiktionary dictionary.tsv",
+      "bytes": 2971409,
+      "git_blob": "0c3d5cc3afdd46cf93ef7c59d141fcc1dc68540f"
+    },
+    {
+      "name": "Cornish",
+      "code": "kw",
+      "file": "Cornish-English Wiktionary dictionary.tsv",
+      "bytes": 106646,
+      "git_blob": "0d3029d6fd3bf4ac33b40991a81af24ae84ea2f7"
+    },
+    {
+      "name": "Corsican",
+      "code": "co",
+      "file": "Corsican-English Wiktionary dictionary.tsv",
+      "bytes": 65317,
+      "git_blob": "c80d888260b65d867799939d4fe8ed2be6ef8a92"
+    },
+    {
+      "name": "Crimean Tatar",
+      "code": "crh",
+      "file": "Crimean Tatar-English Wiktionary dictionary.tsv",
+      "bytes": 318307,
+      "git_blob": "951d9d482424a6c6c6c8bfc724451d842eb2944d"
+    },
+    {
+      "name": "Czech",
+      "code": "cs",
+      "file": "Czech-English Wiktionary dictionary.tsv",
+      "bytes": 5216118,
+      "git_blob": "4cc1d86db3b35026527ebdeeab94d0a43f5ba22d"
+    },
+    {
+      "name": "Dalmatian",
+      "code": "dlm",
+      "file": "Dalmatian-English Wiktionary dictionary.tsv",
+      "bytes": 63612,
+      "git_blob": "b36686ca20ef1865af0dddbd65d3f206cf24f7c7"
+    },
+    {
+      "name": "Danish",
+      "code": "da",
+      "file": "Danish-English Wiktionary dictionary.tsv",
+      "bytes": 2117338,
+      "git_blob": "3145825a199f6452885e2e23cfc3ab5a08f8ac6a"
+    },
+    {
+      "name": "Dhivehi",
+      "code": "dv",
+      "file": "Dhivehi-English Wiktionary dictionary.tsv",
+      "bytes": 98085,
+      "git_blob": "8976c9add8106ee552fa8b51d108fee071a313a2"
+    },
+    {
+      "name": "Dupaningan Agta",
+      "code": null,
+      "file": "Dupaningan Agta-English Wiktionary dictionary.tsv",
+      "bytes": 39988,
+      "git_blob": "1ab8f042e9d941bdcde2e2f33d76f72485b1f18e"
+    },
+    {
+      "name": "East Central German",
+      "code": null,
+      "file": "East Central German-English Wiktionary dictionary.tsv",
+      "bytes": 59872,
+      "git_blob": "3049ed87bc6187b8164e01e12ce0707b5b70462d"
+    },
+    {
+      "name": "Eastern Huasteca Nahuatl",
+      "code": "nhe",
+      "file": "Eastern Huasteca Nahuatl-English Wiktionary dictionary.tsv",
+      "bytes": 31175,
+      "git_blob": "1d17e82977d89817ba9e8c2425d6ae9abcda7cbe"
+    },
+    {
+      "name": "Eastern Mari",
+      "code": "mhr",
+      "file": "Eastern Mari-English Wiktionary dictionary.tsv",
+      "bytes": 49074,
+      "git_blob": "b04ad7a2bca2f1df8cd5a14783b8c78ec3ba2c66"
+    },
+    {
+      "name": "Egyptian Arabic",
+      "code": "arz",
+      "file": "Egyptian Arabic-English Wiktionary dictionary.tsv",
+      "bytes": 80374,
+      "git_blob": "61fdcc293c7608a6537b2366029887a918c3c440"
+    },
+    {
+      "name": "Emilian",
+      "code": "egl",
+      "file": "Emilian-English Wiktionary dictionary.tsv",
+      "bytes": 46357,
+      "git_blob": "5470e24a1cfb2734ace778ce4657b796dd59f2c9"
+    },
+    {
+      "name": "English",
+      "code": "en",
+      "file": "English-English Wiktionary dictionary.tsv",
+      "bytes": 68278284,
+      "git_blob": "6bab3c5d69b49d6fc4837b3edcf616ec7ca8cd9a"
+    },
+    {
+      "name": "Erzya",
+      "code": "myv",
+      "file": "Erzya-English Wiktionary dictionary.tsv",
+      "bytes": 63759,
+      "git_blob": "17967630eea4f0189f5526e62da18f4ea3da4c67"
+    },
+    {
+      "name": "Esperanto",
+      "code": "eo",
+      "file": "Esperanto-English Wiktionary dictionary.tsv",
+      "bytes": 3063217,
+      "git_blob": "92b50c346c1794ac44d4d1c4c898515060394240"
+    },
+    {
+      "name": "Estonian",
+      "code": "et",
+      "file": "Estonian-English Wiktionary dictionary.tsv",
+      "bytes": 2310809,
+      "git_blob": "ffa41d9ccb1b6f5c9802c4a81175b014572fc9c8"
+    },
+    {
+      "name": "Evenki",
+      "code": "evn",
+      "file": "Evenki-English Wiktionary dictionary.tsv",
+      "bytes": 39793,
+      "git_blob": "cbdf80cdc4bbcb286129b52b6f8be966728a9d9f"
+    },
+    {
+      "name": "Ewe",
+      "code": "ee",
+      "file": "Ewe-English Wiktionary dictionary.tsv",
+      "bytes": 33144,
+      "git_blob": "7d057120a33e67db29177865ba31106ae44af9f6"
+    },
+    {
+      "name": "Faroese",
+      "code": "fo",
+      "file": "Faroese-English Wiktionary dictionary.tsv",
+      "bytes": 789538,
+      "git_blob": "cc78c6bb1f315c324e3573775e74a285e12286ab"
+    },
+    {
+      "name": "Fijian",
+      "code": "fj",
+      "file": "Fijian-English Wiktionary dictionary.tsv",
+      "bytes": 29960,
+      "git_blob": "514e63a3a9ed558fc8698e02d81921131573b2ca"
+    },
+    {
+      "name": "Franco-Provençal",
+      "code": null,
+      "file": "Franco-Provençal-English Wiktionary dictionary.tsv",
+      "bytes": 99875,
+      "git_blob": "674b373f7ed321c1d55675d8f990eb94aa47113e"
+    },
+    {
+      "name": "French",
+      "code": "fr",
+      "file": "French-English Wiktionary dictionary.tsv",
+      "bytes": 13789152,
+      "git_blob": "d45016f3d545b559cbea8fe3f3dd9cd0782ef612"
+    },
+    {
+      "name": "Friulian",
+      "code": "fur",
+      "file": "Friulian-English Wiktionary dictionary.tsv",
+      "bytes": 207930,
+      "git_blob": "d6cc8c662c69537cfc7dac2a91b4dfda5d5b943f"
+    },
+    {
+      "name": "Fula",
+      "code": null,
+      "file": "Fula-English Wiktionary dictionary.tsv",
+      "bytes": 67328,
+      "git_blob": "9ddd345be96eabd30c4ddf0ccbc4131c2e6de8a2"
+    },
+    {
+      "name": "Galician",
+      "code": "gl",
+      "file": "Galician-English Wiktionary dictionary.tsv",
+      "bytes": 2626160,
+      "git_blob": "ed7fadac88660055d47753a2e2f9d117bc014ee3"
+    },
+    {
+      "name": "Gamilaraay",
+      "code": "kld",
+      "file": "Gamilaraay-English Wiktionary dictionary.tsv",
+      "bytes": 34383,
+      "git_blob": "e872431ff0cbdf6345a2ff00a4f4f1161037d52a"
+    },
+    {
+      "name": "Garo",
+      "code": "grt",
+      "file": "Garo-English Wiktionary dictionary.tsv",
+      "bytes": 61278,
+      "git_blob": "94fc47eef8c41a3d7a190efdde5f8ff6d9510793"
+    },
+    {
+      "name": "Ge'ez",
+      "code": "gez",
+      "file": "Ge'ez-English Wiktionary dictionary.tsv",
+      "bytes": 36414,
+      "git_blob": "de773597bcb5652581e1c4b3445820e9409061cf"
+    },
+    {
+      "name": "Georgian",
+      "code": "ka",
+      "file": "Georgian-English Wiktionary dictionary.tsv",
+      "bytes": 13620760,
+      "git_blob": "288d524ecef0b90a1c6cda253d8b5008ea4ada6d"
+    },
+    {
+      "name": "German Low German",
+      "code": null,
+      "file": "German Low German-English Wiktionary dictionary.tsv",
+      "bytes": 89248,
+      "git_blob": "0c282049e7ec89b581e47f61cdf3f4be7f6720b0"
+    },
+    {
+      "name": "German",
+      "code": "de",
+      "file": "German-English Wiktionary dictionary.tsv",
+      "bytes": 26926953,
+      "git_blob": "5bf0ffa0b4396e3b18ee39ca3d5a08ddce83d068"
+    },
+    {
+      "name": "Gothic",
+      "code": "got",
+      "file": "Gothic-English Wiktionary dictionary.tsv",
+      "bytes": 4876044,
+      "git_blob": "4af6a3dad55aca722c0ed484759206f00e9f0db3"
+    },
+    {
+      "name": "Greek",
+      "code": "el",
+      "file": "Greek-English Wiktionary dictionary.tsv",
+      "bytes": 10412484,
+      "git_blob": "e2cd276abfe3d382bd25c8c3caae267054af3303"
+    },
+    {
+      "name": "Greenlandic",
+      "code": null,
+      "file": "Greenlandic-English Wiktionary dictionary.tsv",
+      "bytes": 212834,
+      "git_blob": "1463c5a3818cbe7b43de41676851c2542b088f3b"
+    },
+    {
+      "name": "Guaraní",
+      "code": "gn",
+      "file": "Guaraní-English Wiktionary dictionary.tsv",
+      "bytes": 151699,
+      "git_blob": "d85671e10adb5e7df27aba17471ff45e38c22211"
+    },
+    {
+      "name": "Gujarati",
+      "code": "gu",
+      "file": "Gujarati-English Wiktionary dictionary.tsv",
+      "bytes": 474157,
+      "git_blob": "807917c6b58a15f806f42028dfd91b517ca5fbc9"
+    },
+    {
+      "name": "Gulf Arabic",
+      "code": "afb",
+      "file": "Gulf Arabic-English Wiktionary dictionary.tsv",
+      "bytes": 67795,
+      "git_blob": "9c3d030321d1cc21aca6a20fa388a74a986d29f7"
+    },
+    {
+      "name": "Haitian Creole",
+      "code": "ht",
+      "file": "Haitian Creole-English Wiktionary dictionary.tsv",
+      "bytes": 70756,
+      "git_blob": "b3cec2e5ccbeca394ec9dca5852ac44b1f6ebd9b"
+    },
+    {
+      "name": "Hausa",
+      "code": "ha",
+      "file": "Hausa-English Wiktionary dictionary.tsv",
+      "bytes": 151405,
+      "git_blob": "e8327b0ce22aa4815488b22fbe7cfab9d2bfade6"
+    },
+    {
+      "name": "Hawaiian",
+      "code": "haw",
+      "file": "Hawaiian-English Wiktionary dictionary.tsv",
+      "bytes": 156751,
+      "git_blob": "069561e27027296608d5bb97285ace09e497b641"
+    },
+    {
+      "name": "Hebrew",
+      "code": "he",
+      "file": "Hebrew-English Wiktionary dictionary.tsv",
+      "bytes": 2259776,
+      "git_blob": "7ae92e7d82879b9756147422ba997426e00ecc49"
+    },
+    {
+      "name": "Hijazi Arabic",
+      "code": "acw",
+      "file": "Hijazi Arabic-English Wiktionary dictionary.tsv",
+      "bytes": 99522,
+      "git_blob": "c57b477e97f23853ea536ff4e858f23ac360ea93"
+    },
+    {
+      "name": "Hiligaynon",
+      "code": "hil",
+      "file": "Hiligaynon-English Wiktionary dictionary.tsv",
+      "bytes": 116825,
+      "git_blob": "1afa8677ba7f2e4122758748dc39d616c8b5eaa7"
+    },
+    {
+      "name": "Hindi",
+      "code": "hi",
+      "file": "Hindi-English Wiktionary dictionary.tsv",
+      "bytes": 6730147,
+      "git_blob": "ee98899335ac51823128efddea0b8e916ff85e35"
+    },
+    {
+      "name": "Hungarian",
+      "code": "hu",
+      "file": "Hungarian-English Wiktionary dictionary.tsv",
+      "bytes": 25579889,
+      "git_blob": "cd34f089d9747b7476e58c56061571a25ea1c409"
+    },
+    {
+      "name": "Hunsrik",
+      "code": "hrx",
+      "file": "Hunsrik-English Wiktionary dictionary.tsv",
+      "bytes": 84490,
+      "git_blob": "cef31fcdca8ac0a9325155d845aea82bdabd0d81"
+    },
+    {
+      "name": "Iban",
+      "code": "iba",
+      "file": "Iban-English Wiktionary dictionary.tsv",
+      "bytes": 40473,
+      "git_blob": "ea6b1e92ad181befa868ad793e490aab1290651f"
+    },
+    {
+      "name": "Icelandic",
+      "code": "is",
+      "file": "Icelandic-English Wiktionary dictionary.tsv",
+      "bytes": 4061575,
+      "git_blob": "f2bb87bd7810e9f8869e27d34f48a57e9f89363b"
+    },
+    {
+      "name": "Ido",
+      "code": "io",
+      "file": "Ido-English Wiktionary dictionary.tsv",
+      "bytes": 1012597,
+      "git_blob": "37c029a0b0cd6389a262e58451ffd85c8e7ab512"
+    },
+    {
+      "name": "Ilocano",
+      "code": "ilo",
+      "file": "Ilocano-English Wiktionary dictionary.tsv",
+      "bytes": 55955,
+      "git_blob": "3cfce6dfc3ca4bfc840995b3d8c04bfbaa5f4c11"
+    },
+    {
+      "name": "Inari Sami",
+      "code": "smn",
+      "file": "Inari Sami-English Wiktionary dictionary.tsv",
+      "bytes": 101004,
+      "git_blob": "36d6bceb208133c0065d479e7ecac9c15a5c76a4"
+    },
+    {
+      "name": "Indonesian",
+      "code": "id",
+      "file": "Indonesian-English Wiktionary dictionary.tsv",
+      "bytes": 1840404,
+      "git_blob": "f863220322250ee65805f18dac389a8da04ef36e"
+    },
+    {
+      "name": "Ingrian",
+      "code": "izh",
+      "file": "Ingrian-English Wiktionary dictionary.tsv",
+      "bytes": 229235,
+      "git_blob": "c749fe2d200343a0c78e3b1ba68278642f6120b7"
+    },
+    {
+      "name": "Interlingua",
+      "code": null,
+      "file": "Interlingua-English Wiktionary dictionary.tsv",
+      "bytes": 211853,
+      "git_blob": "ff65056b652308106df61c3ebc877d5cbb9e281a"
+    },
+    {
+      "name": "Inupiaq",
+      "code": "ik",
+      "file": "Inupiaq-English Wiktionary dictionary.tsv",
+      "bytes": 39473,
+      "git_blob": "c4d79dc2e5bc69faf6a49a010690684a59b4279e"
+    },
+    {
+      "name": "Irish",
+      "code": "ga",
+      "file": "Irish-English Wiktionary dictionary.tsv",
+      "bytes": 6336816,
+      "git_blob": "511b2de9c5001bb7f32b3454afcebdba45fedab2"
+    },
+    {
+      "name": "Italian",
+      "code": "it",
+      "file": "Italian-English Wiktionary dictionary.tsv",
+      "bytes": 22084360,
+      "git_blob": "34eab0d1b13cddd103bdcb05c909cf37307ed857"
+    },
+    {
+      "name": "Japanese",
+      "code": "ja",
+      "file": "Japanese-English Wiktionary dictionary.tsv",
+      "bytes": 23273529,
+      "git_blob": "62b994554d6887ab1004620b94695bef979e3703"
+    },
+    {
+      "name": "Javanese",
+      "code": "jv",
+      "file": "Javanese-English Wiktionary dictionary.tsv",
+      "bytes": 153528,
+      "git_blob": "aece20e858b867d399d7bd803f877eb7eae28bbe"
+    },
+    {
+      "name": "Jeju",
+      "code": null,
+      "file": "Jeju-English Wiktionary dictionary.tsv",
+      "bytes": 78385,
+      "git_blob": "7a47b994f06c5ae7e389d65b05cfd6d98f2db95c"
+    },
+    {
+      "name": "Kabardian",
+      "code": "kbd",
+      "file": "Kabardian-English Wiktionary dictionary.tsv",
+      "bytes": 171407,
+      "git_blob": "6b3001740afd0a7d8b9adcd7f44b3d2195a839be"
+    },
+    {
+      "name": "Kabuverdianu",
+      "code": "kea",
+      "file": "Kabuverdianu-English Wiktionary dictionary.tsv",
+      "bytes": 65198,
+      "git_blob": "896c53e6ce54692ce919a5c2484b927eab010158"
+    },
+    {
+      "name": "Kalasha",
+      "code": "kls",
+      "file": "Kalasha-English Wiktionary dictionary.tsv",
+      "bytes": 28389,
+      "git_blob": "14334f10101904ce321be73b6cfd08e3e1db2eee"
+    },
+    {
+      "name": "Kannada",
+      "code": "kn",
+      "file": "Kannada-English Wiktionary dictionary.tsv",
+      "bytes": 240694,
+      "git_blob": "8849d1948f57996ae725193ab5ca9be0aaf7c959"
+    },
+    {
+      "name": "Kapampangan",
+      "code": null,
+      "file": "Kapampangan-English Wiktionary dictionary.tsv",
+      "bytes": 38890,
+      "git_blob": "3d14e84581298aadea08e3608630a87a3eb18209"
+    },
+    {
+      "name": "Karao",
+      "code": "kyj",
+      "file": "Karao-English Wiktionary dictionary.tsv",
+      "bytes": 51125,
+      "git_blob": "763ae5cb1158a170ca5ee67418ee80f9769152cb"
+    },
+    {
+      "name": "Karelian",
+      "code": "krl",
+      "file": "Karelian-English Wiktionary dictionary.tsv",
+      "bytes": 95309,
+      "git_blob": "f68ae05484d09cd9b898463c140f97951498f971"
+    },
+    {
+      "name": "Kashmiri",
+      "code": "ks",
+      "file": "Kashmiri-English Wiktionary dictionary.tsv",
+      "bytes": 142302,
+      "git_blob": "dd384231bb6d0b9e620850c1dedfbaddd236dbef"
+    },
+    {
+      "name": "Kashubian",
+      "code": "csb",
+      "file": "Kashubian-English Wiktionary dictionary.tsv",
+      "bytes": 57676,
+      "git_blob": "5d6df09c5511f29a1fe82f7402ba172768be6a71"
+    },
+    {
+      "name": "Kavalan",
+      "code": "ckv",
+      "file": "Kavalan-English Wiktionary dictionary.tsv",
+      "bytes": 44379,
+      "git_blob": "fa3fb3b450321fe284ae2ca485e3594191249abd"
+    },
+    {
+      "name": "Kazakh",
+      "code": "kk",
+      "file": "Kazakh-English Wiktionary dictionary.tsv",
+      "bytes": 1817794,
+      "git_blob": "bd9c163b8cce8a95f889bb8febed446edd6787ca"
+    },
+    {
+      "name": "Khmer",
+      "code": "km",
+      "file": "Khmer-English Wiktionary dictionary.tsv",
+      "bytes": 875630,
+      "git_blob": "981eb45d34bc1ba2420b4ffd8cb62a63881a7f49"
+    },
+    {
+      "name": "Kikuyu",
+      "code": "ki",
+      "file": "Kikuyu-English Wiktionary dictionary.tsv",
+      "bytes": 86668,
+      "git_blob": "d6d24d2185fe50c08a56baa14a6daee3eea79700"
+    },
+    {
+      "name": "Komi-Zyrian",
+      "code": "kpv",
+      "file": "Komi-Zyrian-English Wiktionary dictionary.tsv",
+      "bytes": 2991200,
+      "git_blob": "e0ddc3517f5d5425b771c9fdc7b844d66a1ad9f3"
+    },
+    {
+      "name": "Konkani",
+      "code": null,
+      "file": "Konkani-English Wiktionary dictionary.tsv",
+      "bytes": 57614,
+      "git_blob": "ef6823db31eb4ecac8ddf5ff6e5f0a92453abb69"
+    },
+    {
+      "name": "Korean",
+      "code": "ko",
+      "file": "Korean-English Wiktionary dictionary.tsv",
+      "bytes": 7668380,
+      "git_blob": "383d46cb57e1fbe711b50908216d03021e5dac3b"
+    },
+    {
+      "name": "Kumyk",
+      "code": "kum",
+      "file": "Kumyk-English Wiktionary dictionary.tsv",
+      "bytes": 1022752,
+      "git_blob": "aaa3bef96608e34f82ced9fca4a144225adc0180"
+    },
+    {
+      "name": "Kyrgyz",
+      "code": "ky",
+      "file": "Kyrgyz-English Wiktionary dictionary.tsv",
+      "bytes": 1053028,
+      "git_blob": "59c69fa43aa367962a0291721b75255d96301ce3"
+    },
+    {
+      "name": "Ladin",
+      "code": "lld",
+      "file": "Ladin-English Wiktionary dictionary.tsv",
+      "bytes": 152517,
+      "git_blob": "b00c30cc7f8f07c1789187c064e82013048b29d9"
+    },
+    {
+      "name": "Ladino",
+      "code": "lad",
+      "file": "Ladino-English Wiktionary dictionary.tsv",
+      "bytes": 107667,
+      "git_blob": "00d8833841ae485f8b6c2aa17a148ca35260151b"
+    },
+    {
+      "name": "Lakota",
+      "code": "lkt",
+      "file": "Lakota-English Wiktionary dictionary.tsv",
+      "bytes": 33518,
+      "git_blob": "0dccf4e8e958d869f7ce5c293c684121e98207f3"
+    },
+    {
+      "name": "Lao",
+      "code": "lo",
+      "file": "Lao-English Wiktionary dictionary.tsv",
+      "bytes": 181241,
+      "git_blob": "64e25573d431ee7ef4868a38cd4d7d7e25717905"
+    },
+    {
+      "name": "Latgalian",
+      "code": "ltg",
+      "file": "Latgalian-English Wiktionary dictionary.tsv",
+      "bytes": 52282,
+      "git_blob": "bae3332ec030fa2a73f712127a1110ba681dc6a4"
+    },
+    {
+      "name": "Latin",
+      "code": "la",
+      "file": "Latin-English Wiktionary dictionary.tsv",
+      "bytes": 25516118,
+      "git_blob": "90401f6997349ef2f4c9e31163375e760331201c"
+    },
+    {
+      "name": "Latvian",
+      "code": "lv",
+      "file": "Latvian-English Wiktionary dictionary.tsv",
+      "bytes": 6881471,
+      "git_blob": "7e0eae5e234381ed9292b0042fae76e64332ad28"
+    },
+    {
+      "name": "Laz",
+      "code": "lzz",
+      "file": "Laz-English Wiktionary dictionary.tsv",
+      "bytes": 82133,
+      "git_blob": "ba61fc7d64977b5f27250fdb76590941fd22f67a"
+    },
+    {
+      "name": "Ligurian",
+      "code": "lij",
+      "file": "Ligurian-English Wiktionary dictionary.tsv",
+      "bytes": 108265,
+      "git_blob": "31756949c69e257942c9352da433ab4c30d53078"
+    },
+    {
+      "name": "Limburgish",
+      "code": "li",
+      "file": "Limburgish-English Wiktionary dictionary.tsv",
+      "bytes": 91035,
+      "git_blob": "5eefde9137605eb2f3352fac4f7dd67cf4cde902"
+    },
+    {
+      "name": "Lindu",
+      "code": null,
+      "file": "Lindu-English Wiktionary dictionary.tsv",
+      "bytes": 32176,
+      "git_blob": "e036f89dd80fca269448026fa88c63d8b03346b1"
+    },
+    {
+      "name": "Lingala",
+      "code": "ln",
+      "file": "Lingala-English Wiktionary dictionary.tsv",
+      "bytes": 26312,
+      "git_blob": "138a78dc4b93f41224ce7b213b9a5df41594f190"
+    },
+    {
+      "name": "Lithuanian",
+      "code": "lt",
+      "file": "Lithuanian-English Wiktionary dictionary.tsv",
+      "bytes": 3771610,
+      "git_blob": "37b5322de9cab55e545f675164c5146cd29fefca"
+    },
+    {
+      "name": "Livonian",
+      "code": null,
+      "file": "Livonian-English Wiktionary dictionary.tsv",
+      "bytes": 109588,
+      "git_blob": "4c35efbf42d167d223700a2b9fc629d1b07b5f31"
+    },
+    {
+      "name": "Livvi",
+      "code": "olo",
+      "file": "Livvi-English Wiktionary dictionary.tsv",
+      "bytes": 60690,
+      "git_blob": "e6b1ce2e2c581645ec1acfb76782f96b72940afd"
+    },
+    {
+      "name": "Lombard",
+      "code": "lmo",
+      "file": "Lombard-English Wiktionary dictionary.tsv",
+      "bytes": 37545,
+      "git_blob": "495181696bd84666816153f0a5562afc58b24986"
+    },
+    {
+      "name": "Louisiana Creole French",
+      "code": null,
+      "file": "Louisiana Creole French-English Wiktionary dictionary.tsv",
+      "bytes": 30888,
+      "git_blob": "3920a6939fdbd549308949287a8a8218ddd31782"
+    },
+    {
+      "name": "Low German",
+      "code": "nds",
+      "file": "Low German-English Wiktionary dictionary.tsv",
+      "bytes": 101276,
+      "git_blob": "872f93b1ada1e204b16a440499eee4c5aeb8d0fb"
+    },
+    {
+      "name": "Lower Sorbian",
+      "code": "dsb",
+      "file": "Lower Sorbian-English Wiktionary dictionary.tsv",
+      "bytes": 263805,
+      "git_blob": "e9660c39b30681ccbfd54ba67e8ba934237cde00"
+    },
+    {
+      "name": "Lule Sami",
+      "code": "smj",
+      "file": "Lule Sami-English Wiktionary dictionary.tsv",
+      "bytes": 243703,
+      "git_blob": "0a6789d653f787df9288037c1003925fe5c6af28"
+    },
+    {
+      "name": "Lushootseed",
+      "code": "lut",
+      "file": "Lushootseed-English Wiktionary dictionary.tsv",
+      "bytes": 50838,
+      "git_blob": "ab70e8c0b0c51b813a009fcd380cd3e1af75b0ea"
+    },
+    {
+      "name": "Luxembourgish",
+      "code": "lb",
+      "file": "Luxembourgish-English Wiktionary dictionary.tsv",
+      "bytes": 642384,
+      "git_blob": "2a93ebe0719bd599587678acfb6a6985dd1f3849"
+    },
+    {
+      "name": "Lü",
+      "code": "khb",
+      "file": "Lü-English Wiktionary dictionary.tsv",
+      "bytes": 35485,
+      "git_blob": "a07c73eddbc06e8ab77309551a359658ff835215"
+    },
+    {
+      "name": "Macedonian",
+      "code": "mk",
+      "file": "Macedonian-English Wiktionary dictionary.tsv",
+      "bytes": 41172603,
+      "git_blob": "1d2ee981b753beed355ddb851968421907424bac"
+    },
+    {
+      "name": "Magahi",
+      "code": "mag",
+      "file": "Magahi-English Wiktionary dictionary.tsv",
+      "bytes": 59890,
+      "git_blob": "c1e6e6acbd0d36b2c1b68dcc80d9c40e9b9cda71"
+    },
+    {
+      "name": "Makasar",
+      "code": "mak",
+      "file": "Makasar-English Wiktionary dictionary.tsv",
+      "bytes": 37435,
+      "git_blob": "e7bfda2287475d606630be19865f8636ec707859"
+    },
+    {
+      "name": "Malagasy",
+      "code": "mg",
+      "file": "Malagasy-English Wiktionary dictionary.tsv",
+      "bytes": 222947,
+      "git_blob": "36b7a730eea191d8361daa902ae5248a770f092f"
+    },
+    {
+      "name": "Malay",
+      "code": "ms",
+      "file": "Malay-English Wiktionary dictionary.tsv",
+      "bytes": 808373,
+      "git_blob": "e8df32da247edb5f45ad1cc7da1afe4a169e419c"
+    },
+    {
+      "name": "Malayalam",
+      "code": "ml",
+      "file": "Malayalam-English Wiktionary dictionary.tsv",
+      "bytes": 645409,
+      "git_blob": "b6b3eb691b82628a42472c8170a119399bae8c61"
+    },
+    {
+      "name": "Maltese",
+      "code": "mt",
+      "file": "Maltese-English Wiktionary dictionary.tsv",
+      "bytes": 791452,
+      "git_blob": "ce595260036526c2906eb4ad76f43aeb39f5c3d2"
+    },
+    {
+      "name": "Manchu",
+      "code": "mnc",
+      "file": "Manchu-English Wiktionary dictionary.tsv",
+      "bytes": 322819,
+      "git_blob": "2d101be2fcd6e9b47ca75bb380e594d7a3e0c650"
+    },
+    {
+      "name": "Mandarin",
+      "code": "cmn",
+      "file": "Mandarin-English Wiktionary dictionary.tsv",
+      "bytes": 8311396,
+      "git_blob": "bb6d96da41953d52d64e050b2c2dee783a72d8c9"
+    },
+    {
+      "name": "Manx",
+      "code": "gv",
+      "file": "Manx-English Wiktionary dictionary.tsv",
+      "bytes": 508498,
+      "git_blob": "af12d1225a149151af01e9fbf71dddfdfbdccaf2"
+    },
+    {
+      "name": "Maori",
+      "code": "mi",
+      "file": "Maori-English Wiktionary dictionary.tsv",
+      "bytes": 129185,
+      "git_blob": "0f54632d569e43d13c85cfe167e8fb91ce48e9b0"
+    },
+    {
+      "name": "Mapudungun",
+      "code": "arn",
+      "file": "Mapudungun-English Wiktionary dictionary.tsv",
+      "bytes": 85482,
+      "git_blob": "e5a23537f2bee52e3b8f35901ce8fa34b9d4a3dd"
+    },
+    {
+      "name": "Maquiritari",
+      "code": "mch",
+      "file": "Maquiritari-English Wiktionary dictionary.tsv",
+      "bytes": 117030,
+      "git_blob": "1579c0ec2e8b82f5c66acf71600f9950400dc6c4"
+    },
+    {
+      "name": "Maranao",
+      "code": "mrw",
+      "file": "Maranao-English Wiktionary dictionary.tsv",
+      "bytes": 44961,
+      "git_blob": "482f72050c7d808a60b4a2e8df55096f78c32873"
+    },
+    {
+      "name": "Marathi",
+      "code": "mr",
+      "file": "Marathi-English Wiktionary dictionary.tsv",
+      "bytes": 200556,
+      "git_blob": "40469347caa0979d1e7c4979df944a1e2b401096"
+    },
+    {
+      "name": "Marshallese",
+      "code": "mh",
+      "file": "Marshallese-English Wiktionary dictionary.tsv",
+      "bytes": 85480,
+      "git_blob": "bcb309ce72b5f04c5dbcf61c32b5d68dacbc6f8a"
+    },
+    {
+      "name": "Mauritian Creole",
+      "code": null,
+      "file": "Mauritian Creole-English Wiktionary dictionary.tsv",
+      "bytes": 52783,
+      "git_blob": "25c4af23cc2e883de5b2f76f6e11940df120dbcd"
+    },
+    {
+      "name": "Middle Armenian",
+      "code": "axm",
+      "file": "Middle Armenian-English Wiktionary dictionary.tsv",
+      "bytes": 32388,
+      "git_blob": "f2a5c39046534e3a1c9c4e65d82d9dc44758c6a2"
+    },
+    {
+      "name": "Middle Dutch",
+      "code": null,
+      "file": "Middle Dutch-English Wiktionary dictionary.tsv",
+      "bytes": 174835,
+      "git_blob": "179373e05ceb916f8abe6e968037b66b6919667c"
+    },
+    {
+      "name": "Middle English",
+      "code": "enm",
+      "file": "Middle English-English Wiktionary dictionary.tsv",
+      "bytes": 1701721,
+      "git_blob": "4197b86c1dbec3a304347d54ece1e8657b88d8af"
+    },
+    {
+      "name": "Middle French",
+      "code": "frm",
+      "file": "Middle French-English Wiktionary dictionary.tsv",
+      "bytes": 796629,
+      "git_blob": "ad9b91712602d3d071a0fee23c966becb0a13741"
+    },
+    {
+      "name": "Middle Irish",
+      "code": "mga",
+      "file": "Middle Irish-English Wiktionary dictionary.tsv",
+      "bytes": 40302,
+      "git_blob": "69a092e3b5e7c9a41d0c9ff2980a417eb0ba81e6"
+    },
+    {
+      "name": "Middle Korean",
+      "code": null,
+      "file": "Middle Korean-English Wiktionary dictionary.tsv",
+      "bytes": 99831,
+      "git_blob": "05ca7cea0c1a05009524910469f7fd24eb08169f"
+    },
+    {
+      "name": "Min Nan",
+      "code": null,
+      "file": "Min Nan-English Wiktionary dictionary.tsv",
+      "bytes": 42978,
+      "git_blob": "656b88220b4e5361f559110b35a16abf56765184"
+    },
+    {
+      "name": "Mingrelian",
+      "code": "xmf",
+      "file": "Mingrelian-English Wiktionary dictionary.tsv",
+      "bytes": 63193,
+      "git_blob": "2fe72d01327774cd906875b1fb06ee70958c3fca"
+    },
+    {
+      "name": "Mirandese",
+      "code": "mwl",
+      "file": "Mirandese-English Wiktionary dictionary.tsv",
+      "bytes": 25667,
+      "git_blob": "b819c6d8101053dfdc096405e7a34d7cacd7a52f"
+    },
+    {
+      "name": "Mohawk",
+      "code": "moh",
+      "file": "Mohawk-English Wiktionary dictionary.tsv",
+      "bytes": 35043,
+      "git_blob": "d483831698aedf936650880cafaa6246516989e3"
+    },
+    {
+      "name": "Moksha",
+      "code": "mdf",
+      "file": "Moksha-English Wiktionary dictionary.tsv",
+      "bytes": 321438,
+      "git_blob": "0f1ad1fa1414545482bfa28716414ebaf3151e75"
+    },
+    {
+      "name": "Mon",
+      "code": "mnw",
+      "file": "Mon-English Wiktionary dictionary.tsv",
+      "bytes": 110550,
+      "git_blob": "ab2022104fc10761c36963ffe12528e7d9e9c287"
+    },
+    {
+      "name": "Mongolian",
+      "code": "mn",
+      "file": "Mongolian-English Wiktionary dictionary.tsv",
+      "bytes": 834435,
+      "git_blob": "1195ac422a685b7236e1ca2a8b99277202bf90ba"
+    },
+    {
+      "name": "Moroccan Arabic",
+      "code": "ary",
+      "file": "Moroccan Arabic-English Wiktionary dictionary.tsv",
+      "bytes": 193234,
+      "git_blob": "fc637591a5e5d775215c53a46aeff846e2a287c2"
+    },
+    {
+      "name": "Nanai",
+      "code": "gld",
+      "file": "Nanai-English Wiktionary dictionary.tsv",
+      "bytes": 31630,
+      "git_blob": "a37a99198921130afdded496620078ac0c350e32"
+    },
+    {
+      "name": "Navajo",
+      "code": "nv",
+      "file": "Navajo-English Wiktionary dictionary.tsv",
+      "bytes": 621097,
+      "git_blob": "4b10841bc46c62239c4dd272c8cec6a3d6f917bc"
+    },
+    {
+      "name": "Neapolitan",
+      "code": "nap",
+      "file": "Neapolitan-English Wiktionary dictionary.tsv",
+      "bytes": 76290,
+      "git_blob": "4e54a90ecec6ea5e4448bb995af9d1a7c48d3e6f"
+    },
+    {
+      "name": "Nivkh",
+      "code": null,
+      "file": "Nivkh-English Wiktionary dictionary.tsv",
+      "bytes": 35375,
+      "git_blob": "dbfa9b0c708604e67199be575fb0722afb8b483e"
+    },
+    {
+      "name": "Norman",
+      "code": null,
+      "file": "Norman-English Wiktionary dictionary.tsv",
+      "bytes": 615438,
+      "git_blob": "ce49eee61dd76dfc3a1e2091e155c89c62d8b815"
+    },
+    {
+      "name": "North Frisian",
+      "code": null,
+      "file": "North Frisian-English Wiktionary dictionary.tsv",
+      "bytes": 83582,
+      "git_blob": "ed0f5d49f70992a30e408bb705adbc846fdff99d"
+    },
+    {
+      "name": "Northern Kurdish",
+      "code": "kmr",
+      "file": "Northern Kurdish-English Wiktionary dictionary.tsv",
+      "bytes": 542827,
+      "git_blob": "3d86bdbccb2bb1bb17a27bca2aa390c4ff7d15b9"
+    },
+    {
+      "name": "Northern Ndebele",
+      "code": null,
+      "file": "Northern Ndebele-English Wiktionary dictionary.tsv",
+      "bytes": 27652,
+      "git_blob": "01d756fe073d0fd142f9a77f125f8e05fdcd6d40"
+    },
+    {
+      "name": "Northern Sami",
+      "code": "se",
+      "file": "Northern Sami-English Wiktionary dictionary.tsv",
+      "bytes": 1572080,
+      "git_blob": "6146b50ceea455fd7cae4cea7651bd18ecf969d5"
+    },
+    {
+      "name": "Norwegian Bokmål",
+      "code": "nb",
+      "file": "Norwegian Bokmål-English Wiktionary dictionary.tsv",
+      "bytes": 2343824,
+      "git_blob": "d19868327dc61af95c0a8a39223777c8a7e6a09f"
+    },
+    {
+      "name": "Norwegian Nynorsk",
+      "code": "nn",
+      "file": "Norwegian Nynorsk-English Wiktionary dictionary.tsv",
+      "bytes": 2304594,
+      "git_blob": "17f6874391fca1a4c169df1120e13beb34fc123b"
+    },
+    {
+      "name": "Norwegian",
+      "code": "no",
+      "file": "Norwegian-English Wiktionary dictionary.tsv",
+      "bytes": 41811,
+      "git_blob": "c228d82f17e92424c5dda98e07f20e8290c60130"
+    },
+    {
+      "name": "Occitan",
+      "code": "oc",
+      "file": "Occitan-English Wiktionary dictionary.tsv",
+      "bytes": 843520,
+      "git_blob": "8dae75d2f733ed468334c511b7910d73cc6f8a72"
+    },
+    {
+      "name": "Ojibwe",
+      "code": null,
+      "file": "Ojibwe-English Wiktionary dictionary.tsv",
+      "bytes": 155541,
+      "git_blob": "373047465022bcbbf95f1f88dbb09a3d1845e29f"
+    },
+    {
+      "name": "Okinawan",
+      "code": null,
+      "file": "Okinawan-English Wiktionary dictionary.tsv",
+      "bytes": 66604,
+      "git_blob": "69f8e233a8cd2e39387ba2eca440b350af647618"
+    },
+    {
+      "name": "Old Armenian",
+      "code": null,
+      "file": "Old Armenian-English Wiktionary dictionary.tsv",
+      "bytes": 2036114,
+      "git_blob": "e99eefd4e767144d54aa44ba45dbdadf3d4783b2"
+    },
+    {
+      "name": "Old Church Slavonic",
+      "code": "cu",
+      "file": "Old Church Slavonic-English Wiktionary dictionary.tsv",
+      "bytes": 851245,
+      "git_blob": "9808f241a1b11cf54e9c861efbbcc86a0a7a6e2d"
+    },
+    {
+      "name": "Old Dutch",
+      "code": "odt",
+      "file": "Old Dutch-English Wiktionary dictionary.tsv",
+      "bytes": 62657,
+      "git_blob": "570cfc51d5a64e36f5305c4faedd5299ef8e0f2a"
+    },
+    {
+      "name": "Old East Slavic",
+      "code": null,
+      "file": "Old East Slavic-English Wiktionary dictionary.tsv",
+      "bytes": 67203,
+      "git_blob": "197564d2e728fa1ebefd8f63b98734a9c0cadfbd"
+    },
+    {
+      "name": "Old English",
+      "code": "ang",
+      "file": "Old English-English Wiktionary dictionary.tsv",
+      "bytes": 1449844,
+      "git_blob": "0488a8920e6dc2bc4fdfb054d59f50f480d19790"
+    },
+    {
+      "name": "Old French",
+      "code": "fro",
+      "file": "Old French-English Wiktionary dictionary.tsv",
+      "bytes": 1740790,
+      "git_blob": "741dbf6c445c9293e389395e9f0190d6375dc4fc"
+    },
+    {
+      "name": "Old Frisian",
+      "code": "ofs",
+      "file": "Old Frisian-English Wiktionary dictionary.tsv",
+      "bytes": 35456,
+      "git_blob": "54af93a0943f708b1830db92e1bcf913e1d9b5cf"
+    },
+    {
+      "name": "Old Georgian",
+      "code": "oge",
+      "file": "Old Georgian-English Wiktionary dictionary.tsv",
+      "bytes": 44449,
+      "git_blob": "caf680ee0ef4b82fe9e2470d67fa75b872e472a6"
+    },
+    {
+      "name": "Old High German",
+      "code": "goh",
+      "file": "Old High German-English Wiktionary dictionary.tsv",
+      "bytes": 141287,
+      "git_blob": "7774220d23667163ae09aed6883a2205cc3030eb"
+    },
+    {
+      "name": "Old Irish",
+      "code": "sga",
+      "file": "Old Irish-English Wiktionary dictionary.tsv",
+      "bytes": 357813,
+      "git_blob": "ca60632ea39eebda89443a228408a2ce5d06240a"
+    },
+    {
+      "name": "Old Japanese",
+      "code": "ojp",
+      "file": "Old Japanese-English Wiktionary dictionary.tsv",
+      "bytes": 59077,
+      "git_blob": "4caf41ea9ee10c9a1cfa5dbe9450a6b620bd6107"
+    },
+    {
+      "name": "Old Javanese",
+      "code": null,
+      "file": "Old Javanese-English Wiktionary dictionary.tsv",
+      "bytes": 36463,
+      "git_blob": "5b48c999d46387943424e1dae74cedc6bbc12942"
+    },
+    {
+      "name": "Old Norse",
+      "code": "non",
+      "file": "Old Norse-English Wiktionary dictionary.tsv",
+      "bytes": 784736,
+      "git_blob": "0af4c71a14e9b6fd1c9d8b15362e0a2bc235b49e"
+    },
+    {
+      "name": "Old Occitan",
+      "code": null,
+      "file": "Old Occitan-English Wiktionary dictionary.tsv",
+      "bytes": 35394,
+      "git_blob": "2db06fdc97b084314035778e62988f88f8b086c8"
+    },
+    {
+      "name": "Old Polish",
+      "code": null,
+      "file": "Old Polish-English Wiktionary dictionary.tsv",
+      "bytes": 47403,
+      "git_blob": "cfa0a81461a8224c022cc5259f6cc5d23d9894a1"
+    },
+    {
+      "name": "Old Portuguese",
+      "code": null,
+      "file": "Old Portuguese-English Wiktionary dictionary.tsv",
+      "bytes": 46273,
+      "git_blob": "fad35089622ce6e19049f3b6ec9b4fe7b5a0c397"
+    },
+    {
+      "name": "Old Saxon",
+      "code": "osx",
+      "file": "Old Saxon-English Wiktionary dictionary.tsv",
+      "bytes": 220664,
+      "git_blob": "6359d73b46917f81914d15096ad91ffcdbc614bb"
+    },
+    {
+      "name": "Old Spanish",
+      "code": "osp",
+      "file": "Old Spanish-English Wiktionary dictionary.tsv",
+      "bytes": 43360,
+      "git_blob": "72471c341c3d3e8afbf35f49381b6d25587f4a4e"
+    },
+    {
+      "name": "Old Swedish",
+      "code": null,
+      "file": "Old Swedish-English Wiktionary dictionary.tsv",
+      "bytes": 145297,
+      "git_blob": "682d47d6013e673c48e3764afc6482c5f3927570"
+    },
+    {
+      "name": "Oriya",
+      "code": null,
+      "file": "Oriya-English Wiktionary dictionary.tsv",
+      "bytes": 43314,
+      "git_blob": "b1326c9139be3fe73c2acc07e3be064e65b3e12a"
+    },
+    {
+      "name": "Oromo",
+      "code": "om",
+      "file": "Oromo-English Wiktionary dictionary.tsv",
+      "bytes": 54325,
+      "git_blob": "265e3823d51b381486a31a582ed5a341e4407663"
+    },
+    {
+      "name": "Ossetian",
+      "code": "os",
+      "file": "Ossetian-English Wiktionary dictionary.tsv",
+      "bytes": 62870,
+      "git_blob": "8d779bf06acb10b14c0e39a0707c8d9586e091df"
+    },
+    {
+      "name": "Ottoman Turkish",
+      "code": null,
+      "file": "Ottoman Turkish-English Wiktionary dictionary.tsv",
+      "bytes": 346421,
+      "git_blob": "f084f9b3c14605407713921f6ac33976b0ac91ca"
+    },
+    {
+      "name": "Pali",
+      "code": "pi",
+      "file": "Pali-English Wiktionary dictionary.tsv",
+      "bytes": 606589,
+      "git_blob": "6901d3f0f4958544fce7b2d3b9ae7d3f954a4d94"
+    },
+    {
+      "name": "Papiamentu",
+      "code": null,
+      "file": "Papiamentu-English Wiktionary dictionary.tsv",
+      "bytes": 45229,
+      "git_blob": "a114c450fd645ea37cb5a979796a513ebedc9a81"
+    },
+    {
+      "name": "Pashto",
+      "code": "ps",
+      "file": "Pashto-English Wiktionary dictionary.tsv",
+      "bytes": 302800,
+      "git_blob": "f056ca805c37472fe578cbff5983e42c3654fff3"
+    },
+    {
+      "name": "Pennsylvania German",
+      "code": "pdc",
+      "file": "Pennsylvania German-English Wiktionary dictionary.tsv",
+      "bytes": 94894,
+      "git_blob": "9ec6cb48f35320c4ff804a0933340e751a0e42b2"
+    },
+    {
+      "name": "Persian",
+      "code": "fa",
+      "file": "Persian-English Wiktionary dictionary.tsv",
+      "bytes": 3534910,
+      "git_blob": "b9e7509a89a84842fdec78d276df30292c49a260"
+    },
+    {
+      "name": "Phalura",
+      "code": "phl",
+      "file": "Phalura-English Wiktionary dictionary.tsv",
+      "bytes": 199706,
+      "git_blob": "9c5dd1b8e1ae6a189a1b96b5aa9429ca1a04b358"
+    },
+    {
+      "name": "Phuthi",
+      "code": null,
+      "file": "Phuthi-English Wiktionary dictionary.tsv",
+      "bytes": 87803,
+      "git_blob": "f413505f29e74b4361a39f9194608d046125593b"
+    },
+    {
+      "name": "Piedmontese",
+      "code": null,
+      "file": "Piedmontese-English Wiktionary dictionary.tsv",
+      "bytes": 39444,
+      "git_blob": "e5709bcdcacf5336bdf69273151fd274cb14c09d"
+    },
+    {
+      "name": "Pite Sami",
+      "code": "sje",
+      "file": "Pite Sami-English Wiktionary dictionary.tsv",
+      "bytes": 32547,
+      "git_blob": "7669edeab1d9b0b39feec047531ae51dc06fe53f"
+    },
+    {
+      "name": "Plautdietsch",
+      "code": "pdt",
+      "file": "Plautdietsch-English Wiktionary dictionary.tsv",
+      "bytes": 191306,
+      "git_blob": "da0e1afa22a1e3e1d5af10c87c313a32b9801419"
+    },
+    {
+      "name": "Polish",
+      "code": "pl",
+      "file": "Polish-English Wiktionary dictionary.tsv",
+      "bytes": 26719148,
+      "git_blob": "36834b99ef18fe2f6b451f0cbf691ec24bd77ec2"
+    },
+    {
+      "name": "Portuguese",
+      "code": "pt",
+      "file": "Portuguese-English Wiktionary dictionary.tsv",
+      "bytes": 9479341,
+      "git_blob": "d3c1d0425a886cb87cfc2f29f353e1eb413c9090"
+    },
+    {
+      "name": "Prakrit",
+      "code": null,
+      "file": "Prakrit-English Wiktionary dictionary.tsv",
+      "bytes": 364886,
+      "git_blob": "996725162f1384f38407f38a5c42bcaeb3705ed7"
+    },
+    {
+      "name": "Proto-Brythonic",
+      "code": null,
+      "file": "Proto-Brythonic-English Wiktionary dictionary.tsv",
+      "bytes": 35552,
+      "git_blob": "b13dad61ed577b4e049706624b072d0ac7cd3beb"
+    },
+    {
+      "name": "Proto-Celtic",
+      "code": null,
+      "file": "Proto-Celtic-English Wiktionary dictionary.tsv",
+      "bytes": 153746,
+      "git_blob": "188a00f5d8f2a0990e5728806e19bd39290c68e1"
+    },
+    {
+      "name": "Proto-Finnic",
+      "code": null,
+      "file": "Proto-Finnic-English Wiktionary dictionary.tsv",
+      "bytes": 731686,
+      "git_blob": "7bf55c27519c40c5199612dc7d5a0cc9938c6d93"
+    },
+    {
+      "name": "Proto-Germanic",
+      "code": null,
+      "file": "Proto-Germanic-English Wiktionary dictionary.tsv",
+      "bytes": 1534669,
+      "git_blob": "1a1b12c3b10f9298a7e17fe87c111b46033348e0"
+    },
+    {
+      "name": "Proto-Indo-European",
+      "code": null,
+      "file": "Proto-Indo-European-English Wiktionary dictionary.tsv",
+      "bytes": 245008,
+      "git_blob": "e63e73cd6f0d32ceead107e438d1d2d93bed6f49"
+    },
+    {
+      "name": "Proto-Indo-Iranian",
+      "code": null,
+      "file": "Proto-Indo-Iranian-English Wiktionary dictionary.tsv",
+      "bytes": 97604,
+      "git_blob": "a97b172e2811de5fc48d6d3c3536a914afaeddda"
+    },
+    {
+      "name": "Proto-Italic",
+      "code": null,
+      "file": "Proto-Italic-English Wiktionary dictionary.tsv",
+      "bytes": 107308,
+      "git_blob": "7570493365d2b497e57f1e94182c8e5fcc6f19f2"
+    },
+    {
+      "name": "Proto-Malayo-Polynesian",
+      "code": null,
+      "file": "Proto-Malayo-Polynesian-English Wiktionary dictionary.tsv",
+      "bytes": 36354,
+      "git_blob": "dd2ac5c1c62ba0d2d294702ef2c72f68a09a7cdb"
+    },
+    {
+      "name": "Proto-Samic",
+      "code": null,
+      "file": "Proto-Samic-English Wiktionary dictionary.tsv",
+      "bytes": 183157,
+      "git_blob": "9951265c0627f002471626f5b1636ebc65751d95"
+    },
+    {
+      "name": "Proto-Slavic",
+      "code": null,
+      "file": "Proto-Slavic-English Wiktionary dictionary.tsv",
+      "bytes": 1040278,
+      "git_blob": "dd9c6f82db383b2f25dac6ef9e4133f18271a8a7"
+    },
+    {
+      "name": "Proto-Turkic",
+      "code": null,
+      "file": "Proto-Turkic-English Wiktionary dictionary.tsv",
+      "bytes": 43214,
+      "git_blob": "e6ebae804ea9ce5afd2fb874ebccecc7d6c83e1b"
+    },
+    {
+      "name": "Proto-West Germanic",
+      "code": null,
+      "file": "Proto-West Germanic-English Wiktionary dictionary.tsv",
+      "bytes": 726527,
+      "git_blob": "503ac036e0fded20c779b34461d955680f1863d4"
+    },
+    {
+      "name": "Punjabi",
+      "code": "pa",
+      "file": "Punjabi-English Wiktionary dictionary.tsv",
+      "bytes": 841137,
+      "git_blob": "c603b2bb61e05c2766eedbcdb3e96d9c413ab432"
+    },
+    {
+      "name": "Quechua",
+      "code": "qu",
+      "file": "Quechua-English Wiktionary dictionary.tsv",
+      "bytes": 4660281,
+      "git_blob": "b587ed2515ba17b869affe07da2269009065e6e9"
+    },
+    {
+      "name": "Romagnol",
+      "code": "rgn",
+      "file": "Romagnol-English Wiktionary dictionary.tsv",
+      "bytes": 67755,
+      "git_blob": "5867480d90bc0df875b8ede2211d0fb07558f772"
+    },
+    {
+      "name": "Romani",
+      "code": null,
+      "file": "Romani-English Wiktionary dictionary.tsv",
+      "bytes": 57398,
+      "git_blob": "183011740ac59093ad906ff9a705eb995ab3c881"
+    },
+    {
+      "name": "Romanian",
+      "code": "ro",
+      "file": "Romanian-English Wiktionary dictionary.tsv",
+      "bytes": 13305163,
+      "git_blob": "b9e85e208e59c030ca1cb5b855766153308d3889"
+    },
+    {
+      "name": "Romansch",
+      "code": null,
+      "file": "Romansch-English Wiktionary dictionary.tsv",
+      "bytes": 200340,
+      "git_blob": "4c19693a873377bdca0a51092efa3a8f3c11a2db"
+    },
+    {
+      "name": "Russian",
+      "code": "ru",
+      "file": "Russian-English Wiktionary dictionary.tsv",
+      "bytes": 21309041,
+      "git_blob": "4d10416cd74f15e6f2f38dae4cca5dec6f6a255c"
+    },
+    {
+      "name": "Rwanda-Rundi",
+      "code": null,
+      "file": "Rwanda-Rundi-English Wiktionary dictionary.tsv",
+      "bytes": 39651,
+      "git_blob": "cef507ba5fb769b887fde36ae92131eeaee18a9d"
+    },
+    {
+      "name": "Sakizaya",
+      "code": "szy",
+      "file": "Sakizaya-English Wiktionary dictionary.tsv",
+      "bytes": 31372,
+      "git_blob": "16b8630da3505be162c66bc441991f9583f05a2a"
+    },
+    {
+      "name": "Sambali",
+      "code": null,
+      "file": "Sambali-English Wiktionary dictionary.tsv",
+      "bytes": 26604,
+      "git_blob": "eb2ebcf098ac5d88bd508f630ffee7c39e527acd"
+    },
+    {
+      "name": "Sanskrit",
+      "code": "sa",
+      "file": "Sanskrit-English Wiktionary dictionary.tsv",
+      "bytes": 3760335,
+      "git_blob": "ce7a962a2325dda7222a7e20387fb07a1258b2b6"
+    },
+    {
+      "name": "Sardinian",
+      "code": "sc",
+      "file": "Sardinian-English Wiktionary dictionary.tsv",
+      "bytes": 97305,
+      "git_blob": "acb944024a0210efd64fd33489d4378079b37582"
+    },
+    {
+      "name": "Saterland Frisian",
+      "code": null,
+      "file": "Saterland Frisian-English Wiktionary dictionary.tsv",
+      "bytes": 124882,
+      "git_blob": "6a7ee3e366d35861af211afc6fe4564ebbfe9746"
+    },
+    {
+      "name": "Scots",
+      "code": "sco",
+      "file": "Scots-English Wiktionary dictionary.tsv",
+      "bytes": 290147,
+      "git_blob": "c24e9f76aff40df36c03e3bac895bb6c7895d18d"
+    },
+    {
+      "name": "Scottish Gaelic",
+      "code": "gd",
+      "file": "Scottish Gaelic-English Wiktionary dictionary.tsv",
+      "bytes": 896597,
+      "git_blob": "f7154e35955210ffdd0d5a7d8c287684ca84da25"
+    },
+    {
+      "name": "Serbo-Croatian",
+      "code": "sh",
+      "file": "Serbo-Croatian-English Wiktionary dictionary.tsv",
+      "bytes": 21299549,
+      "git_blob": "e7c4df1954a105ca2aa1750e24d7f0156c73b3b0"
+    },
+    {
+      "name": "Shan",
+      "code": "shn",
+      "file": "Shan-English Wiktionary dictionary.tsv",
+      "bytes": 243208,
+      "git_blob": "eef6561ecbe10e904f88e790b54f0927712815dd"
+    },
+    {
+      "name": "Sicilian",
+      "code": "scn",
+      "file": "Sicilian-English Wiktionary dictionary.tsv",
+      "bytes": 173815,
+      "git_blob": "2b17e7c473a59bee7f79aceb1d2dc473db4538e3"
+    },
+    {
+      "name": "Silesian",
+      "code": "szl",
+      "file": "Silesian-English Wiktionary dictionary.tsv",
+      "bytes": 60833,
+      "git_blob": "6f7062b788dd8e96113ab745f8ff81099391b1c2"
+    },
+    {
+      "name": "Skolt Sami",
+      "code": "sms",
+      "file": "Skolt Sami-English Wiktionary dictionary.tsv",
+      "bytes": 116277,
+      "git_blob": "f82f53339312a745326b565325259eabcaae316e"
+    },
+    {
+      "name": "Slovak",
+      "code": "sk",
+      "file": "Slovak-English Wiktionary dictionary.tsv",
+      "bytes": 929790,
+      "git_blob": "0502a45f91542ee34550536ed1fb34cdd053caec"
+    },
+    {
+      "name": "Slovene",
+      "code": null,
+      "file": "Slovene-English Wiktionary dictionary.tsv",
+      "bytes": 698316,
+      "git_blob": "6448676c16b532b8356bba43ba7a8fc6963a621d"
+    },
+    {
+      "name": "Somali",
+      "code": "so",
+      "file": "Somali-English Wiktionary dictionary.tsv",
+      "bytes": 50894,
+      "git_blob": "8ce36bdc9d9d2157b5280badc80683ea502afa0c"
+    },
+    {
+      "name": "Sotho",
+      "code": null,
+      "file": "Sotho-English Wiktionary dictionary.tsv",
+      "bytes": 34520,
+      "git_blob": "3eb8522fb1092babdf8efe6e74b5dcb7d7713397"
+    },
+    {
+      "name": "South Levantine Arabic",
+      "code": "ajp",
+      "file": "South Levantine Arabic-English Wiktionary dictionary.tsv",
+      "bytes": 529813,
+      "git_blob": "1ce5d89221c3faf2acf72c8190071e396803ba92"
+    },
+    {
+      "name": "Southern Altai",
+      "code": "alt",
+      "file": "Southern Altai-English Wiktionary dictionary.tsv",
+      "bytes": 67330,
+      "git_blob": "16d32b55fe81603c854f8fd878dac68fba0bfff7"
+    },
+    {
+      "name": "Southern Ndebele",
+      "code": null,
+      "file": "Southern Ndebele-English Wiktionary dictionary.tsv",
+      "bytes": 39975,
+      "git_blob": "be13303fa12a1da8a059178f0ff111e3a594ce52"
+    },
+    {
+      "name": "Spanish",
+      "code": "es",
+      "file": "Spanish-English Wiktionary dictionary.tsv",
+      "bytes": 21074571,
+      "git_blob": "65c640e98b8ac7a10922c90d06a1ca46e3236101"
+    },
+    {
+      "name": "Sranan Tongo",
+      "code": "srn",
+      "file": "Sranan Tongo-English Wiktionary dictionary.tsv",
+      "bytes": 62058,
+      "git_blob": "e171eab7cf5fbf3a666f9443b9571f6567ed0b96"
+    },
+    {
+      "name": "Sumerian",
+      "code": "sux",
+      "file": "Sumerian-English Wiktionary dictionary.tsv",
+      "bytes": 162381,
+      "git_blob": "b5fcc7251cb175b0e1387bb48946c1cc6869fa6c"
+    },
+    {
+      "name": "Sundanese",
+      "code": "su",
+      "file": "Sundanese-English Wiktionary dictionary.tsv",
+      "bytes": 128276,
+      "git_blob": "3ae7108394713d0e8a9e9e367c0906df778e2dd7"
+    },
+    {
+      "name": "Swahili",
+      "code": "sw",
+      "file": "Swahili-English Wiktionary dictionary.tsv",
+      "bytes": 78491240,
+      "git_blob": "9d0fc63299a5855e6f32905ce0c67d9ae874b4f6"
+    },
+    {
+      "name": "Swazi",
+      "code": null,
+      "file": "Swazi-English Wiktionary dictionary.tsv",
+      "bytes": 116684,
+      "git_blob": "3c8ed2080081c1d52e3afebd6669050ec6e95bfe"
+    },
+    {
+      "name": "Tagalog",
+      "code": "tl",
+      "file": "Tagalog-English Wiktionary dictionary.tsv",
+      "bytes": 2183345,
+      "git_blob": "a27d805c0736ecbeb23b3d86fb05c0ce5478840c"
+    },
+    {
+      "name": "Tajik",
+      "code": "tg",
+      "file": "Tajik-English Wiktionary dictionary.tsv",
+      "bytes": 358747,
+      "git_blob": "f79f79d19e92fdda28041b4cd2511bf1d579acd3"
+    },
+    {
+      "name": "Tamil",
+      "code": "ta",
+      "file": "Tamil-English Wiktionary dictionary.tsv",
+      "bytes": 3311776,
+      "git_blob": "a612a0d091f00c76294c6ed29eeb3b085a8dfd2f"
+    },
+    {
+      "name": "Tangut",
+      "code": "txg",
+      "file": "Tangut-English Wiktionary dictionary.tsv",
+      "bytes": 53010,
+      "git_blob": "fc7ca74025271a6232b5453e3fae3535f571622b"
+    },
+    {
+      "name": "Taos",
+      "code": null,
+      "file": "Taos-English Wiktionary dictionary.tsv",
+      "bytes": 39857,
+      "git_blob": "b80a93dcc94757ca7715ec3416f74f5aaed41e38"
+    },
+    {
+      "name": "Tarantino",
+      "code": null,
+      "file": "Tarantino-English Wiktionary dictionary.tsv",
+      "bytes": 35667,
+      "git_blob": "145905eeef4734398e97aa6608fe3f61ed04d507"
+    },
+    {
+      "name": "Tatar",
+      "code": "tt",
+      "file": "Tatar-English Wiktionary dictionary.tsv",
+      "bytes": 193099,
+      "git_blob": "9ae011debf6f48cd25782d981e3d29996e009f3b"
+    },
+    {
+      "name": "Tausug",
+      "code": "tsg",
+      "file": "Tausug-English Wiktionary dictionary.tsv",
+      "bytes": 36415,
+      "git_blob": "15a383fd693741ffee52d564e1f2c015e851d04f"
+    },
+    {
+      "name": "Telugu",
+      "code": "te",
+      "file": "Telugu-English Wiktionary dictionary.tsv",
+      "bytes": 1995316,
+      "git_blob": "2efdf2baa6fd83fecc94b2ebc1385a430daf3e6e"
+    },
+    {
+      "name": "Ternate",
+      "code": "tft",
+      "file": "Ternate-English Wiktionary dictionary.tsv",
+      "bytes": 135032,
+      "git_blob": "57f9fb6c125f89d379186ea0dfab0814391b36aa"
+    },
+    {
+      "name": "Tetelcingo Nahuatl",
+      "code": "nhg",
+      "file": "Tetelcingo Nahuatl-English Wiktionary dictionary.tsv",
+      "bytes": 27625,
+      "git_blob": "aec955b81088c4f79f76d87111b0c859e8d26499"
+    },
+    {
+      "name": "Tetum",
+      "code": "tet",
+      "file": "Tetum-English Wiktionary dictionary.tsv",
+      "bytes": 25951,
+      "git_blob": "3333c68565cbe0e60b53b26dcbe398d71e004bd8"
+    },
+    {
+      "name": "Thai",
+      "code": "th",
+      "file": "Thai-English Wiktionary dictionary.tsv",
+      "bytes": 2263588,
+      "git_blob": "45a000c92008ba0537ff702d33eaaa94b0222d07"
+    },
+    {
+      "name": "Tibetan",
+      "code": "bo",
+      "file": "Tibetan-English Wiktionary dictionary.tsv",
+      "bytes": 287705,
+      "git_blob": "396272d0ee460b06eadc17d870d53e8fa4bb3f17"
+    },
+    {
+      "name": "Tigrinya",
+      "code": "ti",
+      "file": "Tigrinya-English Wiktionary dictionary.tsv",
+      "bytes": 76090,
+      "git_blob": "8f330f0a3285e85db13905b071290c79c58d4af8"
+    },
+    {
+      "name": "Tocharian A",
+      "code": null,
+      "file": "Tocharian A-English Wiktionary dictionary.tsv",
+      "bytes": 20534,
+      "git_blob": "4e04d420c2c0dcdb81e5fc6e8db4c0cc14f65048"
+    },
+    {
+      "name": "Tocharian B",
+      "code": null,
+      "file": "Tocharian B-English Wiktionary dictionary.tsv",
+      "bytes": 124339,
+      "git_blob": "11a6880caaa92fc58553604f2d582203304fee54"
+    },
+    {
+      "name": "Tok Pisin",
+      "code": "tpi",
+      "file": "Tok Pisin-English Wiktionary dictionary.tsv",
+      "bytes": 96440,
+      "git_blob": "58d8d7397f8668bf4e722aa4cb4b490b853aaf4a"
+    },
+    {
+      "name": "Tokelauan",
+      "code": null,
+      "file": "Tokelauan-English Wiktionary dictionary.tsv",
+      "bytes": 53264,
+      "git_blob": "d4ee5d87220dcf1eb2a55b5e0bb189adab053382"
+    },
+    {
+      "name": "Translingual",
+      "code": null,
+      "file": "Translingual-English Wiktionary dictionary.tsv",
+      "bytes": 6042664,
+      "git_blob": "6c0ea26a2744402adfc6be9040f357658a35fde6"
+    },
+    {
+      "name": "Turkish",
+      "code": "tr",
+      "file": "Turkish-English Wiktionary dictionary.tsv",
+      "bytes": 11383322,
+      "git_blob": "3d9e5b4462ea3b1c351fd7a7e4747789e79218cd"
+    },
+    {
+      "name": "Turkmen",
+      "code": "tk",
+      "file": "Turkmen-English Wiktionary dictionary.tsv",
+      "bytes": 91818,
+      "git_blob": "af8c3cf0b44d6ffb02e1b5cc05d8b34f19f782eb"
+    },
+    {
+      "name": "Tuvan",
+      "code": "tyv",
+      "file": "Tuvan-English Wiktionary dictionary.tsv",
+      "bytes": 127266,
+      "git_blob": "75c62c76bf19aebb32dadb8ba7cd243ca1510ee6"
+    },
+    {
+      "name": "Tày",
+      "code": "tyz",
+      "file": "Tày-English Wiktionary dictionary.tsv",
+      "bytes": 48059,
+      "git_blob": "d897b05221c4d5a3693dec0718741adf4d21f2c4"
+    },
+    {
+      "name": "Ugaritic",
+      "code": "uga",
+      "file": "Ugaritic-English Wiktionary dictionary.tsv",
+      "bytes": 59623,
+      "git_blob": "9696feb815b0ee3304e211dfec30b4c90a69ec49"
+    },
+    {
+      "name": "Ukrainian",
+      "code": "uk",
+      "file": "Ukrainian-English Wiktionary dictionary.tsv",
+      "bytes": 5902549,
+      "git_blob": "24c7541b1eeff0243d0c1e4aa5e0e44a9ad9ce82"
+    },
+    {
+      "name": "Unami",
+      "code": "unm",
+      "file": "Unami-English Wiktionary dictionary.tsv",
+      "bytes": 49265,
+      "git_blob": "4d1b8ad831cbf9bd39d6e3b8fef9087f42eaa6c0"
+    },
+    {
+      "name": "Upper Sorbian",
+      "code": "hsb",
+      "file": "Upper Sorbian-English Wiktionary dictionary.tsv",
+      "bytes": 52600,
+      "git_blob": "a06a445e17d263f03e5fc83778cd2645dbe8b2ba"
+    },
+    {
+      "name": "Urak Lawoi'",
+      "code": "urk",
+      "file": "Urak Lawoi'-English Wiktionary dictionary.tsv",
+      "bytes": 45853,
+      "git_blob": "e35834c2e8b44b2ed8543aae6e530fde038f7420"
+    },
+    {
+      "name": "Urdu",
+      "code": "ur",
+      "file": "Urdu-English Wiktionary dictionary.tsv",
+      "bytes": 852076,
+      "git_blob": "504c78d9a7775a5aa895870f84b6dadbc4e50521"
+    },
+    {
+      "name": "Uyghur",
+      "code": "ug",
+      "file": "Uyghur-English Wiktionary dictionary.tsv",
+      "bytes": 1040206,
+      "git_blob": "10b88ea849da3a88510010c4f9650b9419af254f"
+    },
+    {
+      "name": "Uzbek",
+      "code": "uz",
+      "file": "Uzbek-English Wiktionary dictionary.tsv",
+      "bytes": 812174,
+      "git_blob": "9cff7ea15d3d4bf6489ae6bda41618626596d650"
+    },
+    {
+      "name": "Venetian",
+      "code": "vec",
+      "file": "Venetian-English Wiktionary dictionary.tsv",
+      "bytes": 389934,
+      "git_blob": "a0d4199b2461a385ff24bf350fe7ff86ad8c5a64"
+    },
+    {
+      "name": "Veps",
+      "code": "vep",
+      "file": "Veps-English Wiktionary dictionary.tsv",
+      "bytes": 800951,
+      "git_blob": "e18e329d2ddf5cad4ffe8c39dc53e3ea20898f59"
+    },
+    {
+      "name": "Vietnamese",
+      "code": "vi",
+      "file": "Vietnamese-English Wiktionary dictionary.tsv",
+      "bytes": 2790756,
+      "git_blob": "1e0aa683801eb9fbe182bb9964607acfe47f3728"
+    },
+    {
+      "name": "Vilamovian",
+      "code": null,
+      "file": "Vilamovian-English Wiktionary dictionary.tsv",
+      "bytes": 74556,
+      "git_blob": "9783941bca10e2363e2e65fde5515b33160e7258"
+    },
+    {
+      "name": "Volapük",
+      "code": "vo",
+      "file": "Volapük-English Wiktionary dictionary.tsv",
+      "bytes": 4343668,
+      "git_blob": "4ddd1769ca9dba38f36e51aad2216a1dc842ef82"
+    },
+    {
+      "name": "Votic",
+      "code": "vot",
+      "file": "Votic-English Wiktionary dictionary.tsv",
+      "bytes": 46245,
+      "git_blob": "71ca14d8e0853f9a85bf24ebb98e1ad5706b7ff9"
+    },
+    {
+      "name": "Võro",
+      "code": "vro",
+      "file": "Võro-English Wiktionary dictionary.tsv",
+      "bytes": 100255,
+      "git_blob": "139e802c61cf00607a6b6175f98b150f3c2e6637"
+    },
+    {
+      "name": "Walloon",
+      "code": "wa",
+      "file": "Walloon-English Wiktionary dictionary.tsv",
+      "bytes": 85242,
+      "git_blob": "e640df4e81085c0832c41f8d217a68a68983c949"
+    },
+    {
+      "name": "Waray-Waray",
+      "code": null,
+      "file": "Waray-Waray-English Wiktionary dictionary.tsv",
+      "bytes": 39807,
+      "git_blob": "60133d0c4c84c24799eb8d74e4efc79b31bfc742"
+    },
+    {
+      "name": "Welsh",
+      "code": "cy",
+      "file": "Welsh-English Wiktionary dictionary.tsv",
+      "bytes": 1511818,
+      "git_blob": "50ccd235dd4ed32bbad56749fe93a7295ff816b6"
+    },
+    {
+      "name": "West Frisian",
+      "code": "fy",
+      "file": "West Frisian-English Wiktionary dictionary.tsv",
+      "bytes": 153706,
+      "git_blob": "d18d175f9f55f0e00403760f208d3ea3702ef391"
+    },
+    {
+      "name": "West Makian",
+      "code": "mqs",
+      "file": "West Makian-English Wiktionary dictionary.tsv",
+      "bytes": 75948,
+      "git_blob": "b51929b205c9d6cc053529bf68a9ec8a2aa7cc45"
+    },
+    {
+      "name": "Westrobothnian",
+      "code": null,
+      "file": "Westrobothnian-English Wiktionary dictionary.tsv",
+      "bytes": 270557,
+      "git_blob": "16c505a1fcf95586241500194968eb9c117faa62"
+    },
+    {
+      "name": "Wolof",
+      "code": "wo",
+      "file": "Wolof-English Wiktionary dictionary.tsv",
+      "bytes": 41465,
+      "git_blob": "aae1aa2ec39f4bc4b5fe8989de2dc500bc60a979"
+    },
+    {
+      "name": "Xhosa",
+      "code": "xh",
+      "file": "Xhosa-English Wiktionary dictionary.tsv",
+      "bytes": 309561,
+      "git_blob": "b82cf57111a20ac7a44908dedb8972886485e8e9"
+    },
+    {
+      "name": "Yakut",
+      "code": "sah",
+      "file": "Yakut-English Wiktionary dictionary.tsv",
+      "bytes": 306505,
+      "git_blob": "029a3004490e6e29263b94ad086660183dd38804"
+    },
+    {
+      "name": "Yiddish",
+      "code": "yi",
+      "file": "Yiddish-English Wiktionary dictionary.tsv",
+      "bytes": 1371727,
+      "git_blob": "cd1372aee7383c9f11f5261766d2078923dd7ea2"
+    },
+    {
+      "name": "Yogad",
+      "code": "yog",
+      "file": "Yogad-English Wiktionary dictionary.tsv",
+      "bytes": 35772,
+      "git_blob": "8efd223f8fb126af7f551c246dfe7d6b7c82e3b0"
+    },
+    {
+      "name": "Yola",
+      "code": "yol",
+      "file": "Yola-English Wiktionary dictionary.tsv",
+      "bytes": 95132,
+      "git_blob": "a36bb915d67782530803cf54788081e927d6f2b0"
+    },
+    {
+      "name": "Yoruba",
+      "code": "yo",
+      "file": "Yoruba-English Wiktionary dictionary.tsv",
+      "bytes": 448412,
+      "git_blob": "e6ac0acde3e4003cf42873f0cc57b37bda010d4b"
+    },
+    {
+      "name": "Yucatec Maya",
+      "code": null,
+      "file": "Yucatec Maya-English Wiktionary dictionary.tsv",
+      "bytes": 24478,
+      "git_blob": "1d86db02f718d46a5855850ca4feb645023abbf9"
+    },
+    {
+      "name": "Zazaki",
+      "code": null,
+      "file": "Zazaki-English Wiktionary dictionary.tsv",
+      "bytes": 43461,
+      "git_blob": "8e061da4fc51b2c688f0f6c9523c4d7aa9a954cb"
+    },
+    {
+      "name": "Zhuang",
+      "code": "za",
+      "file": "Zhuang-English Wiktionary dictionary.tsv",
+      "bytes": 137547,
+      "git_blob": "5be4357dc0b1a873305c16440b39686bbb8958bd"
+    },
+    {
+      "name": "Zulu",
+      "code": "zu",
+      "file": "Zulu-English Wiktionary dictionary.tsv",
+      "bytes": 5077679,
+      "git_blob": "e76e85173cdee6a9ec020ea09bcb6036998c7f82"
+    }
+  ],
+  "structured_sources": [
+    {
+      "id": "simple-en",
+      "code": "en",
+      "url": "https://kaikki.org/simplewiktionary/raw-wiktextract-data.jsonl.gz",
+      "sha256": "30e7001b77150c775eaafefadfb5e3c3796bbe925d4fa0a9ad0ac7424d6c2739",
+      "bytes": 4793193,
+      "revision": "Simple English Wiktionary dump 2026-12-02 / extraction 2026-12-19",
+      "license": "CC BY-SA / GFDL",
+      "attribution": "Wiktionary contributors; Wiktextract (Tatu Ylonen), https://kaikki.org/simplewiktionary/rawdata.html"
+    },
+    {
+      "id": "kaikki-af",
+      "code": "af",
+      "url": "https://kaikki.org/dictionary/Afrikaans/kaikki.org-dictionary-Afrikaans.jsonl",
+      "sha256": "044fab463977dc9f65097c972ab70e9dcd9abed970794f88d32dc19018906649",
+      "bytes": 13828948,
+      "revision": "English Wiktionary dump 2026-10-01 / extraction 2026-10-30",
+      "license": "CC BY-SA / GFDL",
+      "attribution": "Wiktionary contributors; Wiktextract (Tatu Ylonen), https://kaikki.org/dictionary/Afrikaans/index.html"
+    },
+    {
+      "id": "kaikki-am",
+      "name": "Amharic",
+      "code": "am",
+      "url": "https://kaikki.org/dictionary/Amharic/kaikki.org-dictionary-Amharic.jsonl",
+      "sha256": "0164e24e0bd466c5bf77de7a9d7abfc829abcfdfc50400b453c803368cded302",
+      "bytes": 4911136,
+      "revision": "English Wiktionary dump 2026-10-01 / extraction 2026-10-30",
+      "license": "CC BY-SA / GFDL",
+      "attribution": "Wiktionary contributors; Wiktextract (Tatu Ylonen), https://kaikki.org/dictionary/Amharic/index.html"
+    },
+    {
+      "id": "kaikki-km",
+      "name": "Khmer",
+      "code": "km",
+      "url": "https://kaikki.org/dictionary/Khmer/kaikki.org-dictionary-Khmer.jsonl",
+      "sha256": "af6c77781d34bd7f60430b4929b4a8cd947f8b623a5cae75c697c7c52c451181",
+      "bytes": 16683015,
+      "revision": "English Wiktionary dump 2026-10-01 / extraction 2026-10-30",
+      "license": "CC BY-SA / GFDL",
+      "attribution": "Wiktionary contributors; Wiktextract (Tatu Ylonen), https://kaikki.org/dictionary/Khmer/index.html"
+    },
+    {
+      "id": "kaikki-ceb",
+      "name": "Cebuano",
+      "code": "ceb",
+      "url": "https://kaikki.org/dictionary/Cebuano/kaikki.org-dictionary-Cebuano.jsonl",
+      "sha256": "d5dcd86b18f7569fb4766ff62d8ca901ea5191ef09d72a33515d3372cf1e7936",
+      "bytes": 25818720,
+      "revision": "English Wiktionary dump 2026-10-01 / extraction 2026-10-30",
+      "license": "CC BY-SA / GFDL",
+      "attribution": "Wiktionary contributors; Wiktextract (Tatu Ylonen), https://kaikki.org/dictionary/Cebuano/index.html"
+    },
+    {
+      "id": "kaikki-zu",
+      "name": "Zulu",
+      "code": "zu",
+      "url": "https://kaikki.org/dictionary/Zulu/kaikki.org-dictionary-Zulu.jsonl",
+      "sha256": "99b07326ff1823f2c58865661ee9a8a2e136daec162bfe81d7352bb3cec3326c",
+      "bytes": 60687111,
+      "revision": "English Wiktionary dump 2026-10-01 / extraction 2026-10-30",
+      "license": "CC BY-SA / GFDL",
+      "attribution": "Wiktionary contributors; Wiktextract (Tatu Ylonen), https://kaikki.org/dictionary/Zulu/index.html"
+    },
+    {
+      "id": "kaikki-is",
+      "name": "Icelandic",
+      "code": "is",
+      "url": "https://kaikki.org/dictionary/Icelandic/kaikki.org-dictionary-Icelandic.jsonl",
+      "sha256": "709541c6054b3d0b6d369b4756c42da50e95c82829f405e2946c88e580ad9152",
+      "bytes": 72484459,
+      "revision": "English Wiktionary dump 2026-10-01 / extraction 2026-10-30",
+      "license": "CC BY-SA / GFDL",
+      "attribution": "Wiktionary contributors; Wiktextract (Tatu Ylonen), https://kaikki.org/dictionary/Icelandic/index.html"
+    }
+  ]
+}

@@ -105,6 +105,40 @@ class BroadTests(unittest.TestCase):
                 invoke.assert_called_once()
             with self.assertRaises(ValueError):b.checked(dict(receipt,human_reviewed=True),lang,source)
             with self.assertRaises(ValueError):b.checked(receipt,lang,'Another source')
+    def test_normalization_keeps_original_sentence_identity(self):
+        from deepthort_local.translation_calendar_evidence import normalized_source_identity
+        source='Arrive at quarter past six in the evening. Bring the ticket.'
+        units=book._aligned_sentences(source)
+        receipt=dict(pair=b.PACK,manifest_sha256=b.MANIFEST_SHA256,model_sha256=b.FILES['model.bin'][1],
+            source_sha256=hashlib.sha256(source.encode()).hexdigest(),source_language='en',source_language_candidates=['en'],
+            target_language='Georgian',license=b.LICENSE,human_reviewed=False,draft='first second',roundtrip='first back second back',
+            aligned_units=[dict(source=units[0],draft='first',roundtrip='first back'),dict(source=units[1],draft='second',roundtrip='second back')],
+            **normalized_source_identity(source,'en','ka'))
+        self.assertIn('normalized_source_sha256',receipt)
+        self.assertEqual(b.checked(receipt,'Georgian',source),receipt)
+        with self.assertRaises(ValueError):b.checked(dict(receipt,normalized_source_sha256='bad'),'Georgian',source)
+        edited=receipt['aligned_units'].copy();edited[0]=dict(edited[0],source='Arrive at 18:15.')
+        with self.assertRaises(ValueError):b.checked(dict(receipt,aligned_units=edited),'Georgian',source)
+    def test_native_broad_backend_uses_normalized_input_and_original_unit(self):
+        import types,sys
+        source='Meet at ten past seven in the evening. Bring a bag.'
+        sp=Mock();sp.piece_to_id.return_value=1;sp.unk_id.return_value=0
+        sp.encode.side_effect=lambda value,**kw:[value]
+        sp.decode.side_effect=lambda tokens:' '.join(tokens)
+        tr=Mock()
+        result=lambda value:types.SimpleNamespace(hypotheses=[[value]])
+        tr.translate_batch.side_effect=[[result('draft one'),result('draft two')],
+                                       [result('Meet at 19:10.'),result('Bring a bag.')]]
+        fakes={'sentencepiece':types.SimpleNamespace(SentencePieceProcessor=lambda **kw:sp),
+               'ctranslate2':types.SimpleNamespace(Translator=lambda *a,**kw:tr)}
+        with patch.dict(sys.modules,fakes),patch.object(b,'available',return_value='en'), \
+             patch.object(b,'verify',return_value=Path('.')),patch.object(b,'contextual_source_evidence',return_value=(('en',),None)):
+            r=b.translate_local('.', 'Georgian',source)
+        self.assertEqual(tr.translate_batch.call_args_list[0].args[0][0][0],'<2ka> Meet at 19:10.')
+        self.assertEqual(r['aligned_units'][0]['source'],'Meet at ten past seven in the evening.')
+        self.assertEqual(r['normalized_source_sha256'],hashlib.sha256(b'Meet at 19:10. Bring a bag.').hexdigest())
+        self.assertEqual(b.checked(r,'Georgian',source),r)
+
     def test_exact_pair_retains_priority(self):
         with patch.object(book,'_specialist_receipt',return_value=('draft','exact','proof')),patch.object(book,'_multilingual_receipt') as broad:
             self.assertEqual(book._translate_fragment(Mock(),'s','French','x','Source text',lambda:False)[1],'exact')

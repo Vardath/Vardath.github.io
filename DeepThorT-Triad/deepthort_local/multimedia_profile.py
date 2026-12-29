@@ -73,7 +73,7 @@ def installed(root=ROOT):
         return False
 
 
-def install_plan(root=ROOT, *, role_ok=None, runtime_ok=None, media_ok=None, creative_ok=None, memory_ok=None, intelligence_ok=None, receptionist_ok=None):
+def install_plan(root=ROOT, *, role_ok=None, runtime_ok=None, media_ok=None, creative_ok=None, memory_ok=None, intelligence_ok=None, receptionist_ok=None, reference_ok=None):
     """Return exact missing components without disturbing valid model weights."""
     if role_ok is None:
         def role_ok(role):
@@ -119,4 +119,7 @@ def install_plan(root=ROOT, *, role_ok=None, runtime_ok=None, media_ok=None, cre
     if not receptionist_ok:
         commands.append(('download_model.py',('--role','receptionist'),
                          'Receptionist AI: Qwen3-4B INT4 (~2.26 GB of model weights)'))
+    if reference_ok is not True:
+        from .translation_reference_db import setup_components
+        commands.extend(setup_components(root))
     return commands

@@ -15,7 +15,12 @@ from deepthort_local import translation_multilingual as broad
 from deepthort_local import translation_indic as indic
 from deepthort_local import translation_modern_morphology as grammar
 from deepthort_local import translation_neural as neural
-INSTALL_PACKS=(*PACKS,broad.PACK,indic.PACK,grammar.PACK,*neural.PACKS)
+from deepthort_local import translation_reference_db as reference
+from deepthort_local import translation_reference_full as full_reference
+from deepthort_local import translation_reference_grammar as reference_grammar
+from deepthort_local import translation_reference_thesaurus as reference_thesaurus
+from deepthort_local import translation_reference_scripts as reference_scripts
+INSTALL_PACKS=(*PACKS,broad.PACK,indic.PACK,grammar.PACK,*neural.PACKS,reference.PACK,*((full_reference.PACK,) if full_reference.spec() else ()))
 
 class ReviewedPublisherOnly(HTTPRedirectHandler):
     def redirect_request(self,req,fp,code,msg,headers,newurl):
@@ -53,6 +58,8 @@ def install(pair):
     runtime=runtime_path(ROOT)
     if not runtime.is_file():raise ValueError('Install Cobble private runtime first')
     def receipt(downloaded):
+        if pair==full_reference.PACK:return full_reference.install_receipt(downloaded)
+        if pair==reference.PACK:return reference.install_receipt(downloaded)
         if pair==broad.PACK:return broad.install_receipt(downloaded)
         if pair==indic.PACK:return indic.install_receipt(downloaded)
         if pair in neural.PACKS:return neural.install_receipt(pair,downloaded)
@@ -68,6 +75,36 @@ def install(pair):
             return receipt(False)
         report_stage('runtime_compatibility')
         subprocess.run([str(runtime),'-I','-c','import struct,sys; assert sys.version_info[:2]==(3,12) and struct.calcsize("P")==8'],cwd=ROOT,check=True)
+        if pair==full_reference.PACK:
+            report_stage('storage_and_safety')
+            from deepthort_local.disk_gate import require_storage
+            import shutil
+            base=reference._safe_root(reference.ROOT)
+            reserve=require_storage(base,install=True,app_root=ROOT,temp=base)['reserve_bytes']
+            # Source + large multilingual index. Resume preserves prior data
+            # and checks free space during construction.
+            full_source=base/"full-reference.source.gz"
+            partial_source=base/"full-reference.source.gz.part"
+            from deepthort_local.source_security import linked
+            already=full_source.stat().st_size if full_source.is_file() and not linked(full_source) else partial_source.stat().st_size if partial_source.is_file() and not linked(partial_source) else 0
+            remaining=max(0,full_reference.spec()["bytes"]-already)
+            if shutil.disk_usage(base).free<reserve+remaining:raise ValueError('Insufficient storage for full translation reference source')
+            report_stage('publisher_model_data')
+            subprocess.run([str(runtime),'-I',str(__file__),'--reference-full-data',str(reserve)],cwd=ROOT,check=True)
+            report_stage('completed')
+            return receipt(True)
+        if pair==reference.PACK:
+            report_stage('storage_and_safety')
+            from deepthort_local.disk_gate import require_storage
+            import shutil
+            base=reference._safe_root(reference.ROOT)
+            reserve=require_storage(base,install=True,app_root=ROOT,temp=base)['reserve_bytes']
+            remaining=sum(v["bytes"]*5 for k,v in reference.packs().items() if not (base/(k+".sqlite")).is_file())
+            if shutil.disk_usage(base).free<reserve+remaining+600*1024**2:raise ValueError('Insufficient space for reference data and index')
+            report_stage('publisher_model_data')
+            subprocess.run([str(runtime),'-I',str(__file__),'--reference-data'],cwd=ROOT,check=True)
+            report_stage('completed')
+            return receipt(True)
         report_stage('pinned_dependencies')
         subprocess.run([str(runtime),'-m','pip','--isolated','install','--only-binary=:all:','--require-hashes','--no-deps','--no-input',
             '--index-url','https://pypi.org/simple','-r',str(ROOT/'requirements-translation-specialist-win312.txt')],cwd=ROOT,check=True)
@@ -140,7 +177,10 @@ def main():
         from deepthort_local.triad_job import verify_root_cap
         from deepthort_local.translation_specialist import verify
         verify_root_cap(include_cpu=True)
-        if sys.argv[2] in neural.PACKS:
+        if sys.argv[2]==full_reference.PACK:full_reference.verify()
+        elif sys.argv[2]==reference.PACK:
+            reference.verify_all();reference_grammar.verify();reference_thesaurus.verify();reference_scripts.verify()
+        elif sys.argv[2] in neural.PACKS:
             neural.private_environment();neural.verify(root_default(),sys.argv[2]);neural._runtime(root_default())
         elif sys.argv[2]==broad.PACK:broad.verify(root_default())
         elif sys.argv[2]==grammar.PACK:grammar.verified_pack(root_default())
@@ -149,6 +189,18 @@ def main():
             for direction in indic.MANIFEST:indic.verified(root_default(),direction)
         else:verify(root_default(),sys.argv[2])
         return
+    if len(sys.argv)==3 and sys.argv[1]=='--reference-full-data':
+        from deepthort_local.triad_job import verify_root_cap
+        verify_root_cap(include_cpu=True)
+        reserve=int(sys.argv[2])
+        if reserve<0:raise ValueError('Invalid reserve')
+        source=full_reference.acquire()
+        full_reference.build(source,reserve_bytes=reserve,progress=lambda n:print('REFERENCE_RECORDS_SCANNED '+str(n),flush=True))
+        full_reference.verify();return
+    if len(sys.argv)==2 and sys.argv[1]=='--reference-data':
+        from deepthort_local.triad_job import verify_root_cap
+        verify_root_cap(include_cpu=True)
+        reference.acquire_all();reference_grammar.build(reference_grammar.acquire());reference_thesaurus.build(reference_thesaurus.acquire());reference_scripts.build(reference_scripts.acquire());return
     if len(sys.argv)==3 and sys.argv[1]=='--neural-data' and sys.argv[2] in neural.PACKS:
         from deepthort_local.triad_job import verify_root_cap
         verify_root_cap(include_cpu=True)

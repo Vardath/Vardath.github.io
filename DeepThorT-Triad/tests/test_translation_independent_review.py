@@ -15,6 +15,43 @@ class IndependentTranslationReview(unittest.TestCase):
         self.client.chat.side_effect=[json.dumps(r,ensure_ascii=False) for r in replies]
         with patch.object(b,'_protected_names',return_value=['Ana']),patch.object(b,'_independent_specialist_draft',return_value='Independent candidate. Other sentence.'),patch.object(b,'_sentence_postedits',return_value=None):
             return b._review_specialist_draft(self.client,'session','French',self.source,self.receipt,lambda:False)
+    def test_existing_specialist_selection_after_invalid_postedit(self):
+        # The test checks control flow, not acceptance of a real translation.
+        source='The lamp is blue. The book is old.'
+        machine='La lampe est rouge. Le livre est vieux.'
+        alternate=['La lampe est bleue.','Le livre est vieux.']
+        self.client.chat.side_effect=[
+            'invalid','invalid',
+            json.dumps({'status':'draft','draft':'B','note':'blue means bleue'}),
+            json.dumps({'status':'draft','draft':'KEEP_A','note':''}),
+        ]
+        result=b._sentence_postedits(self.client,'fallback','French',source,machine,alternate,[],lambda:False,force_source_review=True,calendar_receipt={'pair':'en-fr'})
+        self.assertEqual(result[:2],('draft',' '.join(alternate)))
+        self.assertIn('Existing specialist selection',result[2])
+        self.assertEqual(self.client.chat.call_count,4)
+
+    def test_explicit_uncertainty_is_not_overridden_by_existing_candidate(self):
+        source='The lamp is blue. The book is old.'
+        machine='La lampe est rouge. Le livre est vieux.'
+        alternate=['La lampe est bleue.','Le livre est vieux.']
+        self.client.chat.side_effect=[
+            json.dumps({'status':'uncertain','draft':'KEEP_A','note':'Cannot establish color'}),
+            json.dumps({'status':'draft','draft':'KEEP_A','note':''}),
+        ]
+        result=b._sentence_postedits(self.client,'fallback','French',source,machine,alternate,[],lambda:False,force_source_review=True,calendar_receipt={'pair':'en-fr'})
+        self.assertEqual(result[0],'uncertain')
+        self.assertEqual(self.client.chat.call_count,2)
+
+    def test_source_grammar_name_filter_is_contextual(self):
+        en={'source_language':'en'}
+        self.assertEqual(b._source_grammar_name_filter('This afternoon Ana leaves.','Cet après-midi Ana part.',['This','Ana'],en),['Ana'])
+        self.assertEqual(b._source_grammar_name_filter('This Morning is a title.','This Morning est un titre.',['This','Morning'],en),['This','Morning'])
+        self.assertEqual(b._source_grammar_name_filter('This afternoon she met This.','Cet après-midi elle a rencontré This.',['This'],en),['This'])
+        self.assertEqual(b._source_grammar_name_filter('This afternoon Ana leaves.','Cet après-midi Ana part.',['This','Ana'],{'source_language_candidates':['en','fr']}),['This','Ana'])
+        self.assertEqual(b._source_grammar_name_filter('Aliuza viwili sokoni.','They sold two at the market.',['Aliuza'],{'source_language':'sw'}),[])
+        self.assertEqual(b._source_grammar_name_filter('Aliuza ni rafiki yangu.','Aliuza is my friend.',['Aliuza'],{'source_language':'sw'}),['Aliuza'])
+        self.assertIsNone(b._source_grammar_name_filter('This morning.','Pagi ini.',None,en))
+
     def test_preserve_whole_machine_translation_and_use_other_model(self):
         status,draft,note=self.review([{'status':'draft','draft':self.raw,'note':''}])
         self.assertEqual((status,draft),('draft',self.raw))

@@ -10,12 +10,16 @@ from . import translation_multilingual as broad
 from . import translation_indic as indic
 from . import translation_modern_morphology as grammar
 from . import translation_neural as neural
+from . import translation_reference_db as reference
+from . import translation_reference_full as full_reference
 
 def intent(prompt):
     if not isinstance(prompt,str) or len(prompt)>160 or '\n' in prompt or '\r' in prompt:return None
     raw=prompt.strip().casefold()
     if raw.endswith('?') or raw.startswith(('"',"'",chr(96))):return None
     raw=raw.rstrip('.!')
+    if full_reference.spec() and (raw=='/action install_translation_reference_full' or re.fullmatch(r'(?:cobble[, ]+)?(?:please )?install (?:the |a )?full (?:translation reference library|translation reference database)',raw)):return full_reference.PACK
+    if raw=='/action install_translation_reference' or re.fullmatch(r'(?:cobble[, ]+)?(?:please )?install (?:the |a )?(?:translation reference library|translation reference database)',raw):return reference.PACK
     if raw=='/action install_translation_multilingual' or re.fullmatch(r'(?:cobble[, ]+)?(?:please )?install (?:the |a )?(?:multilingual translation pack|translation pack multilingual)',raw):return broad.PACK
     if raw=='/action install_translation_indic' or re.fullmatch(r'(?:cobble[, ]+)?(?:please )?install (?:the |an? )?indic translation pack',raw):return indic.PACK
     if raw=='/action install_translation_morphology' or re.fullmatch(r'(?:cobble[, ]+)?(?:please )?install (?:the |a )?(?:modern morphology|translation morphology|translation grammar) pack',raw):return grammar.PACK
@@ -29,6 +33,8 @@ def intent(prompt):
     return None
 
 def approval_text(pair):
+    if pair==full_reference.PACK:return f"Install the full structured English Wiktionary extract? About {full_reference.spec()['bytes']/1e9:.2f} GB compressed source plus a much larger SQLite index. Import can take hours and resumes from saved batches. Varying language/field coverage; CC BY-SA / GFDL attribution retained. No translation text is sent online, no payment. Proceed?"
+    if pair==reference.PACK:return f"Install the local translation reference library? {len(reference.packs())} pinned dictionary data packs, about {reference.TOTAL_BYTES/1e9:.2f} GB of downloads plus SQLite indexes. Language and field coverage varies. Wiktionary CC BY-SA / GFDL and WALS grammar typology (CC BY 4.0) and reviewed Open Multilingual Wordnet lexicons; retained source attribution. No translation text is sent online and no payment. Existing verified packs are reused. Proceed?"
     if pair in neural.PACKS:
         row=neural.MANIFEST[pair];size=sum(f['size'] for f in row['files'].values())
         msg=f"Install optional {row['repo']}? Approximately {size/10**9:.2f} GB model download plus pinned CPU dependencies. Local inference only; telemetry disabled, no subscription. Official model: https://huggingface.co/{row['repo']}\nLicence: {row['license']}."
@@ -56,6 +62,12 @@ class InstallHandle:
     def finish(self,code):self._code=code
 
 def checked_receipt(pair,row):
+    if pair==full_reference.PACK:
+        if not isinstance(row,dict) or type(row.get("downloaded")) is not bool or row!=full_reference.install_receipt(row["downloaded"]):raise ValueError("Full reference install receipt mismatch")
+        return row
+    if pair==reference.PACK:
+        if not isinstance(row,dict) or type(row.get("downloaded")) is not bool or row!=reference.install_receipt(row["downloaded"]):raise ValueError("Reference install receipt mismatch")
+        return row
     if pair in neural.PACKS:
         if not isinstance(row,dict) or type(row.get('downloaded')) is not bool or row!=neural.install_receipt(pair,row['downloaded']):raise ValueError('Neural install receipt mismatch')
         return row
@@ -102,7 +114,7 @@ def supervised(root,state,pair,handle,quitting):
     from .triad_job import child_server,verify_root_cap
     from .source_security import linked
     root=Path(root).resolve(strict=True);state=Path(state).absolute()
-    if (pair not in PACKS and pair not in (broad.PACK,indic.PACK,grammar.PACK,*neural.PACKS)) or linked(state) or state.resolve(strict=True)!=state or state.parent!=root:raise ValueError('Unreviewed installation state')
+    if (pair not in PACKS and pair not in (broad.PACK,indic.PACK,grammar.PACK,*neural.PACKS,reference.PACK,*((full_reference.PACK,) if full_reference.spec() else ()))) or linked(state) or state.resolve(strict=True)!=state or state.parent!=root:raise ValueError('Unreviewed installation state')
     verify_root_cap(include_cpu=True)
     with tempfile.TemporaryDirectory(prefix='translation-install-',dir=state) as folder:
         log=Path(folder)/'install.log'
@@ -141,7 +153,7 @@ def start(ui,root,state,prompt,pair,*,approve=None,run=None):
     def work():
         try:
             row=checked_receipt(pair,run(root,state,pair,handle,lambda:ui._quitting))
-            label=neural.MANIFEST[pair]['repo'] if pair in neural.PACKS else 'source morphology (English, German, Norwegian Bokmål, Ukrainian, Mandarin Chinese, Japanese)' if pair==grammar.PACK else 'IndicTrans2' if pair==indic.PACK else 'multilingual MADLAD-400' if pair==broad.PACK else f"{PACKS[pair]['source']} to {PACKS[pair]['target']}"
+            label='full structured reference library' if pair==full_reference.PACK else 'multilingual reference library' if pair==reference.PACK else neural.MANIFEST[pair]['repo'] if pair in neural.PACKS else 'source morphology (English, German, Norwegian Bokmål, Ukrainian, Mandarin Chinese, Japanese)' if pair==grammar.PACK else 'IndicTrans2' if pair==indic.PACK else 'multilingual MADLAD-400' if pair==broad.PACK else f"{PACKS[pair]['source']} to {PACKS[pair]['target']}"
             answer=f"Verified {label} local translation pack: "+('installed.' if row['downloaded'] else 'already installed; no download needed.')+" The pack is available for model-selected local translation."
             handle.finish(0);ui.events.put(('translation_pack_reply',ident,answer,True,handle))
         except InterruptedError:

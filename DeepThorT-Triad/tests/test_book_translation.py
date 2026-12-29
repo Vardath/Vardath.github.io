@@ -236,6 +236,19 @@ class Translation(TestCase):
         self.assertEqual(calls,[(span,source) for span in replies])
         self.assertIn('not reconstructed',note)
 
+    def test_gap_adjacent_separator_survives_model_omission(self):
+        from unittest.mock import patch
+        from deepthort_local.book_translation import _translate_fragment
+        source='La note dit : [illegible]. Le vent souffle.'
+        seen=[]
+        def specialist(client,session,language,span,cancelled,**kw):
+            seen.append(span)
+            return ('draft',{'La note dit :':'The note says','Le vent souffle.':'The wind blows.'}[span],'Reviewed locally.')
+        with patch('deepthort_local.book_translation._specialist_receipt',side_effect=specialist):
+            status,draft,note=_translate_fragment(object(),'gap','English','p1',source,lambda:False,pairs=())
+        self.assertEqual((status,draft),('uncertain','The note says: [illegible]. The wind blows.'))
+        self.assertEqual(seen,['La note dit :','Le vent souffle.'])
+
     def test_gap_readable_failure_is_visible_and_no_fabricated_reading(self):
         from unittest.mock import patch
         from deepthort_local.book_translation import _translate_fragment

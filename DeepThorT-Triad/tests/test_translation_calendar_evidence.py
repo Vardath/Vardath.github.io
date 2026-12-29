@@ -148,3 +148,32 @@ class CalendarEvidenceTests(unittest.TestCase):
         self.assertFalse(conflict(source,'edited draft','Japanese',r))
         self.assertFalse(roundtrip_fact_diagnostics(source,{**r,'roundtrip':'The person carried a blue basket into the hall.'}))
         self.assertFalse(roundtrip_fact_diagnostics(source,{**r,'roundtrip':'She carried the blue basket while he waited.'}))
+
+
+    def test_explicit_written_clocks_preserve_daypart_and_intervals(self):
+        from deepthort_local.translation_calendar_evidence import explicit_english_clocks,normalize_specialist_source
+        source='Leave at twenty-five past six in the evening. Arrive fifteen minutes earlier.'
+        self.assertEqual(explicit_english_clocks(source)[0]['clock_24h'],'18:25')
+        self.assertEqual(normalize_specialist_source(source,'en','km'),'Leave at 18:25. Arrive fifteen minutes earlier.')
+        for phrase,wanted in [('at a quarter to ten in the morning','09:45'),('by half past four in the afternoon','16:30'),('At eight in the morning','08:00')]:
+            with self.subTest(phrase=phrase):
+                self.assertEqual(explicit_english_clocks(phrase)[0]['clock_24h'],wanted)
+        for text in ['At twelve in the morning.', 'The phrase "at seven in the evening" has six words.', 'Meet at eight thirty.', 'At 3 p.m. we meet.', 'The number is twenty past seven.']:
+            self.assertEqual(normalize_specialist_source(text,'en','km'),text)
+        self.assertEqual(normalize_specialist_source(source,'en','fr'),source)
+        self.assertEqual(normalize_specialist_source(source,'de','km'),source)
+        self.assertIn('18:25',review_hint(source,'Khmer',{'pair':'hymt3','source_language_candidates':['en']}))
+
+    def test_24h_diagnostics_preserve_original_receipt_scope(self):
+        from hashlib import sha256
+        from deepthort_local.translation_calendar_evidence import roundtrip_fact_diagnostics
+        source='Leave at half past four in the afternoon.'
+        r={'pair':'hymt3','source_language_candidates':['en'],'source_sha256':sha256(source.encode()).hexdigest(),
+           'draft':'raw draft','roundtrip':'Leave at half past four in the morning.'}
+        self.assertIn('explicit_24h_clock_values',roundtrip_fact_diagnostics(source,r))
+        self.assertTrue(conflict(source,'raw draft','Khmer',r))
+        self.assertFalse(roundtrip_fact_diagnostics(source,{**r,'roundtrip':'Leave at 16:30.'}))
+        self.assertFalse(roundtrip_fact_diagnostics('Another input.',r))
+        self.assertFalse(conflict(source,'edited candidate','Khmer',r))
+        self.assertTrue(conflict(source,'ចេញនៅម៉ោង១៧:៣០។','Khmer',r))
+        self.assertFalse(conflict(source,'ចេញនៅម៉ោង១៦:៣០។','Khmer',r))
