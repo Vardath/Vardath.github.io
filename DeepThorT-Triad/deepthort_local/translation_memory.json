@@ -46,6 +46,10 @@
       {
         "pattern": "(?<!\\w)erst dann(?!\\w)",
         "cue": "only then; preceding restriction matters"
+      },
+      {
+        "pattern": "(?<!\\w)Personalausweis(?:es|e|en)?(?!\\w)",
+        "cue": "Personalausweis is a national identity card, distinct from a Reisepass (passport). Preserve original-versus-copy document requirements."
       }
     ],
     "en": [
@@ -144,6 +148,18 @@
       {
         "pattern": "(?<!\\w)(?:clock|clocks|knock|knocked|knocking)(?!\\w)",
         "cue": "Distinguish a wall clock from a wristwatch; in a door context knock means strike the door to attract attention, not press a doorbell or push against the door. If a timepiece is slow, its indicated time is behind actual time."
+      },
+      {
+        "pattern": "(?<!\\w)(?:plumber|plumbers|guide|guides|host|hosts)(?!\\w)",
+        "cue": "Distinguish occupations and people from abstractions, replacements, manuals, commands or guests. In the stated professional role, plumber repairs pipes, and a guide is a person who leads visitors."
+      },
+      {
+        "pattern": "(?<!\\w)(?:plate|plates|fruit|fruits|blanket|blankets)(?!\\w)",
+        "cue": "Preserve concrete objects and food categories: tableware plates, fruit, bedding blanket, not generic preparations, snacks, sheets or payments. Check target pronoun agreement with the actual noun."
+      },
+      {
+        "pattern": "(?<!\\w)(?:corrected|sketch|sketches|folder|folders)(?!\\w)",
+        "cue": "Corrected describes a completed revision, distinct from merely correct. In document context distinguish a folder from an individual file and a sketch from a final diagram."
       }
     ],
     "eo": [
@@ -238,6 +254,10 @@
       {
         "pattern": "(?<!\\w)meminjam(?!\\w)",
         "cue": "borrow, not lend to another"
+      },
+      {
+        "pattern": "(?<!\\w)(?:kakak|adik)(?:nya|ku|mu)?(?!\\w)",
+        "cue": "Kakak and adik identify an older and younger sibling respectively without sex unless further specified. Preserve relative age and avoid assigning gender."
       }
     ],
     "it": [
@@ -260,6 +280,10 @@
       {
         "pattern": "(?<!\\w)prima di(?!\\w)",
         "cue": "Before; distinguish this strict earlier-than relation from an inclusive deadline expressed with entro."
+      },
+      {
+        "pattern": "(?<!\\w)(?:suo|sua|suoi|sue)(?!\\w)",
+        "cue": "Italian possessives agree with the possessed noun, not the possessor's sex; may mean his/her/their or formal your depending on context. Preserve ambiguity without inventing the speaker or changing the clause's continuing subject."
       }
     ],
     "ja": [
@@ -312,6 +336,10 @@
       {
         "pattern": "아직",
         "cue": "still or yet; preserve accompanying polarity"
+      },
+      {
+        "pattern": "(?<!\\w)동생(?:은|이|을|의|과|에게|도)?(?!\\w)",
+        "cue": "동생 means younger sibling, not necessarily brother or sister. Korean frequently omits continuing subjects; avoid switching the actor to I or another person without contextual evidence."
       }
     ],
     "nl": [
@@ -410,6 +438,10 @@
       {
         "pattern": "(?<!\\w)(?:они|их|им|ими|них|ним|ними)(?!\\w)",
         "cue": "These are plural personal-pronoun forms (including genitive/possessive constructions). Preserve number and resolve the real antecedent; do not substitute a singular actor."
+      },
+      {
+        "pattern": "(?<!\\w)паром\\w*",
+        "cue": "Паром and inflected forms denote a ferry, not any generic ship. Preserve the vessel type and passenger transport context."
       }
     ],
     "ur": [
@@ -438,6 +470,42 @@
       {
         "pattern": "(?<!\\w)[\\u0900-\\u097f]+ने(?!\\w)",
         "cue": "The Marathi ergative agent suffix ने does not identify the agent as male or female. Past verb agreement can reflect the object instead. Avoid adding gendered English pronouns or possessives for an ambiguous named person."
+      }
+    ],
+    "sw": [
+      {
+        "pattern": "(?<!\\w)(?:mgeni|wageni|yeye|lake|yake)(?!\\w)",
+        "cue": "Swahili noun classes and concord do not specify human sex. Mgeni is a guest/visitor; possessive forms agree with the possessed noun, not the possessor's sex. Use gender-neutral English unless explicitly indicated."
+      }
+    ],
+    "ka": [
+      {
+        "pattern": "(?<!\\w)(?:მან|მისი|ის|მას)(?!\\w)",
+        "cue": "Georgian third-person personal pronouns and possessives lack gender. Preserve ambiguity about gender and antecedent when the source does not disambiguate; don't choose an actor simply because of the previous noun."
+      }
+    ],
+    "lt": [
+      {
+        "pattern": "(?<!\\w)kvietin\\w*",
+        "cue": "Kvietinis and its inflections mean wheat-based, not sourdough; distinguish grain type from leavening or fermentation method."
+      }
+    ],
+    "he": [
+      {
+        "pattern": "(?<!\\w)(?:אותה|אותו|עליה|עליו)(?!\\w)",
+        "cue": "Hebrew object pronoun gender can refer to an inanimate antecedent. Translate as it/its in English for objects rather than her/him; track the exact antecedent."
+      }
+    ],
+    "hy": [
+      {
+        "pattern": "(?<!\\w)(?:իր|նա|նրա|նրան)(?!\\w)",
+        "cue": "Armenian third-person forms and reflexive possessive իր do not encode biological sex. Keep named subjects and ownership without adding a gendered pronoun unless the source supplies it."
+      }
+    ],
+    "da": [
+      {
+        "pattern": "(?<!\\w)først(?!\\w)",
+        "cue": "With a clock time, Danish først means not until/only at that time, not a first item in a sequence. Distinguish next weekday from the immediately upcoming one where the source does so."
       }
     ]
   },
@@ -477,7 +545,51 @@
     ],
     "modern.review": [
       "If a model echoes source text, reject that draft; review actual specialist target text on its own merits. Keep independent disagreement and incomplete output visible; do not call a response accurate merely because it is valid JSON. ",
-      "When the source language has gender-neutral pronouns, kinship nouns or names, preserve unknown gender; do not add he/she or brother/sister from cultural stereotypes. Treat failed output separately from semantic review even if the raw specialist candidate looks promising."
+      "When the source language has gender-neutral pronouns, kinship nouns or names, preserve unknown gender; do not add he/she or brother/sister from cultural stereotypes. Treat failed output separately from semantic review even if the raw specialist candidate looks promising.",
+      "Require exact source evidence for changes to occupations, objects, actors, personal gender or named entities. Grammar fixes must not alter meaning. Preserve ambiguous actor, sex or antecedent. For incomplete output, retain the rejected draft separately and retry complete source-aligned review; expose unresolved uncertainty.",
+      "For rejected drafts, explicitly isolate the unresolved source phrase and candidate error. Return a complete grammatical target rendering with a short, concrete citation when possible; never silently accept an output merely because its raw candidate was plausible."
+    ],
+    "target.indonesian": [
+      "Use established natural Indonesian occupational terms and concrete plumbing vocabulary. Do not translate a leak as a quality of fatness or replace a professional title with a generic person."
+    ],
+    "target.malay": [
+      "A human tour guide is pemandu pelancong or an equivalent human role, not panduan (guidance). Preserve action, people and destination."
+    ],
+    "target.afrikaans": [
+      "Check standard Afrikaans comparative/adjective forms and native vocabulary, not mechanically imported Dutch. Retain older/younger kinship, possession, and both objects."
+    ],
+    "target.belarusian": [
+      "Match adjective gender, number and case to each noun. Specifically feminine road nouns require feminine modifying adjectives, not masculine singular forms."
+    ],
+    "target.esperanto": [
+      "Distinguish completed passive participles (-ita) from simple adjectives and use document vocabulary that preserves folder versus file; retain the original/revised distinction."
+    ],
+    "target.fijian": [
+      "If unsupported local specialists lose concrete nouns, payment polarity or hospitality roles, do not publish the raw draft as verified. Use source-aligned reference-assisted review and explicitly report unresolved terms."
+    ],
+    "target.german": [
+      "Preserve target noun grammatical gender in referring pronouns (feminine nouns use sie, not es); maintain precise objects and caretaker roles. Do not confuse a blanket with a bedsheet."
+    ],
+    "target.basque": [
+      "Use idiomatic Basque noun morphology and cases with definite articles, retaining actor, location and purpose. Check the noun and auxiliary agreement; do not accept malformed fragments."
+    ],
+    "target.albanian": [
+      "Check noun/adjective agreement, proper-name case and the governing preposition. Retain the intended recipient rather than another person, and the source's instruction and pronoun reference."
+    ],
+    "target.macedonian": [
+      "Use standard Macedonian vocabulary and aspect: muddy is каллив, and after rain stopped indicates a completed cessation, not rain falling. Preserve negative contrast and ownership."
+    ],
+    "target.burmese": [
+      "Retain concrete transport and occupational vocabulary, directions and boarding/disembarking actions. Avoid redundant compounds and incorrect kinship or gender; review the complete text rather than declaring a missing result verified."
+    ],
+    "target.swahili": [
+      "Preserve distinct fruit names (orange/chungwa, pear/pea, apple/tufaha) and relative age rather than oldness, with correct human noun classes. Check per-person distributions and extra quantities."
+    ],
+    "target.khmer": [
+      "In ordinary commercial context a receipt is proof of payment (បង្កាន់ដៃ), distinct from a certificate. Preserve exclusions from prices and the duration to keep the document."
+    ],
+    "target.amharic": [
+      "Use natural Amharic nouns rather than phonetic or mixed-script approximations for everyday objects; preserve relative age, possession, wheel position and negation. Match verb and possessive morphology to the stated actor."
     ]
   }
 }

@@ -183,6 +183,16 @@ class IndependentTranslationReview(unittest.TestCase):
         status,draft,note=b._adjudicate_edit(self.client,'a','French',self.source,self.raw.replace('rouge','bleue'),self.raw,None,['Ana'],lambda:False)
         self.assertEqual((status,draft),('uncertain',self.raw))
 
+    def test_aligned_review_uses_shipped_handling_and_lexical_memory(self):
+        output=lambda draft:json.dumps({'status':'draft','draft':draft,'note':''},ensure_ascii=False)
+        self.client.chat.side_effect=[output(s) for s in b._aligned_sentences(self.raw)]
+        result=b._sentence_postedits(self.client,'memory','French',self.source,self.raw,self.raw,['Ana'],lambda:False,calendar_receipt=self.receipt)
+        self.assertEqual(result[:2],('draft',self.raw))
+        prompt=self.client.chat.call_args_list[0].args[1]
+        self.assertIn('Reviewed translation handling:',prompt)
+        self.assertIn('pull-out drawer',prompt)
+        self.assertIn('compact valid JSON',prompt)
+
 if __name__=='__main__':unittest.main()
 
 
