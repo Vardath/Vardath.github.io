@@ -640,7 +640,8 @@
     "target.indonesian": [
       "Use established natural Indonesian occupational terms and concrete plumbing vocabulary. Do not translate a leak as a quality of fatness or replace a professional title with a generic person.",
       "A pipe joint is sambungan pipa, not an anatomical sendi. Shut off the water means mematikan/menutup aliran air; avoid deciding, cutting the wrong object, or changing who acts.",
-      "Use tukang pipa or a precise equivalent for plumber; teknisi alone is generic and loses the explicit occupation. Do not replace a precise term merely to improve surface fluency."
+      "Use tukang pipa or a precise equivalent for plumber; teknisi alone is generic and loses the explicit occupation. Do not replace a precise term merely to improve surface fluency.",
+      "Indonesian verbs do not obligatorily mark tense; distinguish completed past actions from ongoing or future actions by context and natural temporal or aspectual wording where necessary. Preserve singular occupational agents and completed-event contrast, without adding unrelated dates."
     ],
     "target.malay": [
       "A human tour guide is pemandu pelancong or an equivalent human role, not panduan (guidance). Preserve action, people and destination.",
@@ -661,7 +662,8 @@
     "target.esperanto": [
       "Distinguish completed passive participles (-ita) from simple adjectives and use document vocabulary that preserves folder versus file; retain the original/revised distinction.",
       "Translate architectural terms specifically; distinguish a floor plan from a general plan, drawing (desegno) from a file or unrecognized word, and folder (dosierujo) from file (dosiero).",
-      "Use the actual supported local specialist route; if a candidate is only a correct raw engine draft without completed output, retain it for review, not as a verified translation. Konstruplano and skizaĵo preserve plan and sketch distinctions."
+      "Use the actual supported local specialist route; if a candidate is only a correct raw engine draft without completed output, retain it for review, not as a verified translation. Konstruplano and skizaĵo preserve plan and sketch distinctions.",
+      "Preserve concrete spatial and document terms such as a floor plan, drawing, shelf and exact folder; an earlier version is not simply any document. Reject a same-language reverse that loses a specific physical object, even if the reviewer calls it a paraphrase."
     ],
     "target.fijian": [
       "If unsupported local specialists lose concrete nouns, payment polarity or hospitality roles, do not publish the raw draft as verified. Use source-aligned reference-assisted review and explicitly report unresolved terms.",
@@ -675,7 +677,8 @@
     "target.basque": [
       "Use idiomatic Basque noun morphology and cases with definite articles, retaining actor, location and purpose. Check the noun and auxiliary agreement; do not accept malformed fragments.",
       "For purpose clauses use idiomatic subjunctive or purpose morphology, and eguerdia for noon; distinguish a carpenter from unrelated nouns and a bench from a bed or chair. Check locative postpositions and noun case.",
-      "Distinguish bench (eserleku/aulki luze as appropriate) from table (mahai), shade (itzal) from sun (eguzki), and evening from night. Retain purpose and location without swapping participant or object."
+      "Distinguish bench (eserleku/aulki luze as appropriate) from table (mahai), shade (itzal) from sun (eguzki), and evening from night. Retain purpose and location without swapping participant or object.",
+      "Furniture and physical seating remain distinct: a long bench is not a table or a chair. Preserve each repeated object, its position relative to another object, its purpose and any time limit; check the source rather than accepting reverse substitutions as paraphrases."
     ],
     "target.albanian": [
       "Check noun/adjective agreement, proper-name case and the governing preposition. Retain the intended recipient rather than another person, and the source's instruction and pronoun reference."
@@ -781,22 +784,28 @@
       "Armenian մատիտ is a pencil; մատ is a finger. Preserve the complete word and its inflection, not a shorter matching stem. Do not infer the sex of possessors from իր."
     ],
     "modern.da-english": [
-      "Danish først with a clock time conveys not until/only then; weekday plurals or recurring expressions should remain recurring. In library context afleveres means returned or handed back; inden is strictly before the stated deadline."
+      "Danish først with a clock time conveys not until/only then; weekday plurals or recurring expressions should remain recurring. In library context afleveres means returned or handed back; inden is strictly before the stated deadline.",
+      "Inden followed by a weekday is strictly before that weekday, not an inclusive by/on deadline. Distinguish a recurring weekday from a single occurrence and preserve hand-back or pickup direction in context."
     ],
     "modern.id-english": [
-      "Adik and adiknya are kinship nouns, not personal names: younger sibling (with context-specific possessor). Dia or -nya alone does not establish sex. Keep explicit sibling relationship and use gender-neutral English references when sex is unstated."
+      "Adik and adiknya are kinship nouns, not personal names: younger sibling (with context-specific possessor). Dia or -nya alone does not establish sex. Keep explicit sibling relationship and use gender-neutral English references when sex is unstated.",
+      "Unqualified adik/kakak indicates younger/older sibling without sex, even if the candidate says only brother or sister. The passive dipinjamkan kepada describes being lent to a recipient, not borrowed from that person. Keep each object and transfer direction distinct."
     ],
     "modern.ko-english": [
-      "Korean personal name plus 의 동생 denotes that named person's younger sibling; retain both name and relationship even when another specialist candidate omits them. Dongsaeng alone does not specify sex; avoid invented pronouns, possessors or recipients."
+      "Korean personal name plus 의 동생 denotes that named person's younger sibling; retain both name and relationship even when another specialist candidate omits them. Dongsaeng alone does not specify sex; avoid invented pronouns, possessors or recipients.",
+      "Maintain the named person's relationship and consistent third-person agency when Korean drops later subjects. Do not shift into first person without evidence. A bare English brother/sister is no more justified than younger brother/sister when 동생 lacks explicit gender."
     ],
     "modern.sw-english": [
-      "Swahili numeral concord prefixes change with noun class; -tatu denotes three and -wili/-bili two. Check the full phrase and use neutral English personal references unless sex is established."
+      "Swahili numeral concord prefixes change with noun class; -tatu denotes three and -wili/-bili two. Check the full phrase and use neutral English personal references unless sex is established.",
+      "Distinguish embe/maembe (mangoes) from apples or a generic fruit. Keep the type and count of each container, what it contains, and the sold versus retained quantities tied to the right participant."
     ],
     "target.georgian": [
-      "Check weekdays individually and preserve corrections and negative contrasts. A different day of the week is not equivalent even if an independent reverse looks fluent. Reject malformed target output."
+      "Check weekdays individually and preserve corrections and negative contrasts. A different day of the week is not equivalent even if an independent reverse looks fluent. Reject malformed target output.",
+      "Use actual source weekday and deadline evidence, including Georgian dative inflections for dates; distinguish Monday from Tuesday and do not accept a different target weekday even if a general review model approves. Preserve separate negative and affirmative clauses."
     ],
     "target.lithuanian": [
-      "For bread-making context baker is kepėjas or kepėja; avoid inventions formed from unrelated cooking implements. Verify natural occupational nouns, case and each clause against the source."
+      "For bread-making context baker is kepėjas or kepėja; avoid inventions formed from unrelated cooking implements. Verify natural occupational nouns, case and each clause against the source.",
+      "Translate complete occupational nouns in their real context, not related tools or homemade compounds; preserve singular agents, each concrete item carried, and the non-present deictic time expression such as that afternoon, not this afternoon."
     ]
   }
 }

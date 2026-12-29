@@ -15,7 +15,14 @@ NONSEGMENTED={'zh','ja','th','lo'}
 
 @lru_cache(maxsize=1)
 def _data():
-    return json.loads(Path(__file__).with_name('translation_weekdays.json').read_text('utf8'))
+    table=json.loads(Path(__file__).with_name('translation_weekdays.json').read_text('utf8'))
+    # Georgian weekday base names: Unicode CLDR Georgian locale (48).
+    # Independently derived common dative and deadline inflections.
+    # Sunday კვირა can also mean 'week'; do not flag ambiguous tokens.
+    georgian=('ორშაბათი','სამშაბათი','ოთხშაბათი','ხუთშაბათი','პარასკევი','შაბათი')
+    table['ka']={day: [word,word[:-1]+'ს',word[:-1]+'ამდე',word[:-1]+'იდან']
+                 for day,word in zip(('monday','tuesday','wednesday','thursday','friday','saturday'),georgian)}
+    return table
 
 def _normalize(s):
     return unicodedata.normalize('NFC',s).casefold()
@@ -267,7 +274,7 @@ def roundtrip_fact_diagnostics(source,receipt):
     """Exact-source English diagnostic for low-resource translation candidates.
 
     The reverse translation can itself be wrong. Only compare explicit
-    nontrivial cardinals and unambiguous compass adjectives, and only when
+    nontrivial cardinals, explicit weekdays and unambiguous compass adjectives, and only when
     the real receipt belongs to this complete source. This reports a
     discrepancy, not a certified mistranslation or an automatic edit.
     """
@@ -304,6 +311,12 @@ def roundtrip_fact_diagnostics(source,receipt):
     a,b=directions(source),directions(en)
     if a and b and {x['direction'] for x in a}!={x['direction'] for x in b}:
         diagnostics['compass_adjectives']={'source':a,'reverse_diagnostic':b}
+    # Reverse translation is not proof: two independently explicit but
+    # conflicting weekdays demand review. Bare names are not temporal facts.
+    a=explicit_days(source,'en',mentions(source,'en'))
+    b=explicit_days(en,'en',mentions(en,'en'))
+    if a and b and {x['weekday'] for x in a}!={x['weekday'] for x in b}:
+        diagnostics['explicit_weekdays']={'source':a,'reverse_diagnostic':b}
     # The two texts are both in English, so when a personal subject pronoun
     # is explicitly female or male in each (and not mixed), an opposite
     # pronoun is evidence to recheck the forward translation. An omitted

@@ -32,16 +32,21 @@ def lexical_conflicts(source,target,language,receipt,*,context=None):
         if code=='id':
             # Kinship terms without sex cannot support a narrower sex-specific
             # noun in the absence of another source sex marker. Restrict to
-            # younger/older compounds so unrelated siblings are not flagged.
+            # one sibling mention and exclude explicit wider-context sex markers.
             explicit=r'\b(?:laki[- ]laki|perempuan|pria|wanita|putra|putri|lelaki|jantan|betina)\b'
-            contradiction(r'\badik(?:nya|ku|mu)?\b',r'\b(?:younger|little)\s+(?:brother|sister)\b',
-                          'younger sibling does not itself specify sex; check context',except_source=explicit)
-            contradiction(r'\bkakak(?:nya|ku|mu)?\b',r'\b(?:older|elder|big)\s+(?:brother|sister)\b',
-                          'older sibling does not itself specify sex; check context',except_source=explicit)
+            if len(re.findall(r'\b(?:adik|kakak)(?:nya|ku|mu)?\b',source,re.I))==1:
+                contradiction(r'\b(?:adik|kakak)(?:nya|ku|mu)?\b',r'\b(?:brother|sister)(?:s)?\b',
+                              'sibling age term does not itself specify sex; check context',except_source=explicit)
+            # A passive loan transfer with an explicit recipient is not
+            # borrowing FROM that recipient; check the direction.
+            contradiction(r'\bdipinjamkan\s+kepada\b',r'\bborrowed\s+from\b',
+                          'passive lending to a recipient is not borrowing from them',
+                          except_source=r'\bdipinjam\s+dari\b',except_context=False)
         elif code=='ko':
-            contradiction(r'(?<![남여])동생',r'\b(?:younger|little)\s+(?:brother|sister)\b',
-                          'younger sibling does not itself specify sex; check context',
-                          except_source=r'남동생|여동생|남자|여자|형제|자매')
+            if source.count('동생')==1:
+                contradiction(r'(?<![남여])동생',r'\b(?:brother|sister)(?:s)?\b',
+                              'younger sibling does not itself specify sex; check context',
+                              except_source=r'남동생|여동생|남자|여자|형제|자매|형|오빠|누나|언니')
         elif code in ('tl','fil'):
             contradiction(r'\bkapatid\b',r'\b(?:brother|sister)(?:s)?\b',
                           'sibling does not itself specify sex; check context',
@@ -76,6 +81,18 @@ def lexical_conflicts(source,target,language,receipt,*,context=None):
             contradiction(r'\b(?:viwili|wawili|miwili|mawili|mbili)\b',
                           r'\b(?:three|3)\b','two is not three',
                           except_source=r'\b(?:vitatu|watatu|mitatu|matatu|tatu)\b')
+            contradiction(r'\b(?:embe|maembe)\b',r'\bapples?\b',
+                          'mango is not an apple',except_source=r'\b(?:tufaha|matufaha)\b',except_context=False)
+        elif code=='da':
+            # A single inden + weekday explicitly excludes that day; by/on
+            # can include it. Only compare the same calendar day.
+            from .translation_calendar_evidence import mentions
+            for hit in mentions(source,'da'):
+                if find(r'\binden\s+'+re.escape(hit['form'])+r'(?!\w)',source):
+                    for other in mentions(target,'en'):
+                        if other['weekday']==hit['weekday'] and find(r'\b(?:by|on)\s+'+re.escape(other['form'])+r'(?!\w)',target):
+                            if not find(r'\b(?:before|prior\s+to)\s+'+re.escape(other['form'])+r'(?!\w)',target):
+                                hits.append('Source inden requires strictly before the stated weekday, not an inclusive deadline.')
         elif code=='hy':
             contradiction(r'(?<!\w)մատիտ\w*',r'\bfingers?\b',
                           'pencil is not a finger; check the complete Armenian word',
