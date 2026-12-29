@@ -115,6 +115,11 @@ def written_han_candidates(source, rows):
             return candidates
     return ()
 
+INDIC_NEIGHBOURS=frozenset(('mr','gom','hi','ne'))
+def devanagari_text(source):
+    letters=[c for c in source if c.isalpha()]
+    return bool(letters) and all('\u0900'<=c<='\u097f' or '\ua8e0'<=c<='\ua8ff' for c in letters)
+
 def source_evidence(source):
     from deepthort_local.translation_specialist import detect_source
     if not isinstance(source,str) or not 1<=len(source)<=420 or GAP.search(source) or ANCIENT.search(source):return ()
@@ -135,11 +140,12 @@ def source_evidence(source):
     # or treat the evidence as a precise language identification.
     families=(frozenset(('id','ms')),frozenset(('cs','sk')),frozenset(('no','nn','da')),
               frozenset(('mr','gom','hi','ne')),frozenset(('zh','wuu')))
-    for count in (2,3):
+    for count in (2,3,4):
         if len(rows)<=count:break
         candidates=tuple(ALIASES.get(row[0],row[0]) for row in rows[:count])
         if len(set(candidates))!=count or any(c not in SOURCE_CODES for c in candidates):continue
         if not any(set(candidates)<=family for family in families):continue
+        if count==4 and (set(candidates)!=INDIC_NEIGHBOURS or not devanagari_text(source)):continue
         if set(candidates)=={'zh','wuu'}:
             # Han writing can be shared by multiple Chinese varieties. Do not
             # infer a spoken dialect, and do not admit mixed Kana/Hangul text.
@@ -271,7 +277,8 @@ def checked(receipt,language,source,*,source_context=None):
     if (not isinstance(receipt,dict) or receipt.get('pair')!=PACK or receipt.get('manifest_sha256')!=MANIFEST_SHA256
         or receipt.get('model_sha256')!=FILES['model.bin'][1] or receipt.get('source_sha256')!=hashlib.sha256(source.encode()).hexdigest()
         or receipt.get('source_language') not in SOURCE_CODES or receipt.get('target_language')!=language
-        or not isinstance(receipt.get('source_language_candidates'),list) or not 1<=len(receipt['source_language_candidates'])<=3
+        or not isinstance(receipt.get('source_language_candidates'),list) or not 1<=len(receipt['source_language_candidates'])<=4
+        or (len(receipt['source_language_candidates'])==4 and (set(receipt['source_language_candidates'])!=INDIC_NEIGHBOURS or not devanagari_text(source)))
         or receipt['source_language_candidates'][0]!=receipt['source_language'] or (any(c not in SOURCE_CODES for c in receipt['source_language_candidates']) and not (receipt['source_language']=='zh' and han_text(source) and set(receipt['source_language_candidates'])<=HAN_LABELS))
         or receipt.get('license')!=LICENSE or receipt.get('human_reviewed') is not False
         or not isinstance(receipt.get('draft'),str) or not 1<=len(receipt['draft'])<=2600

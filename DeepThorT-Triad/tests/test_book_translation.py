@@ -52,6 +52,29 @@ class Translation(TestCase):
         self.prompt = 'Can you please translate this book into French?'
         self.library = BookLibrary(self.db)
 
+    def test_alternative_specialist_reviews_survive_reopening(self):
+        from deepthort_local.client import LocalModelClient
+        path = self.root / 'client.sqlite3'
+        client = LocalModelClient(path, role='janus')
+        tag = 'tr-book-1-specialist-sentence-v4-0-0'
+        first = 'Review source sentence against specialist candidate A'
+        second = 'Review source sentence against specialist candidate B'
+        client.record_collaborative_exchange(tag, first, 'First reviewed candidate')
+        client.record_collaborative_exchange(tag, second, 'Second reviewed candidate')
+        # Ordinary planning still uses only its most recent exact exchange.
+        self.assertIsNone(client.completed_exchange(tag, first))
+        # Simulate cancellation and reopening the actual persisted client.
+        resumed = LocalModelClient(path, role='janus')
+        self.assertEqual(resumed.completed_translation_exchange(tag, first), 'First reviewed candidate')
+        self.assertEqual(resumed.completed_translation_exchange(tag, second), 'Second reviewed candidate')
+        self.assertIsNone(resumed.completed_translation_exchange(tag, first + ' changed'))
+        self.assertIsNone(resumed.completed_translation_exchange(tag+'-different', first))
+        with resumed._connect() as db:
+            db.execute('INSERT INTO messages(session_id,role,content) VALUES(?,?,?)',
+                       (tag,'user','Unfinished third review'))
+        self.assertIsNone(resumed.completed_translation_exchange(tag, 'Unfinished third review'))
+        self.assertEqual(resumed.completed_translation_exchange(tag, first), 'First reviewed candidate')
+
     def test_exact_coverage_and_inert_side_by_side_report(self):
         model = Model()
         source_bytes = self.book.read_bytes()

@@ -49,6 +49,33 @@ class BroadTests(unittest.TestCase):
             self.assertEqual(b.source_evidence('An ambiguous contemporary related language sample.'),('mr','gom','hi'))
             fake.rank=lambda source:[('mr',-10),('gom',-19),('ru',-30),('ne',-80)]
             self.assertEqual(b.source_evidence('An ambiguous contemporary related language sample.'),())
+    def test_four_indic_candidates_require_devanagari_and_separated_family(self):
+        from deepthort_local import translation_specialist as s
+        import sys,types
+        fake=types.ModuleType('py3langid')
+        source='आज बाजारात काही नवीन वस्तू दिसल्या आणि आम्ही घरी परत आलो.'
+        with patch.object(s,'detect_source',return_value=None),patch.dict(sys.modules,{'py3langid':fake}):
+            fake.rank=lambda source:[('mr',-10),('gom',-22),('hi',-39),('ne',-47),('sa',-95)]
+            self.assertEqual(b.source_evidence(source),('mr','gom','hi','ne'))
+            self.assertEqual(b.source_evidence('A long unrelated sample with Latin writing.'),())
+            fake.rank=lambda source:[('mr',-10),('gom',-22),('hi',-39),('ne',-47),('sa',-49)]
+            self.assertEqual(b.source_evidence(source),())
+            fake.rank=lambda source:[('mr',-10),('gom',-22),('hi',-39),('ru',-47),('sa',-95)]
+            self.assertEqual(b.source_evidence(source),())
+
+    def test_four_indic_candidates_receipt_identity(self):
+        source='आज बाजारात काही नवीन वस्तू दिसल्या आणि आम्ही घरी परत आलो.'
+        receipt=dict(pair=b.PACK,manifest_sha256=b.MANIFEST_SHA256,model_sha256=b.FILES['model.bin'][1],
+            source_sha256=hashlib.sha256(source.encode()).hexdigest(),source_language='mr',
+            source_language_candidates=['mr','gom','hi','ne'],target_language='English',
+            license=b.LICENSE,human_reviewed=False,draft='A draft.',roundtrip='A diagnostic.')
+        self.assertEqual(b.checked(receipt,'English',source),receipt)
+        with self.assertRaises(ValueError):
+            b.checked(dict(receipt,source_language_candidates=['mr','gom','hi','ru']),'English',source)
+        latin='A long unrelated sample with Latin writing.'
+        with self.assertRaises(ValueError):
+            b.checked(dict(receipt,source_sha256=hashlib.sha256(latin.encode()).hexdigest()),'English',latin)
+
     def test_scandinavian_ambiguity_keeps_distinct_written_standards(self):
         from deepthort_local import translation_specialist as s
         import sys,types

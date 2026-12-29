@@ -129,6 +129,28 @@ class LocalModelClient:
             return rows[0][1]
         return None
 
+    def completed_translation_exchange(self, session_id: str, prompt: str) -> str | None:
+        """Reclaim an exact completed translation pass, even after another candidate.
+
+        Alternative specialist reviewers deliberately share a per-passage session
+        and may submit several different prompts there. Looking only at the last
+        exchange would discard earlier completed reviews upon resume. Keep the
+        ordinary planning/chat lookup unchanged. Only reuse an adjacent complete
+        user/assistant pair within this exact session and exact prompt.
+        """
+        self.history(session_id)
+        if not isinstance(prompt, str) or not prompt.strip():
+            raise ValueError('prompt required')
+        with self._connect() as conn:
+            row = conn.execute(
+                'SELECT a.role,a.content FROM messages u JOIN messages a ON a.id=('
+                'SELECT MIN(n.id) FROM messages n WHERE n.session_id=u.session_id AND n.id>u.id) '
+                'WHERE u.session_id=? AND u.role=? AND u.content=? AND a.role=? '
+                'ORDER BY u.id DESC LIMIT 1', (session_id,'user',prompt,'assistant')).fetchone()
+        if (row and row[0]=='assistant' and isinstance(row[1],str) and row[1].strip()):
+            return row[1]
+        return None
+
     def historical_plan_exchange(self, prompt: str, *, project: str | Path,
                                  request: str, chat_id: str) -> str | None:
         """Reclaim pre-v46 answers from the owner's existing SQLite history.
