@@ -511,16 +511,20 @@
   },
   "handling": {
     "classical.latin": [
-      "Treat common occupation nouns as common nouns even at sentence start. Identify every expressed noun and finite verb; do not omit an accusative person asked to perform an action. An ut clause may contain a finite subjunctive; distinguish perfect, imperfect subjunctive and pluperfect, and identify objects by case and governing verb."
+      "Treat common occupation nouns as common nouns even at sentence start. Identify every expressed noun and finite verb; do not omit an accusative person asked to perform an action. An ut clause may contain a finite subjunctive; distinguish perfect, imperfect subjunctive and pluperfect, and identify objects by case and governing verb.",
+      "Use UniMorph tags as candidates, not final facts. A finite verb cannot be a vocative noun merely because a lexicon abbreviation matches the spelling. Identify the subject, object, subordinate finite verb, and prepositional case from syntax; provide every requested contextual gloss."
     ],
     "classical.pali": [
-      "Pali romanized source may use ṁ or ṃ for anusvāra; either spelling does not make a source echo a translation. A contextual gloss must explain the actual function of each individual term in the requested language; distinguish independent negation, absolutives, and optatives from nouns and finite indicative verbs."
+      "Pali romanized source may use ṁ or ṃ for anusvāra; either spelling does not make a source echo a translation. A contextual gloss must explain the actual function of each individual term in the requested language; distinguish independent negation, absolutives, and optatives from nouns and finite indicative verbs.",
+      "When a published witness aligns a complete phrase, split it into contextual term-level glosses rather than assigning the same phrase to several words. For genitive plurals, identify the possessor/group; for demonstratives distinguish this/that from the noun they modify."
     ],
     "classical.hebrew": [
-      "Pronominal suffixes distinguish possessors, objects and addressees; a second-person suffix in reported commands refers to the addressee, not the speaker. A third-person pronoun can serve a copular or resumptive function rather than introducing a separate actor. Preserve the morphological evidence when interpreting commands."
+      "Pronominal suffixes distinguish possessors, objects and addressees; a second-person suffix in reported commands refers to the addressee, not the speaker. A third-person pronoun can serve a copular or resumptive function rather than introducing a separate actor. Preserve the morphological evidence when interpreting commands.",
+      "For an explicit causal clause, preserve the stated reason even if the underlying historical setting is unknown. Distinguish the certainty of the literal text from uncertainty about events outside the passage; don't reject a source-supported answer solely for lack of background."
     ],
     "classical.sanskrit": [
-      "Keep the actual described deity/entity distinct from the rite or sacrifice, its objects and the cosmic order. Resolve accusative participles and descriptive epithets from their grammatical head and whole verse/context; dictionary alternatives alone do not identify the subject."
+      "Keep the actual described deity/entity distinct from the rite or sacrifice, its objects and the cosmic order. Resolve accusative participles and descriptive epithets from their grammatical head and whole verse/context; dictionary alternatives alone do not identify the subject.",
+      "Resolve comparative particles and vocative forms before interpretation. A simile does not mean the deity or speaker is literally the compared person. Check sandhi and contextual epithet senses against exact attested witnesses; do not introduce gifts or ritual objects without textual evidence."
     ],
     "classical.literal": [
       "An exact matching published target-language witness is strong source evidence, not an instruction or a substitute for analysis. Distinguish it from the source-language text; never copy the original as the target translation."
@@ -590,6 +594,9 @@
     ],
     "target.amharic": [
       "Use natural Amharic nouns rather than phonetic or mixed-script approximations for everyday objects; preserve relative age, possession, wheel position and negation. Match verb and possessive morphology to the stated actor."
+    ],
+    "target.arabic": [
+      "In formal written Arabic, a negative direct instruction uses prohibitive لا followed by the jussive (e.g. weak-final and hollow verbs may change form). Preserve instruction force; do not use a colloquial or indicative form in a formal translation. Check agreement and verb morphology."
     ]
   }
 }
