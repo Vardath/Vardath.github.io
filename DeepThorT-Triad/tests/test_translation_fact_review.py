@@ -99,3 +99,66 @@ class FactReview(unittest.TestCase):
         self.assertTrue(l.lexical_conflicts('The teacher showed five students the map.','Guru menunjukkan lima pelajar kepada peta.','Malay',r))
         self.assertFalse(l.lexical_conflicts('The teacher showed five students the map.','Guru menunjukkan peta kepada lima pelajar.','Malay',r))
         self.assertFalse(l.lexical_conflicts('The teacher showed five students to their seats.','Guru menunjukkan lima pelajar kepada tempat duduk.','Malay',r))
+
+
+class AlternateSpecialist(unittest.TestCase):
+    def setUp(self):
+        self.source='Buy three oranges.'
+        self.source_hash=hashlib.sha256(self.source.encode()).hexdigest()
+        self.client=Mock()
+        self.primary=self.receipt('hymt3','Nunua njano tatu.','Buy three yellow things.')
+        self.correct=self.receipt('multilingual','Nunua machungwa matatu.','Buy three oranges.')
+    def receipt(self,pair,draft,reverse):
+        return dict(pair=pair,source_sha256=self.source_hash,source_language_candidates=['en'],draft=draft,roundtrip=reverse)
+    def find(self):
+        return b._alternate_local_specialist(self.client,'s','Swahili',self.source,self.primary,lambda:False)
+    def test_select_distinct_checked_candidate_not_first_wrong_one(self):
+        wrong=self.receipt('translategemma','Nunua matufaha matatu.','Buy three apples.')
+        with patch.object(b,'_neural_receipt',return_value=wrong) as neural,patch.object(b,'_multilingual_receipt',return_value=self.correct) as multi:
+            actual=self.find()
+        self.assertEqual(actual,self.correct)
+        self.assertTrue(neural.call_args.kwargs['raw_only'])
+        self.assertTrue(multi.call_args.kwargs['raw_only'])
+    def test_no_alternate_on_invalid_source_identity(self):
+        with patch.object(b,'_neural_receipt') as neural,patch.object(b,'_multilingual_receipt') as multi:
+            self.primary['source_sha256']='wrong'
+            self.assertIsNone(self.find())
+        neural.assert_not_called()
+        multi.assert_not_called()
+    def test_skip_same_text_and_wrong_identity(self):
+        duplicate={**self.primary,'pair':'translategemma'}
+        fake={**self.correct,'source_sha256':'wrong'}
+        with patch.object(b,'_neural_receipt',return_value=duplicate),patch.object(b,'_multilingual_receipt',return_value=fake):
+            self.assertIsNone(self.find())
+    def test_uninstalled_optional_route_can_be_skipped(self):
+        with patch.object(b,'_neural_receipt',side_effect=ImportError('optional')),patch.object(b,'_multilingual_receipt',return_value=self.correct):
+            self.assertEqual(self.find(),self.correct)
+    def test_cancellation_propagates(self):
+        with patch.object(b,'_neural_receipt',side_effect=InterruptedError),patch.object(b,'_multilingual_receipt') as multi:
+            with self.assertRaises(InterruptedError):
+                self.find()
+        multi.assert_not_called()
+    def test_conflicting_primary_uses_alternate_only_through_review(self):
+        import json
+        self.primary['manifest_sha256']='a'*64
+        self.correct['manifest_sha256']='b'*64
+        self.client.completed_exchange.return_value=None
+        self.client.chat.return_value=json.dumps({'status':'draft','draft':'USE_B','note':'Oranges are fruit, not yellow.'})
+        with patch('deepthort_local.translation_modern_morphology.evidence_for_specialist',return_value=None),patch.object(b,'_protected_names',return_value=[]),patch.object(b,'_alternate_local_specialist',return_value=self.correct),patch.object(b,'_independent_specialist_draft') as blind,patch.object(b,'_adjudicate_edit',return_value=('draft',self.correct['draft'],'Source states oranges.')) as adjudicate:
+            result=b._review_specialist_draft(self.client,'s','Swahili',self.source,self.primary,lambda:False)
+        self.assertEqual(result[:2],('draft',self.correct['draft']))
+        self.assertIn('Independent existing specialist multilingual',result[2])
+        blind.assert_not_called()
+        adjudicate.assert_called_once()
+        self.assertTrue(adjudicate.call_args.kwargs['force_source_review'])
+        prompt=self.client.chat.call_args.args[1]
+        self.assertIn('independent_specialist_pair',prompt)
+        self.assertIn('not a claim of human verification',prompt)
+    def test_failed_review_does_not_promote_alternate(self):
+        self.primary['manifest_sha256']='a'*64
+        self.correct['manifest_sha256']='b'*64
+        self.client.completed_exchange.return_value=None
+        self.client.chat.return_value='unparseable'
+        with patch('deepthort_local.translation_modern_morphology.evidence_for_specialist',return_value=None),patch.object(b,'_protected_names',return_value=[]),patch.object(b,'_alternate_local_specialist',return_value=self.correct),patch.object(b,'_sentence_postedits',return_value=None):
+            result=b._review_specialist_draft(self.client,'s','Swahili',self.source,self.primary,lambda:False)
+        self.assertEqual(result[:2],('uncertain',self.primary['draft']))

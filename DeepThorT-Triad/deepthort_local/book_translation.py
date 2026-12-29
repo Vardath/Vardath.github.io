@@ -608,7 +608,7 @@ def _same_language_verdict(answer, original):
 
 
 def _adjudicate_edit(client,session,language,source,raw,proposed,independent,
-                      names,cancelled,*,parent_source=None,sentence_index=None,calendar_receipt=None,grammar_hint=''):
+                      names,cancelled,*,parent_source=None,sentence_index=None,calendar_receipt=None,grammar_hint='',force_source_review=False):
     """Require a second source-grounded judgment for uncorroborated edits.
 
     Independence is not proof of correctness. Neither candidate may be rewritten
@@ -625,7 +625,7 @@ def _adjudicate_edit(client,session,language,source,raw,proposed,independent,
     # lexical distinction. If a concrete cue applies, require the separate
     # source-grounded adjudication instead of accepting mere agreement.
     lexical_hint=_lexical_review_hint(source,calendar_receipt)
-    if independent and proposed==independent.strip() and not (proposed_conflicts or raw_conflicts or lexical_hint):
+    if independent and proposed==independent.strip() and not (proposed_conflicts or raw_conflicts or lexical_hint or force_source_review):
         return 'draft',proposed,'The independent source-only draft corroborates this edit.'
     from .translation_calendar_evidence import review_hint
     packet=TRANSLATION_PREFIX+(
@@ -704,7 +704,7 @@ def _review_note_conflicts_with_unchanged_machine(note):
         note,re.I))
 
 
-def _sentence_postedits(client,session,language,source,raw,independent,names,cancelled,*,disputed_names=(),roundtrip=None,calendar_receipt=None,source_context=None,grammar_hint="",grammar_evidence=None):
+def _sentence_postedits(client,session,language,source,raw,independent,names,cancelled,*,disputed_names=(),roundtrip=None,calendar_receipt=None,source_context=None,grammar_hint="",grammar_evidence=None,force_source_review=False):
     """Translate aligned sentences independently, retaining paragraph context.
 
     Smaller decisions reduce full-passage anchoring and accidental changes to
@@ -799,7 +799,7 @@ def _sentence_postedits(client,session,language,source,raw,independent,names,can
                     lexical=lexical_conflicts(original,draft,language,local_receipt,context=' '.join((source_context or '',source)))
                     if lexical:raise ValueError('Source lexical discrepancy: '+'; '.join(lexical))
                 if status=='draft' and draft!=mt:
-                    status,draft,decision=_adjudicate_edit(client,tag+'-adjudication',language,original,mt,draft,other,local_names,cancelled,parent_source=source,sentence_index=index,calendar_receipt=local_receipt,**({'grammar_hint':local_grammar} if local_grammar else {}))
+                    status,draft,decision=_adjudicate_edit(client,tag+'-adjudication',language,original,mt,draft,other,local_names,cancelled,parent_source=source,sentence_index=index,calendar_receipt=local_receipt,**({'grammar_hint':local_grammar} if local_grammar else {}),**({'force_source_review':True} if force_source_review else {}))
                     note=(note+' '+decision).strip() if draft!=mt else 'Proposed edit was not applied. '+decision
                 if status=='draft':
                     lexical=lexical_conflicts(original,draft,language,local_receipt,context=' '.join((source_context or '',source)))
@@ -906,6 +906,43 @@ def _check_roundtrip_content(client,session,language,source,reviewed,receipt,gra
     return 'uncertain',draft,note+' Same-language source/reverse content review could not be verified.'
 
 
+def _alternate_local_specialist(client,session,language,source,primary,cancelled,*,source_context=None):
+    """Acquire a genuinely different already-installed neural candidate.
+
+    Do not treat model agreement as verification. Preserve exact receipt
+    identity; reject concrete discrepancies rather than passing them as the
+    independent candidate. No downloads, account access or recursive review.
+    """
+    from .translation_calendar_evidence import conflict
+    from .translation_lexical_evidence import lexical_conflicts
+    source_hash=sha256(source.encode('utf8')).hexdigest()
+    kind=primary.get('pair')
+    if kind not in ('hymt3','translategemma','multilingual','indic-specialist') or not hasattr(client,'db') or primary.get('source_sha256')!=source_hash:
+        return None
+    for pair in ('hymt3','translategemma','multilingual','indic-specialist'):
+        if pair==kind:continue
+        _check(cancelled)
+        try:
+            if pair in ('hymt3','translategemma'):
+                receipt=_neural_receipt(client,session,language,source,cancelled,pair,source_context=source_context,raw_only=True)
+            else:
+                receipt=_multilingual_receipt(client,session,language,source,cancelled,indic=pair=='indic-specialist',source_context=source_context,raw_only=True)
+        except InterruptedError:raise
+        except (ImportError,OSError,ValueError,RuntimeError,TypeError,KeyError,AttributeError):continue
+        if not isinstance(receipt,dict) or receipt.get('pair')!=pair or receipt.get('source_sha256')!=source_hash:
+            continue
+        draft=receipt.get('draft')
+        if not isinstance(draft,str) or not draft.strip() or draft.strip()==primary['draft'].strip():continue
+        try:
+            _check_source_copy(source,draft,language,receipt)
+            _check_sentence_coverage(source,draft)
+            _receipt_alignment(source,receipt)
+            if lexical_conflicts(source,draft,language,receipt,context=source_context) or conflict(source,draft,language,receipt):continue
+        except (ValueError,TypeError,KeyError):continue
+        return receipt
+    return None
+
+
 def _review_specialist_draft(client,session,language,source,result,cancelled,*,source_context=None):
     """Use the local language model to correct the actual specialist's draft.
 
@@ -934,8 +971,17 @@ def _review_specialist_draft(client,session,language,source,result,cancelled,*,s
     grammar_hint=grammar_review_hint(source,grammar)
     if grammar_hint:
         provenance+='Source morphology '+grammar['model']+'; evidence SHA-256 '+sha256(json.dumps(grammar,sort_keys=True,ensure_ascii=True).encode()).hexdigest()+'; advisory only. '
+    from .translation_calendar_evidence import review_hint,conflict
+    from .translation_lexical_evidence import lexical_conflicts
+    alternate=None
+    alternate_checked=False
     def content_review(reviewed):
-        return _check_roundtrip_content(client,session,language,source,reviewed,result,grammar,cancelled)
+        selected=result
+        if alternate and reviewed[1].strip()==alternate['draft'].strip():
+            selected=alternate
+            if reviewed[0]=='draft' and (lexical_conflicts(source,reviewed[1],language,selected,context=source_context) or conflict(source,reviewed[1],language,selected)):
+                return 'uncertain',reviewed[1],reviewed[2]+' Alternate specialist has unresolved exact-source discrepancy.'
+        return _check_roundtrip_content(client,session,language,source,reviewed,selected,grammar,cancelled)
     lexical_hint=_lexical_review_hint(source,result,target=language)
     memory_review=handling_cues('modern.review')
     if memory_review:lexical_hint+='Reviewed translation handling: '+' '.join(memory_review)+' '
@@ -944,7 +990,20 @@ def _review_specialist_draft(client,session,language,source,result,cancelled,*,s
     names,disputed_names=_corroborate_names(source,raw,name_guesses)
     if name_guesses is None:names=None
     rows=_receipt_alignment(source,result)
-    if rows and len(rows)>1:
+    # A source-bound contradiction warrants an actual second translator,
+    # not two more guesses from the general planner. For other inputs retain
+    # the blind source-only planner; recover with a specialist if it fails.
+    if lexical_conflicts(source,raw,language,result,context=source_context) or conflict(source,raw,language,result):
+        alternate=_alternate_local_specialist(client,session,language,source,result,cancelled,source_context=source_context)
+        alternate_checked=True
+    if alternate:
+        independent=alternate['draft']
+        if rows and len(rows)>1:
+            other_rows=_receipt_alignment(source,alternate)
+            if other_rows and len(other_rows)==len(rows):independent=[r['draft'] for r in other_rows]
+            elif len(_target_unit_segments(independent,language))==len(rows):independent=_target_unit_segments(independent,language)
+            else:independent=None
+    elif rows and len(rows)>1:
         # Keep blind drafts aligned by the very same source units. Target
         # punctuation is not reliable evidence of paragraph boundaries.
         independent=[]
@@ -955,10 +1014,19 @@ def _review_specialist_draft(client,session,language,source,result,cancelled,*,s
             independent.append(_independent_specialist_draft(client,session+'-native-unit-'+str(index),language,original,local_names,cancelled,parent_source=context,**({'lexical_hint':_lexical_review_hint(original,result,target=language)} if _lexical_review_hint(original,result,target=language) else {})))
     else:
         independent=_independent_specialist_draft(client,session,language,source,names,cancelled,**({'parent_source':source_context} if source_context and len(source)<100 else {}),**({'lexical_hint':lexical_hint} if lexical_hint else {}))
+    if (not independent or isinstance(independent,list) and not any(independent)) and not alternate_checked:
+        alternate=_alternate_local_specialist(client,session,language,source,result,cancelled,source_context=source_context)
+        if alternate:
+            independent=alternate['draft']
+            if rows and len(rows)>1:
+                other_rows=_receipt_alignment(source,alternate)
+                if other_rows and len(other_rows)==len(rows):independent=[r['draft'] for r in other_rows]
+                elif len(_target_unit_segments(independent,language))==len(rows):independent=_target_unit_segments(independent,language)
+                else:independent=None
+    if alternate:
+        provenance+='Independent existing specialist '+alternate['pair']+' model SHA-256 '+str(alternate.get('model_sha256','unavailable'))+'; candidate SHA-256 '+sha256(alternate['draft'].encode()).hexdigest()+'. Neither model is human-verified. '
     roundtrip=result.get('roundtrip')
-    from .translation_calendar_evidence import review_hint,conflict
-    from .translation_lexical_evidence import lexical_conflicts
-    review_options={'disputed_names':disputed_names,'roundtrip':roundtrip,'calendar_receipt':result,**({'grammar_evidence':grammar} if grammar else {}),**({'grammar_hint':grammar_hint} if grammar_hint else {}),**({'source_context':source_context} if source_context else {})}
+    review_options={'disputed_names':disputed_names,'roundtrip':roundtrip,'calendar_receipt':result,**({'force_source_review':True} if alternate else {}),**({'grammar_evidence':grammar} if grammar else {}),**({'grammar_hint':grammar_hint} if grammar_hint else {}),**({'source_context':source_context} if source_context else {})}
     # If the two independent drafts differ at multiple sentence boundaries,
     # source-aligned review is safer than a single 4B rewriting a paragraph.
     # Each decision still sees the complete paragraph as context.
@@ -998,7 +1066,8 @@ def _review_specialist_draft(client,session,language,source,result,cancelled,*,s
                      **({'document_context':source_context} if source_context else {}),
                      **({'source_language_candidates':result['source_language_candidates']} if result.get('source_language_candidates') else {}),
                      **({'contextual_language_evidence_is_tentative':True} if result.get('source_context_sha256') else {}),
-                     **({'roundtrip_diagnostic_not_proof':result['roundtrip']} if result['pair'] in ('multilingual','indic-specialist','hymt3','translategemma') else {})},ensure_ascii=False))
+                     **({'roundtrip_diagnostic_not_proof':result['roundtrip']} if result['pair'] in ('multilingual','indic-specialist','hymt3','translategemma') else {}),
+                     **({'independent_specialist_roundtrip_diagnostic_not_proof':alternate['roundtrip'],'independent_specialist_pair':alternate['pair']} if alternate and alternate.get('roundtrip') else {})},ensure_ascii=False))
     lookup=_translation_lookup(client)
     feedback=''; uncertain_review=None
     for attempt in range(2):
@@ -1025,7 +1094,7 @@ def _review_specialist_draft(client,session,language,source,result,cancelled,*,s
                 lexical=lexical_conflicts(source,draft,language,result,context=source_context)
                 if lexical:raise ValueError('Source lexical discrepancy: '+'; '.join(lexical))
             if status=='draft' and draft!=raw.strip():
-                status,draft,decision=_adjudicate_edit(client,tag+'-adjudication',language,source,raw,draft,independent,names,cancelled,calendar_receipt=result,**({'grammar_hint':grammar_hint+lexical_hint} if grammar_hint or lexical_hint else {}))
+                status,draft,decision=_adjudicate_edit(client,tag+'-adjudication',language,source,raw,draft,independent,names,cancelled,calendar_receipt=result,**({'grammar_hint':grammar_hint+lexical_hint} if grammar_hint or lexical_hint else {}),**({'force_source_review':True} if alternate else {}))
                 note=(note+' '+decision).strip() if draft!=raw.strip() else 'Proposed edit was not applied. '+decision
             if status=='draft':
                 lexical=lexical_conflicts(source,draft,language,result,context=source_context)
@@ -1078,7 +1147,7 @@ def _checked_source_gaps(source,result):
     return result
 
 
-def _multilingual_receipt(client,session,language,source,cancelled,*,indic=False,neural_pack=None,source_context=None):
+def _multilingual_receipt(client,session,language,source,cancelled,*,indic=False,neural_pack=None,source_context=None,raw_only=False):
     # Work on exact private source bytes; no network or automatic model install.
     if neural_pack:
         from . import translation_neural as broad
@@ -1108,6 +1177,7 @@ def _multilingual_receipt(client,session,language,source,cancelled,*,indic=False
                 staged.rename(cache)
             finally:staged.unlink(missing_ok=True)
         _check(cancelled)
+        if raw_only:return receipt
         return _review_specialist_draft(client,session,language,source,receipt,cancelled,**({'source_context':source_context} if source_context else {}))
     except InterruptedError:raise
     except (OSError,ValueError,RuntimeError,TypeError,KeyError,AttributeError):
@@ -1155,10 +1225,10 @@ def _review_name_disagreement(client,session,language,source,names,candidate,can
     except (ValueError,TypeError,KeyError,RuntimeError,OSError,AttributeError,RecursionError,StopIteration):return None
 
 
-def _neural_receipt(client,session,language,source,cancelled,pack,*,source_context=None):
+def _neural_receipt(client,session,language,source,cancelled,pack,*,source_context=None,raw_only=False):
     from .translation_neural import root_default
     if not (root_default()/pack).is_dir():return None
-    return _multilingual_receipt(client,session,language,source,cancelled,neural_pack=pack,source_context=source_context)
+    return _multilingual_receipt(client,session,language,source,cancelled,neural_pack=pack,source_context=source_context,**({'raw_only':True} if raw_only else {}))
 
 
 def _translate_fragment(client, session, language, locator, source, cancelled,*,pairs=None,source_context=None):
