@@ -206,7 +206,7 @@
         "cue": "In a woodworking, construction or fastening context, a nail is a metal fastener, not a fingernail/claw, a screw is a threaded fastener, not a key, and a hammer is a tool, not a broom. Check multiple documented senses and use the surrounding objects to disambiguate."
       },
       {
-        "pattern": "(?<!\\w)(?:ripe|unripe|green|dried|mango(?:es|s)?|bananas?)(?!\\w)",
+        "pattern": "(?<!\\w)(?:ripe|unripe|mango(?:es|s)?|bananas?|apples?|pears?|peach(?:es)?|plums?|grapes?|oranges?|papayas?|avocados?|berries|fruit)(?!\\w)",
         "cue": "Fruit names and ripeness or colour are independent details. Do not change ripe to dried, green to ripe, or replace the fruit with a different crop; preserve quantity and any intended recipient."
       }
     ],

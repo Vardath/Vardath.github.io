@@ -55,6 +55,12 @@ class TranslationHandlingTests(unittest.TestCase):
         self.assertIn("occupation", hint)
         self.assertIn("finite verbs", hint)
         self.assertNotIn("guava", book._lexical_review_hint("Mkulima aliuza mapera.", {"source_language":"en"}, target="English"))
+    def test_fruit_cue_does_not_treat_unrelated_colours_as_fruit(self):
+        self.assertNotIn("Fruit names", book._lexical_review_hint(
+            "She placed three green bottles on the shelf.", {"source_language":"en"}, target="French"))
+        self.assertIn("Fruit names", book._lexical_review_hint(
+            "Place the ripe pears beside the unripe plums.", {"source_language":"en"}, target="French"))
+
     def test_korean_magazine_type(self):
         hint = book._lexical_review_hint("잡지를 읽었다.", {"source_language":"ko"}, target="English")
         self.assertIn("magazine", hint)
