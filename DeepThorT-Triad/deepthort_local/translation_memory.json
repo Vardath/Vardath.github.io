@@ -644,6 +644,10 @@
       {
         "pattern": "(?<!\\w)kwa\\s+jirani(?!\\w)",
         "cue": "Kwa jirani can mean for or to/at a neighbor depending on the verb; with a retained remainder, distinguish keeping it for the neighbor from an already completed delivery."
+      },
+      {
+        "pattern": "(?<!\\w)(?:dada|madada|kaka|makaka|ndugu)(?!\\w)",
+        "cue": "Dada is a female sibling or female form of address, kaka a male sibling or male form of address; ndugu can denote sibling or relative without specifying sex. Do not infer the possessor’s gender from possessive concord. Reference: University of Kansas Kiswahili Lesson 10."
       }
     ],
     "ka": [
@@ -831,7 +835,8 @@
       "Keep nets, hooks, lines and baskets distinct. If a reverse diagnostic contradicts a plausible target, explicitly compare the source and the actual target before making any edit; a faulty reverse alone is not proof the forward translation is wrong.",
       "Keep the identity of fishing equipment and containers distinct, and preserve opposite actions such as drying versus wetting. If distinct specialist drafts conflict on these facts, reject the wrong sense rather than paraphrasing it; review each complete clause against the exact source.",
       "Distinguish fishing nets, pipes, baskets, hooks and rods; do not accept a fishing-equipment translation when the source-aligned nouns or container count changed. Verify each concrete object and whether it was dried, left outside or kept inside.",
-      "When specialist drafts disagree over concrete objects, compare each noun and verb against compact source-aligned offline dictionary evidence. Repeated target fragments or copied source words do not establish fidelity; retain uncertainty until resolved."
+      "When specialist drafts disagree over concrete objects, compare each noun and verb against compact source-aligned offline dictionary evidence. Repeated target fragments or copied source words do not establish fidelity; retain uncertainty until resolved.",
+      "Distinguish exact noon/midday (မွန်းတည့်) from afternoon (မွန်းလွဲ), and umbrella (ထီး) from blanket (စောင်). Check the day, deadline, relative age, object, count and return/loan direction independently. A fluent reverse translation is not proof. Myanmar Language Commission 1993 entries via the complete Burmese lexical reference."
     ],
     "target.swahili": [
       "Preserve distinct fruit names (orange/chungwa, pear/pea, apple/tufaha) and relative age rather than oldness, with correct human noun classes. Check per-person distributions and extra quantities.",

@@ -147,7 +147,27 @@ def lexical_conflicts(source,target,language,receipt,*,context=None):
             contradiction(r'\bhän(?:en|elle|eltä|estä|ellä)?\b',r'\b(?:he|she|him|her|his|hers)\b',
                           'Finnish personal pronoun does not specify sex; check context',
                           except_source=r'\b(?:mies|nainen|poika|tyttö|äiti|isä|veli|sisko|sisar)\w*\b')
+        elif code=='my':
+            # Exact compounds distinguish noon, afternoon and night. Do
+            # not impose a single English phrasing or interpret fragments
+            # of longer unrelated words as translation evidence.
+            contradiction(r'မွန်းတည့်',r'\b(?:afternoon|midnight|evening)\b',
+                          'explicit midday is not afternoon or night',
+                          except_source=r'မွန်းလွဲ|မွန်းစောင်း|ညနေ|သန်းခေါင်')
+            contradiction(r'မွန်းလွဲ|မွန်းစောင်း',r'\b(?:midnight|morning)\b',
+                          'afternoon is not morning or midnight',
+                          except_source=r'နံနက်|မနက်|သန်းခေါင်')
         elif code=='sw':
+            # Student reference: University of Kansas Kiswahili lesson 10.
+            # Dada and kaka encode the sibling's sex, not the possessor's.
+            # Only reject opposite-sex lexical substitutions when there
+            # is no other sibling/relative in the available source context.
+            contradiction(r'\b(?:dada|madada)\b',r'\bbrothers?\b',
+                          'dada denotes a female sibling or female form of address',
+                          except_source=r'\b(?:kaka|makaka|ndugu|shemeji)\b')
+            contradiction(r'\b(?:kaka|makaka)\b',r'\bsisters?\b',
+                          'kaka denotes a male sibling or male form of address',
+                          except_source=r'\b(?:dada|madada|ndugu|shemeji)\b')
             # Only flag the explicit two/three contrast for a single
             # unambiguous numeral; the full sentence remains the evidence.
             contradiction(r'\b(?:vitatu|watatu|mitatu|matatu|tatu)\b',
@@ -204,6 +224,16 @@ def lexical_conflicts(source,target,language,receipt,*,context=None):
         contradiction(r'\bshow(?:ed|ing|s)?\s+'+recipient+r'\s+(?!to\b)\w+',wrong,
                       'the people receiving the demonstration are not the displayed object',
                       except_source=r'\bshow(?:ed|ing|s)?\s+'+recipient+r'\s+to\b',except_context=False)
+    if code=='en' and lang=='burmese':
+        # Burmese midday compounds: မွန်းတည့် denotes noon, while
+        # မွန်းလွဲ denotes afternoon. Avoid false conflicts in passages
+        # that legitimately mention both times.
+        contradiction(r'\b(?:noon|midday)\b',r'မွန်းလွဲ|မွန်းစောင်း',
+                      'explicit noon/midday is not the afternoon period',
+                      except_source=r'\bafternoon\b')
+        contradiction(r'\b(?:umbrellas?|parasols?)\b',r'စောင်(?:နှစ်|သုံး|တစ်|လေး|များ|ကို|တွေ|လုံး|ထည်)',
+                      'umbrella is not a blanket; check the noun and measure word',
+                      except_source=r'\b(?:blankets?|covers?|quilts?)\b')
     if code=='en' and lang=='swahili':
         # An explicitly counted orange fruit is chungwa, not the colour
         # yellow (njano). Do not flag colour descriptions or passages

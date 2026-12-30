@@ -29,6 +29,22 @@ class LexicalEvidenceTests(unittest.TestCase):
         self.assertTrue(lexical_conflicts('Buy bananas.', 'Nunua machungwa.', 'Swahili',en))
         self.assertFalse(lexical_conflicts('Buy bananas.', 'Nunua ndizi.', 'Swahili',en))
 
+    def test_swahili_explicit_sibling_and_burmese_daypart(self):
+        sw={'source_language':'sw'}
+        en={'source_language':'en'}
+        my={'source_language':'my'}
+        self.assertTrue(lexical_conflicts('Dada yangu yuko hapa.', 'My brother is here.', 'English', sw))
+        self.assertFalse(lexical_conflicts('Dada yangu yuko hapa.', 'My sister is here.', 'English', sw))
+        self.assertFalse(lexical_conflicts('Dada na kaka.', 'Sister and brother.', 'English', sw))
+        self.assertTrue(lexical_conflicts('Kaka yangu anasoma.', 'My sister is reading.', 'English', sw))
+        self.assertTrue(lexical_conflicts('Arrive at noon.', 'မွန်းလွဲပိုင်းမှာ ရောက်ပါ။', 'Burmese', en))
+        self.assertFalse(lexical_conflicts('Arrive at noon.', 'မွန်းတည့်ချိန်မှာ ရောက်ပါ။', 'Burmese', en))
+        self.assertFalse(lexical_conflicts('Noon and afternoon.', 'မွန်းတည့်နှင့် မွန်းလွဲ။', 'Burmese', en))
+        self.assertTrue(lexical_conflicts('မွန်းတည့်ချိန်မှာ ရောက်ပါ။', 'Arrive in the afternoon.', 'English', my))
+        self.assertTrue(lexical_conflicts('Bring an umbrella.', 'စောင်တစ်ထည် ယူလာပါ။', 'Burmese', en))
+        self.assertFalse(lexical_conflicts('Bring an umbrella.', 'ထီးတစ်လက် ယူလာပါ။', 'Burmese', en))
+        self.assertFalse(lexical_conflicts('Bring an umbrella and a blanket.', 'ထီးနှင့် စောင်တစ်ထည် ယူလာပါ။', 'Burmese', en))
+
     def test_fabric_painting_and_weekday_contrasts(self):
         examples=[
             ('fi','Ostin silkkihuivin.','I bought embroidery.','I bought a silk scarf.','English'),
