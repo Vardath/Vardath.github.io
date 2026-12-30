@@ -13,8 +13,8 @@ concurrency:
 env:
   COBBLE_CI_FAST_MODEL_IO: '1'
   COBBLE_CI_MODEL_CACHE: '1'
-  COBBLE_BASELINE_SHA: e9f0f2148f47369a9846710d9d1a2a36dcd75a23
-  COBBLE_BASELINE_TREE: 777f505ce3c66615c3c94dd54caac09598c51df6
+  COBBLE_BASELINE_SHA: ccafd0c63dd8813e076be6f635950e2b12cc76bd
+  COBBLE_BASELINE_TREE: 3fa3f23a342194a114f1989d1bd47d422115bc7e
 jobs:
   native-fresh:
     strategy:
@@ -43,7 +43,7 @@ jobs:
       with:
         name: Cobble-original-test-only-exact-setup-handoff
         path: ${{ runner.temp }}/cobble-original-setup-files
-        run-id: '52650505538'
+        run-id: '52657887374'
         github-token: ${{ github.token }}
     - name: Verify exact setup, install and stage fresh acceptance
       run: |
@@ -51,7 +51,7 @@ jobs:
         $out=Join-Path $env:RUNNER_TEMP 'cobble-original-setup-files'
         $setup=Join-Path $out 'Cobble-Setup.exe'
         $build=Get-Content (Join-Path $out 'Build-receipt.json') -Raw | ConvertFrom-Json
-        if ($build.source_commit -ne $env:COBBLE_BASELINE_SHA -or $build.source_tree -ne $env:COBBLE_BASELINE_TREE -or $build.setup_sha256 -ne '2e35231a1f1956cd50ea9821257fa35d2c971a556c08d69122cdc4728f439e9a' -or $build.setup_sha256 -ne (Get-FileHash $setup -Algorithm SHA256).Hash.ToLowerInvariant()) {throw 'Exact setup identity mismatch'}
+        if ($build.source_commit -ne $env:COBBLE_BASELINE_SHA -or $build.source_tree -ne $env:COBBLE_BASELINE_TREE -or $build.setup_sha256 -ne 'ec587e15de0334dbc604386fe7bbe1af618765ed2887d3ed118933e64741fcdf' -or $build.setup_sha256 -ne (Get-FileHash $setup -Algorithm SHA256).Hash.ToLowerInvariant()) {throw 'Exact setup identity mismatch'}
         $target=Join-Path $env:RUNNER_TEMP 'cobble neural acceptance'
         if (Test-Path $target) {throw 'Expected empty runner'}
         New-Item -ItemType Directory -Path $target | Out-Null

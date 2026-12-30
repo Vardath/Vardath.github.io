@@ -37,13 +37,15 @@ def main():
     # Full datasets, explicitly not test-vector samples. Reserve space for models.
     print('Disk before full references:',shutil.disk_usage(install),flush=True)
     complete={}
+    # Verify CLDF download/export identity before spending time on huge corpora.
+    complete['cldf']={}
+    for name in cldf.sources():
+        print('CLDF source',name,flush=True)
+        cldf.acquire(name,reserve_bytes=15*1024**3)
+        complete['cldf'][name]=cldf.build(name,reserve_bytes=15*1024**3,progress=lambda k,n: print('CLDF',k,n,flush=True) if n%250000==0 else None)
     for name in tatoeba.ORDER:
         tatoeba.acquire(name,reserve_bytes=15*1024**3)
     complete['tatoeba']=tatoeba.build(reserve_bytes=15*1024**3,progress=lambda name,n: print('Tatoeba',name,n,flush=True) if n%250000==0 else None)
-    complete['cldf']={}
-    for name in cldf.sources():
-        cldf.acquire(name,reserve_bytes=15*1024**3)
-        complete['cldf'][name]=cldf.build(name,reserve_bytes=15*1024**3)
     # New source types appear only in exact builds that contain their modules.
     from deepthort_local import translation_reference_freedict as freedict, translation_reference_cldr as cldr
     from deepthort_local import translation_reference_apertium as apertium
@@ -59,6 +61,18 @@ def main():
         if any(set(pair)<=requested for pair in spec['pairs']) or name.removeprefix('apertium-') in requested:
             apertium.acquire(name,reserve_bytes=15*1024**3)
             complete['apertium'][name]=apertium.build(name,reserve_bytes=15*1024**3)
+    from deepthort_local import translation_reference_giella as giella, translation_reference_thesaurus as thesaurus, translation_reference_conceptnet as cn
+    complete['giellalt']={}
+    for name,spec in giella.sources().items():
+        pair=name.split('-')[1:3]
+        if len(pair)==2 and set(pair)<=requested:
+            giella.acquire(name,reserve_bytes=15*1024**3)
+            complete['giellalt'][name]=giella.build(name,reserve_bytes=15*1024**3)
+    print('Open Multilingual WordNet',flush=True)
+    complete['wordnet']=thesaurus.build(thesaurus.acquire())
+    print('ConceptNet complete linguistic index',flush=True)
+    if shutil.disk_usage(install).free < 20*1024**3:raise ValueError('Insufficient hosted storage for ConceptNet and model reserve')
+    complete['conceptnet']=cn.build(cn.acquire(),reserve_bytes=15*1024**3,progress=lambda n:print('ConceptNet assertions',n,flush=True))
     complete['editions']={}
     for code in sorted(codes & set(editions.sources())):
         meta=editions.sources()[code]
