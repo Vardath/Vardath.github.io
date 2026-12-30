@@ -191,6 +191,26 @@ class CalendarEvidenceTests(unittest.TestCase):
                 self.assertFalse(conflict(source,good,'English',r))
                 self.assertTrue(conflict(source,bad,'English',r))
                 self.assertIn('source_clock_relations',review_hint(source,'English',r))
+    def test_afrikaans_half_hour_preserves_time(self):
+        for source,good,bad in [
+            ('Kom om halfvyf.', 'Come at 4:30.', 'Come at half five.'),
+            ('Vertrek voor halfeen.', 'Leave before 12:30.', 'Leave before half past one.'),
+            ('Ons eet ná halfsewe.', 'We eat after half past six.', 'We eat after 7:30.'),
+        ]:
+            r={'pair':'hymt3','source_language_candidates':['af']}
+            self.assertFalse(conflict(source,good,'English',r))
+            self.assertTrue(conflict(source,bad,'English',r))
+            self.assertIn('source_clock_relations',review_hint(source,'English',r))
+        self.assertFalse(conflict('Ek eet ' + 'n' + ' halwe appel.', 'I eat half an apple.', 'English',r))
+    def test_polish_inflected_explicit_weekdays(self):
+        r={'pair':'hymt3','source_language_candidates':['pl']}
+        for source,good,bad in [
+            ('Przed piątkiem zamknij drzwi.', 'Close the door before Friday.', 'Close the door before the table.'),
+            ('Po sobocie zadzwoń.', 'Call after Saturday.', 'Call after Thursday.'),
+            ('Przyjdź przed środą.', 'Come before Wednesday.', 'Come early.'),
+        ]:
+            self.assertFalse(conflict(source,good,'English',r))
+            self.assertTrue(conflict(source,bad,'English',r))
     def test_clock_relations_do_not_mistake_durations_or_multiple_clocks(self):
         r={'pair':'af-en'}
         self.assertFalse(conflict('Ons wag vir agt uur.','We wait for eight hours.','English',r))

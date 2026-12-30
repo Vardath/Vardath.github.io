@@ -42,6 +42,10 @@
       {
         "pattern": "(?<!\\w)(?:kom\\s+haal|gaan\\s+haal)(?!\\w)",
         "cue": "The verb sequence kom haal/gaan haal indicates coming/going to fetch or collect something. Preserve the movement/action and its timing, not a generic do it."
+      },
+      {
+        "pattern": "(?<!\\w)(?:voor|ná|na|om)\\s+half(?:een|twee|drie|vier|vyf|ses|sewe|agt|nege|tien|elf|twaalf)(?!\\w)",
+        "cue": "Afrikaans half-hour clock expressions name the upcoming hour: halfvier is 3:30, and halftien is 9:30. Express the actual clock time unambiguously in the target language. Verified against Unicode CLDR Afrikaans clock labels and South African Department of Basic Education Afrikaans SAL examination guidance."
       }
     ],
     "ca": [
@@ -698,6 +702,12 @@
       {
         "pattern": "(?<!\\w)(?:museet|biblioteket)(?!\\w)",
         "cue": "Danish definite common nouns meaning the museum/the library; sentence-initial capitalization does not establish a proper name."
+      }
+    ],
+    "pl": [
+      {
+        "pattern": "(?<!\\w)(?:przed|po|do|od|w|we)\\s+(?:poniedziałk\\w*|wtork\\w*|środ[ąyaęz]\\w*|czwartk\\w*|piątk\\w*|sobot\\w*|niedziel\\w*)(?!\\w)",
+        "cue": "Polish weekday nouns take grammatical cases after prepositions. Identify the underlying weekday and retain the temporal relation, rather than translating the inflected form as a different common object. Verified using the Polish Academy of Sciences WSJP weekday entries."
       }
     ]
   },
