@@ -260,6 +260,9 @@ def lookup(code, form, root=ROOT, limit=8, *, category=None):
     if code!="en" and (category in ("senses","sounds","grammar","forms") or (category is None and len(result)<limit)):
         from .translation_reference_freedict import english_lookup
         result.extend(english_lookup(code,form,root,limit if category else limit-len(result)))
+    if category in ("grammar","forms") or (category is None and len(result)<limit):
+        from .translation_reference_apertium import lexical_lookup as apertium_lookup
+        result.extend(apertium_lookup(code,form,root,limit if category else limit-len(result)))
     if code=="en" and (category or len(result)<limit) and Path(root)==ROOT:
         from .intelligence_wordnet import lexical_evidence
         result.extend(lexical_evidence(form,limit=limit if category else limit-len(result)))
@@ -756,12 +759,13 @@ def install_receipt(downloaded):
     from .translation_reference_classical import sources as classical_sources
     from .translation_reference_freedict import sources as freedict_sources
     from .translation_reference_cldr import MANIFEST as cldr_sources
+    from .translation_reference_apertium import sources as apertium_sources
     from .translation_reference_syntax import SOURCES as syntax_sources
     from .translation_reference_parallel import SOURCES as parallel_sources
     from .translation_reference_thesaurus import SOURCE as thesaurus_source
     from .translation_reference_scripts import FILES as script_sources
     from .translation_reference_phonology import FILES as phonology_sources
-    return {"pair":PACK,"manifest_sha256":MANIFEST_SHA256,"packs":len(packs()),"grammar_revision":grammar_revision,"grambank_revision":grambank_revision,"cldf_revisions":{k:v["revision"] for k,v in cldf_sources().items()},"classical_revisions":{k:v["revision"] for k,v in classical_sources().items()},"freedict_revisions":{k:v["sha256"] for k,v in freedict_sources().items()},"cldr_sources":{k:v["sha256"] for k,v in cldr_sources.items()},"syntax_sources":{k:v["sha256"] for k,v in syntax_sources.items()},"parallel_sources":{k:v["sha256"] for k,v in parallel_sources.items()},"thesaurus_sha256":thesaurus_source["sha256"],"unihan_sha256":script_sources["Unihan.zip"][1],"phoible_sha256":phonology_sources["phoible.csv"][1],"downloaded":downloaded}
+    return {"pair":PACK,"manifest_sha256":MANIFEST_SHA256,"packs":len(packs()),"grammar_revision":grammar_revision,"grambank_revision":grambank_revision,"cldf_revisions":{k:v["revision"] for k,v in cldf_sources().items()},"classical_revisions":{k:v["revision"] for k,v in classical_sources().items()},"freedict_revisions":{k:v["sha256"] for k,v in freedict_sources().items()},"cldr_sources":{k:v["sha256"] for k,v in cldr_sources.items()},"apertium_sources":{k:v["sha256"] for k,v in apertium_sources().items()},"syntax_sources":{k:v["sha256"] for k,v in syntax_sources.items()},"parallel_sources":{k:v["sha256"] for k,v in parallel_sources.items()},"thesaurus_sha256":thesaurus_source["sha256"],"unihan_sha256":script_sources["Unihan.zip"][1],"phoible_sha256":phonology_sources["phoible.csv"][1],"downloaded":downloaded}
 
 
 def main():
@@ -779,6 +783,7 @@ def main():
         from .translation_reference_syntax import coverage as syntax_coverage
         from .translation_reference_freedict import coverage as freedict_coverage
         from .translation_reference_cldr import coverage as cldr_coverage
+        from .translation_reference_apertium import coverage as apertium_coverage
         from .translation_reference_full import _open as full_open
         full_data={}
         full_db=full_open(args.root)
@@ -786,7 +791,7 @@ def main():
             with closing(full_db):
                 for lang,category,n in full_db.execute("SELECT code,category,n FROM stats ORDER BY code,category"):
                     full_data.setdefault(lang,{})[category]=n
-        print(json.dumps({"dictionary_packs":coverage(args.root),"full_english_edition_by_language":full_data,"native_editions":edition_coverage(args.root,per_language=True),"syntax_corpora":syntax_coverage(args.root),"freedict_pairs":freedict_coverage(args.root),"cldr_locales":cldr_coverage(args.root)},ensure_ascii=False,indent=2))
+        print(json.dumps({"dictionary_packs":coverage(args.root),"full_english_edition_by_language":full_data,"native_editions":edition_coverage(args.root,per_language=True),"syntax_corpora":syntax_coverage(args.root),"freedict_pairs":freedict_coverage(args.root),"cldr_locales":cldr_coverage(args.root),"apertium_sources":apertium_coverage(args.root)},ensure_ascii=False,indent=2))
     if args.install:
         for k in args.install:print(k,ensure_index(k,root=args.root),"records")
     if args.lookup:print(json.dumps(lookup(*args.lookup,root=args.root),ensure_ascii=False,indent=2))
@@ -826,6 +831,8 @@ def setup_components(app_root):
     starter=starter and freedict.ready(root)
     from . import translation_reference_cldr as cldr
     starter=starter and cldr.ready(root)
+    from . import translation_reference_apertium as apertium
+    starter=starter and apertium.ready(root)
     from . import translation_reference_syntax as syntax
     for code in syntax.SOURCES:
         source, index=syntax._paths(code,root)

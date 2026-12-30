@@ -1,0 +1,839 @@
+[
+  {
+    "name": "apertium-es-ro",
+    "revision": "64cdaa6fba7582ed02b28cbb87fe62e78f2fc74d",
+    "bytes": 946578,
+    "sha256": "34656e4d622d8954e3ca27dc9335a3a242eefe29d432675359e6efaa536f88c6",
+    "source_files": 48,
+    "license": "GPL-2.0 source notice",
+    "notices": {
+      "COPYING": {
+        "bytes": 18002,
+        "sha256": "231f7edcc7352d7734a96eef0b8030f77982678c516876fcb81e25b32d68564c"
+      }
+    },
+    "pairs": [
+      [
+        "ron",
+        "spa"
+      ]
+    ],
+    "dictionaries": {
+      "apertium-es-ro.es-ro.dix": {
+        "bytes": 2417693,
+        "sha256": "f8371231fe30c7adbdc09cec2856bbd9874fb07adde8a92b3df170a1aec1e739",
+        "entries": 24528,
+        "pairs": 24493,
+        "sections": 2,
+        "pardefs": 0
+      },
+      "apertium-es-ro.es.dix": {
+        "bytes": 4127391,
+        "sha256": "45cefe65f4fcddf507b727ecd94afebe71ad7261769b8f8d0e0f7468598bbd8a",
+        "entries": 23399,
+        "pairs": 3376,
+        "sections": 2,
+        "pardefs": 625
+      },
+      "apertium-es-ro.post-es.dix": {
+        "bytes": 5210,
+        "sha256": "5970fbc144823aa3e8669c2d576a6c16e172aee0e1dfad2e1d70c7f98ca22533",
+        "entries": 31,
+        "pairs": 11,
+        "sections": 1,
+        "pardefs": 5
+      },
+      "apertium-es-ro.post-ro.dix": {
+        "bytes": 6568,
+        "sha256": "4d4792b42875d858012688e26788b93398bfcea2a4e28f4a1a1a81139e64cf6e",
+        "entries": 57,
+        "pairs": 57,
+        "sections": 1,
+        "pardefs": 1
+      },
+      "apertium-es-ro.ro.dix": {
+        "bytes": 3364687,
+        "sha256": "104cb12920473e1f3ff19c42b2ef1b1e4d4fd6eacf30a2d10476efe93449fc87",
+        "entries": 18740,
+        "pairs": 1385,
+        "sections": 4,
+        "pardefs": 981
+      }
+    },
+    "grammar_files": {
+      "apertium-es-ro.es-ro.t1x": 288055,
+      "apertium-es-ro.es-ro.t2x": 7185,
+      "apertium-es-ro.es-ro.t3x": 4870,
+      "apertium-es-ro.es.acx": 569,
+      "apertium-es-ro.es.tsx": 54041,
+      "apertium-es-ro.ro-es.t1x": 450116,
+      "apertium-es-ro.ro.acx": 629,
+      "apertium-es-ro.ro.tsx": 42475,
+      "es-ro.prob": 99098,
+      "ro-es.prob": 75268
+    },
+    "unindexed_dictionaries": {}
+  },
+  {
+    "name": "apertium-eu-en",
+    "revision": "70a378b01c4ea596298a234631e27d2efe8bab5e",
+    "bytes": 1445658,
+    "sha256": "34fe522101268667fb9dac73469584ee649347ae1a434d20bcf6179cedf41331",
+    "source_files": 47,
+    "license": "GPL-2.0 source notice",
+    "notices": {
+      "COPYING": {
+        "bytes": 18002,
+        "sha256": "231f7edcc7352d7734a96eef0b8030f77982678c516876fcb81e25b32d68564c"
+      }
+    },
+    "pairs": [
+      [
+        "eng",
+        "eus"
+      ]
+    ],
+    "dictionaries": {
+      "apertium-eu-en.eu-en.dix": {
+        "bytes": 1259785,
+        "sha256": "a1e0b8bf95a3ba4015a752f02f82aca7de12f03e568b4b5e0f93ebbbb33dc530",
+        "entries": 14356,
+        "pairs": 14356,
+        "sections": 2,
+        "pardefs": 4
+      },
+      "apertium-eu-en.eu.dix": {
+        "bytes": 13117558,
+        "sha256": "4ac2f5cb79989dc10ed303a5cb7667fc273f5ce1e11821c605ee0fee219fe116",
+        "entries": 12079,
+        "pairs": 12069,
+        "sections": 3,
+        "pardefs": 299
+      },
+      "apertium-eu-en.post-en.dix": {
+        "bytes": 2518,
+        "sha256": "5573f6ccc6700ff5fa70a80b0b4d9d806c14e1c9a9e36bd0e3029ff78163b872",
+        "entries": 3,
+        "pairs": 3,
+        "sections": 1,
+        "pardefs": 4
+      }
+    },
+    "grammar_files": {
+      "apertium-eu-en.colloc.t1x": 7227,
+      "apertium-eu-en.eu-en.t1x": 637946,
+      "apertium-eu-en.eu-en.t2x": 103841,
+      "apertium-eu-en.eu-en.t3x": 25126,
+      "apertium-eu-en.eu.tsx": 45487,
+      "apertium-eu-en.ordinals.t1x": 2144,
+      "eu-en.prob": 456191
+    },
+    "unindexed_dictionaries": {}
+  },
+  {
+    "name": "apertium-eu-es",
+    "revision": "64080c380967ee6848362bc0a4cfb4f82163fdad",
+    "bytes": 2576254,
+    "sha256": "f919fb6d8489593a9fb23a1a6dfc0ea5f053fd217044602a92e7fde4bdc0923f",
+    "source_files": 43,
+    "license": "GPL-2.0 source notice",
+    "notices": {
+      "COPYING": {
+        "bytes": 18002,
+        "sha256": "231f7edcc7352d7734a96eef0b8030f77982678c516876fcb81e25b32d68564c"
+      }
+    },
+    "pairs": [
+      [
+        "eus",
+        "spa"
+      ]
+    ],
+    "dictionaries": {
+      "apertium-eu-es.es.dix": {
+        "bytes": 2974423,
+        "sha256": "ef4de02c8b29c8b546c1b7957d429c9ec478171ce3744fca92d99e0f1a01cd19",
+        "entries": 15712,
+        "pairs": 2120,
+        "sections": 3,
+        "pardefs": 413
+      },
+      "apertium-eu-es.eu-es.dix": {
+        "bytes": 1763063,
+        "sha256": "44c58782fe2324f237eabcf32163080a58093642c2fc30f6fdf1990b4a99a0a1",
+        "entries": 19307,
+        "pairs": 19307,
+        "sections": 5,
+        "pardefs": 11
+      },
+      "apertium-eu-es.eu.dix": {
+        "bytes": 13013401,
+        "sha256": "eba2908ad1f52cfeb2dfb4be1b1e0d4b5655a4c75b959be69844253768dc9d29",
+        "entries": 11473,
+        "pairs": 11464,
+        "sections": 3,
+        "pardefs": 293
+      },
+      "apertium-eu-es.post-es.dix": {
+        "bytes": 5241,
+        "sha256": "db5719ff2fea96d542cb7f04b20cb1b2730d21a19f4af7e0059e6b860aebc184",
+        "entries": 31,
+        "pairs": 11,
+        "sections": 1,
+        "pardefs": 5
+      }
+    },
+    "grammar_files": {
+      "apertium-eu-es.eu-es.rlx": 114,
+      "apertium-eu-es.eu-es.t1x": 479125,
+      "apertium-eu-es.eu-es.t2x": 101552,
+      "apertium-eu-es.eu-es.t3x": 23268,
+      "apertium-eu-es.eu.tsx": 45456,
+      "apertium-eu-es.ordinals.t1x": 2173,
+      "es-eu.prob": 110991,
+      "eu-es-latin1.prob": 54313,
+      "eu-es.prob": 456189
+    },
+    "unindexed_dictionaries": {}
+  },
+  {
+    "name": "apertium-eus",
+    "revision": "f2888cdc7dca17488fa343dd1d9a7da49283842c",
+    "bytes": 959641,
+    "sha256": "2f040fab8dc9e11e26e521683ba58a2e2d9d9e2f61dc7eb77dd71242b09a030c",
+    "source_files": 21,
+    "license": "GPL-3.0 source notice",
+    "notices": {
+      "COPYING": {
+        "bytes": 35147,
+        "sha256": "8ceb4b9ee5adedde47b31e975c1d90c73ad27b6b165a1dcd80c7c545eb65b903"
+      }
+    },
+    "pairs": [
+      [
+        "eus",
+        "eus"
+      ]
+    ],
+    "dictionaries": {
+      "apertium-eus.eus.dix": {
+        "bytes": 12798416,
+        "sha256": "5c4350f368c26079352f6acbb28b048ea4abc66bbe1d6498eba40cd3ad6c3903",
+        "entries": 11485,
+        "pairs": 11476,
+        "sections": 3,
+        "pardefs": 293
+      },
+      "apertium-eus.post-eus.dix": {
+        "bytes": 661,
+        "sha256": "9c6555b30eeb7af9a6ea53ee87b3824764d8598bdcafc9884c49a3b9e88bbde3",
+        "entries": 1,
+        "pairs": 1,
+        "sections": 1,
+        "pardefs": 1
+      }
+    },
+    "grammar_files": {
+      "apertium-eus.eus.acx": 325,
+      "apertium-eus.eus.rlx": 993,
+      "eus.prob": 456191
+    },
+    "unindexed_dictionaries": {}
+  },
+  {
+    "name": "apertium-fr-es",
+    "revision": "0ad7566ffc13d65a69126a921b69d0300ae29a55",
+    "bytes": 1216936,
+    "sha256": "b28d9100adeebdbe3291adc919dffda8830d6f1268df780db486ee4e21ac5ba9",
+    "source_files": 81,
+    "license": "GPL-2.0 source notice",
+    "notices": {
+      "COPYING": {
+        "bytes": 18002,
+        "sha256": "231f7edcc7352d7734a96eef0b8030f77982678c516876fcb81e25b32d68564c"
+      }
+    },
+    "pairs": [
+      [
+        "fra",
+        "spa"
+      ]
+    ],
+    "dictionaries": {
+      "apertium-fra-spa.fra-spa.dix": {
+        "bytes": 2675851,
+        "sha256": "c1156cb9543177d8b4fb5a8c64de46ebbf6fe95e2e974c035c3b977547065f35",
+        "entries": 27029,
+        "pairs": 27028,
+        "sections": 2,
+        "pardefs": 0
+      },
+      "apertium-fra-spa.post-fra.dix": {
+        "bytes": 12480,
+        "sha256": "4204a099eaf9a268cf444ff2ba4c30fbe912ca007763e36e515a1c41051db64a",
+        "entries": 40,
+        "pairs": 39,
+        "sections": 1,
+        "pardefs": 9
+      },
+      "apertium-fra-spa.post-spa.dix": {
+        "bytes": 4959,
+        "sha256": "224ab6f79e1f734f316c5a6314cbeabaff1aa2916c5a213c24cf4a79227ed1ad",
+        "entries": 28,
+        "pairs": 11,
+        "sections": 1,
+        "pardefs": 5
+      },
+      "apertium-fra-spa.spa.dix": {
+        "bytes": 3437379,
+        "sha256": "7fc66f6958b2a818915f18aeef6f5e709b8f47b7fd32bb89c0a4896313e40fee",
+        "entries": 24296,
+        "pairs": 3406,
+        "sections": 2,
+        "pardefs": 423
+      }
+    },
+    "grammar_files": {
+      "Europarl3.ngrams.fra-spa.lrx": 24984,
+      "apertium-fra-spa.fra-spa.eco.lrx": 206,
+      "apertium-fra-spa.fra-spa.lrx": 305,
+      "apertium-fra-spa.fra-spa.t1x": 462006,
+      "apertium-fra-spa.fra-spa.t2x": 49240,
+      "apertium-fra-spa.fra-spa.t3x": 10187,
+      "apertium-fra-spa.fra.acx": 259,
+      "apertium-fra-spa.fra.tsx": 52181,
+      "apertium-fra-spa.spa-fra.eco.lrx": 504,
+      "apertium-fra-spa.spa-fra.lrx": 401,
+      "apertium-fra-spa.spa-fra.t1x": 781552,
+      "apertium-fra-spa.spa-fra.t2x": 148120,
+      "apertium-fra-spa.spa-fra.t3x": 4870,
+      "apertium-fra-spa.spa.acx": 455,
+      "apertium-fra-spa.spa.tsx": 60536,
+      "fra-spa.prob": 69830,
+      "spa-fra.prob": 97649
+    },
+    "unindexed_dictionaries": {}
+  },
+  {
+    "name": "apertium-fra-cat",
+    "revision": "b0a2f93037983d487b064542c08aef96450d4bb3",
+    "bytes": 1125861,
+    "sha256": "fecdfdc249433d9d72f310f648654630abd288fc1da8a84522bc65920ea2e25b",
+    "source_files": 62,
+    "license": "GPL-2.0 source notice",
+    "notices": {
+      "COPYING": {
+        "bytes": 18002,
+        "sha256": "231f7edcc7352d7734a96eef0b8030f77982678c516876fcb81e25b32d68564c"
+      }
+    },
+    "pairs": [
+      [
+        "cat",
+        "fra"
+      ]
+    ],
+    "dictionaries": {
+      "apertium-fra-cat.fra-cat.dix": {
+        "bytes": 9271957,
+        "sha256": "69848eb27b50dea7f3da1eebc4548fa333a3b93a76c9579549e6f7b7fbcfd934",
+        "entries": 79279,
+        "pairs": 79279,
+        "sections": 1,
+        "pardefs": 29
+      }
+    },
+    "grammar_files": {
+      "apertium-fra-cat.cat-fra.lrx": 537454,
+      "apertium-fra-cat.cat-fra.t1x": 867750,
+      "apertium-fra-cat.cat-fra.t2x": 1299,
+      "apertium-fra-cat.cat-fra.t3x": 1009,
+      "apertium-fra-cat.cat-fra.t4x": 8579,
+      "apertium-fra-cat.fra-cat.lrx": 610113,
+      "apertium-fra-cat.fra-cat.t1x": 540269,
+      "apertium-fra-cat.fra-cat.t4x": 8782
+    },
+    "unindexed_dictionaries": {}
+  },
+  {
+    "name": "apertium-fra-frp",
+    "revision": "b5ca4e9c1eacc7fb5adbc753d84e935eac62cc66",
+    "bytes": 730509,
+    "sha256": "906738d9238bb96a39fdb8d59b719280fd234f377efe1588b54c88ac64209044",
+    "source_files": 143,
+    "license": "GPL-3.0 source notice",
+    "notices": {
+      "COPYING": {
+        "bytes": 35148,
+        "sha256": "0ae0485a5bd37a63e63603596417e4eb0e653334fa6c7f932ca3a0e85d4af227"
+      }
+    },
+    "pairs": [
+      [
+        "fra",
+        "frp"
+      ]
+    ],
+    "dictionaries": {
+      "apertium-fra-frp.fra-frp.dix": {
+        "bytes": 7425998,
+        "sha256": "6c5b62672c6055574daf9605fd71cdf690beae69383d9ee34eead8674aee9ea2",
+        "entries": 60516,
+        "pairs": 60516,
+        "sections": 1,
+        "pardefs": 24
+      }
+    },
+    "grammar_files": {
+      "apertium-fra-frp.fra-frp.lrx": 168789,
+      "apertium-fra-frp.fra-frp.t1x": 241663,
+      "apertium-fra-frp.fra-frp.t2x": 32070,
+      "apertium-fra-frp.fra-frp.t3x": 1009,
+      "apertium-fra-frp.frp-fra.lrx": 85143,
+      "apertium-fra-frp.frp-fra.t1x": 197742,
+      "apertium-fra-frp.frp-fra.t3x": 3979
+    },
+    "unindexed_dictionaries": {}
+  },
+  {
+    "name": "apertium-fra",
+    "revision": "90591e9234ccb95e6087f169eac2a793d2ff19d3",
+    "bytes": 3989657,
+    "sha256": "bf12eed25b3d77f82c78d8fa0d6b5f15fae39d8f309c5d5b94bf5d0af163ff30",
+    "source_files": 43,
+    "license": "GPL-3.0 source notice",
+    "notices": {
+      "COPYING": {
+        "bytes": 35148,
+        "sha256": "0ae0485a5bd37a63e63603596417e4eb0e653334fa6c7f932ca3a0e85d4af227"
+      }
+    },
+    "pairs": [
+      [
+        "fra",
+        "fra"
+      ]
+    ],
+    "dictionaries": {
+      "apertium-fra.fra.metadix": {
+        "bytes": 9198601,
+        "sha256": "8899f6e23d28bfa8bbc017774cbaec5b7ee4559725826fa8f0af443cc8a95e63",
+        "entries": 110956,
+        "pairs": 7564,
+        "sections": 3,
+        "pardefs": 441
+      },
+      "apertium-fra.post-fra.dix": {
+        "bytes": 42132,
+        "sha256": "5e533b3a11e451b841365e21fa0a4a234ec1f9534d1ac148a47dc0b38c950f07",
+        "entries": 156,
+        "pairs": 155,
+        "sections": 1,
+        "pardefs": 13
+      }
+    },
+    "grammar_files": {
+      "apertium-fra.fra.acx": 437,
+      "apertium-fra.fra.rlx": 231286,
+      "apertium-fra.fra.tsx": 50733,
+      "fra.prob": 76946
+    },
+    "unindexed_dictionaries": {}
+  },
+  {
+    "name": "apertium-frp",
+    "revision": "47288ff8062c33fc450af9602cd45e7d5c178be8",
+    "bytes": 612356,
+    "sha256": "9a8a4944dd3df2030a802d3352b471e7a12ba74aae2cc11026196145528f3d0d",
+    "source_files": 27,
+    "license": "GPL-3.0 source notice",
+    "notices": {
+      "COPYING": {
+        "bytes": 35148,
+        "sha256": "0ae0485a5bd37a63e63603596417e4eb0e653334fa6c7f932ca3a0e85d4af227"
+      }
+    },
+    "pairs": [
+      [
+        "frp",
+        "frp"
+      ]
+    ],
+    "dictionaries": {
+      "apertium-frp.frp.metadix": {
+        "bytes": 5016559,
+        "sha256": "7fa3c2fa5f7e9b8c6d034ab439fc7609ffad99f344f904f99b43b3339493933f",
+        "entries": 58406,
+        "pairs": 750,
+        "sections": 3,
+        "pardefs": 430
+      },
+      "apertium-frp.post-frp.dix": {
+        "bytes": 17167,
+        "sha256": "e95bffbc9503f8ba73a919c3a715e5fc30f358efafee8ff82d3f6410440ed2b2",
+        "entries": 64,
+        "pairs": 64,
+        "sections": 1,
+        "pardefs": 10
+      }
+    },
+    "grammar_files": {
+      "apertium-frp.frp.acx": 414,
+      "apertium-frp.frp.rlx": 36579,
+      "frp.prob": 76946
+    },
+    "unindexed_dictionaries": {}
+  },
+  {
+    "name": "apertium-glg",
+    "revision": "1b7b55b732d849d66af02330cabe782cf2eaf610",
+    "bytes": 624139,
+    "sha256": "e5ebadb17293f46d02fbe1df6019c476463c2ec980d981d873638ca94a46a960",
+    "source_files": 20,
+    "license": "GPL-3.0 source notice",
+    "notices": {
+      "COPYING": {
+        "bytes": 35148,
+        "sha256": "0ae0485a5bd37a63e63603596417e4eb0e653334fa6c7f932ca3a0e85d4af227"
+      }
+    },
+    "pairs": [
+      [
+        "glg",
+        "glg"
+      ]
+    ],
+    "dictionaries": {
+      "apertium-glg.glg.dix": {
+        "bytes": 6069886,
+        "sha256": "5c54cc14ea7baa4563df20a117c651be93fda8e37ab6a8a20ede9673ab08ed83",
+        "entries": 48044,
+        "pairs": 4494,
+        "sections": 2,
+        "pardefs": 409
+      },
+      "apertium-glg.post-glg.dix": {
+        "bytes": 14969,
+        "sha256": "d7502ac9a413c72e53fe451c846c13d2a62279e9c967e28aae48e152cb7f2fb3",
+        "entries": 80,
+        "pairs": 80,
+        "sections": 1,
+        "pardefs": 25
+      }
+    },
+    "grammar_files": {
+      "apertium-glg.glg.acx": 180,
+      "apertium-glg.glg.rlx": 894,
+      "glg.prob": 105616
+    },
+    "unindexed_dictionaries": {}
+  },
+  {
+    "name": "apertium-hbs-eng",
+    "revision": "971ec1350eb06451a878f8107b4e6c4ad2031489",
+    "bytes": 2102765,
+    "sha256": "7f1d6d2523e4435e104a120e6c14f85a9be580f7721d08ca4ce2d771d07eb5d3",
+    "source_files": 79,
+    "license": "GPL-3.0 source notice",
+    "notices": {
+      "COPYING": {
+        "bytes": 35147,
+        "sha256": "8ceb4b9ee5adedde47b31e975c1d90c73ad27b6b165a1dcd80c7c545eb65b903"
+      }
+    },
+    "pairs": [
+      [
+        "eng",
+        "hbs"
+      ]
+    ],
+    "dictionaries": {
+      "apertium-hbs-eng.eng.dix": {
+        "bytes": 3798938,
+        "sha256": "505be00dbd21461f563b374c9adfdd6bf4c944021c2794f670ddee0883d3cbf3",
+        "entries": 63114,
+        "pairs": 583,
+        "sections": 2,
+        "pardefs": 314
+      },
+      "apertium-hbs-eng.hbs-eng.dix": {
+        "bytes": 1237688,
+        "sha256": "4512d5c368127fb189b9ca2cbe2620295aed79d62a6a12fdb13343491a90266e",
+        "entries": 16228,
+        "pairs": 16228,
+        "sections": 1,
+        "pardefs": 0
+      },
+      "apertium-hbs-eng.post-eng.dix": {
+        "bytes": 2518,
+        "sha256": "5573f6ccc6700ff5fa70a80b0b4d9d806c14e1c9a9e36bd0e3029ff78163b872",
+        "entries": 3,
+        "pairs": 3,
+        "sections": 1,
+        "pardefs": 4
+      }
+    },
+    "grammar_files": {
+      "apertium-hbs-eng.eng-hbs.rlx": 122,
+      "apertium-hbs-eng.eng-hbs.t1x": 7374,
+      "apertium-hbs-eng.eng-hbs.t2x": 1373,
+      "apertium-hbs-eng.eng-hbs.t3x": 761,
+      "apertium-hbs-eng.eng-hbs_BS.lrx": 111,
+      "apertium-hbs-eng.eng-hbs_HR.lrx": 111,
+      "apertium-hbs-eng.eng-hbs_SR.lrx": 111,
+      "apertium-hbs-eng.eng.acx": 259,
+      "apertium-hbs-eng.hbs-eng.lrx": 209880,
+      "apertium-hbs-eng.hbs-eng.t1x": 141879,
+      "apertium-hbs-eng.hbs-eng.t2x": 3298,
+      "apertium-hbs-eng.hbs-eng.t3x": 740,
+      "eng-hbs.prob": 44149,
+      "hbs-eng.prob": 44149
+    },
+    "unindexed_dictionaries": {}
+  },
+  {
+    "name": "apertium-hbs-mkd",
+    "revision": "6151b5cb8c1ca1fef7f0050474cacb6456e6dc13",
+    "bytes": 6488397,
+    "sha256": "37b3dfa7ef4f429efdc9a42922b6ebc890a4368119b59e97ff18d3549f059cb1",
+    "source_files": 133,
+    "license": "GPL-2.0 source notice",
+    "notices": {
+      "COPYING": {
+        "bytes": 18002,
+        "sha256": "231f7edcc7352d7734a96eef0b8030f77982678c516876fcb81e25b32d68564c"
+      }
+    },
+    "pairs": [
+      [
+        "hbs",
+        "mkd"
+      ]
+    ],
+    "dictionaries": {
+      "apertium-hbs-mkd.hbs-mkd.dix": {
+        "bytes": 1356001,
+        "sha256": "e7b7584bfe25b6a79a6add6502aef8786e9aeba01ae2a7ef4c6675471f3a508b",
+        "entries": 12813,
+        "pairs": 12813,
+        "sections": 5,
+        "pardefs": 111
+      },
+      "apertium-hbs-mkd.mkd.dix": {
+        "bytes": 1468186,
+        "sha256": "6440750c97dba3daa65bc7920f852540e9bb87475982807d303497fc791817ea",
+        "entries": 8910,
+        "pairs": 42,
+        "sections": 3,
+        "pardefs": 236
+      },
+      "apertium-hbs-mkd.post-hbs.dix": {
+        "bytes": 791,
+        "sha256": "31b92cc115bcb3a87646890a84e1e5bd58bb0fa45066a97f14e21ca7d51a7d33",
+        "entries": 2,
+        "pairs": 2,
+        "sections": 1,
+        "pardefs": 1
+      },
+      "apertium-hbs-mkd.post-mkd.dix": {
+        "bytes": 3773,
+        "sha256": "058d8439253e23c0787ff265c156279b9358744c0063a1de0eceb45d6827c827",
+        "entries": 2,
+        "pairs": 2,
+        "sections": 1,
+        "pardefs": 3
+      },
+      "apertium-hbs-mkd.translit.dix": {
+        "bytes": 2620,
+        "sha256": "6ffe15fd282ba3391a5a5a3f6822729956c61e09e3f031e89719d5668cf7f884",
+        "entries": 62,
+        "pairs": 62,
+        "sections": 1,
+        "pardefs": 0
+      }
+    },
+    "grammar_files": {
+      "apertium-hbs-mkd.hbs-mkd.lrx": 8752,
+      "apertium-hbs-mkd.hbs-mkd.rlx": 28098,
+      "apertium-hbs-mkd.hbs-mkd.t1x": 124634,
+      "apertium-hbs-mkd.hbs-mkd.t2x": 13668,
+      "apertium-hbs-mkd.hbs-mkd.t3x": 692,
+      "apertium-hbs-mkd.hbs.tsx": 272538,
+      "apertium-hbs-mkd.mkd-hbs.lrx": 180,
+      "apertium-hbs-mkd.mkd-hbs.rlx": 12281,
+      "apertium-hbs-mkd.mkd-hbs.t1x": 22774,
+      "apertium-hbs-mkd.mkd-hbs.t2x": 5753,
+      "apertium-hbs-mkd.mkd-hbs.t3x": 688,
+      "hbs-mkd.prob": 1449316,
+      "mkd-hbs.prob": 44149
+    },
+    "unindexed_dictionaries": {}
+  },
+  {
+    "name": "apertium-hbs-slv",
+    "revision": "5dfca13cf21ff3f6f03fc79a8ae9da75dbdb7b4a",
+    "bytes": 2097554,
+    "sha256": "fee2eb9b6ca1215c4976b1b7f5576594cc4a6a99f6c70b2b2f514777e0032734",
+    "source_files": 274,
+    "license": "GPL-2.0 source notice",
+    "notices": {
+      "COPYING": {
+        "bytes": 18002,
+        "sha256": "231f7edcc7352d7734a96eef0b8030f77982678c516876fcb81e25b32d68564c"
+      }
+    },
+    "pairs": [
+      [
+        "hbs",
+        "slv"
+      ]
+    ],
+    "dictionaries": {
+      "apertium-hbs-slv.hbs-slv.dix": {
+        "bytes": 2561043,
+        "sha256": "618484d1cb9d49f7fe5016fed83b3970d0e80c526e1df62ef46f073a7a78dbb3",
+        "entries": 24717,
+        "pairs": 24717,
+        "sections": 2,
+        "pardefs": 68
+      },
+      "apertium-hbs-slv.post-hbs.dix": {
+        "bytes": 1936,
+        "sha256": "de8cd8c1ae72aa89a4d145a0b94da22ed058b105d18c648525a6c0e380f491c3",
+        "entries": 5,
+        "pairs": 5,
+        "sections": 1,
+        "pardefs": 4
+      },
+      "apertium-hbs-slv.post-slv.dix": {
+        "bytes": 3773,
+        "sha256": "058d8439253e23c0787ff265c156279b9358744c0063a1de0eceb45d6827c827",
+        "entries": 2,
+        "pairs": 2,
+        "sections": 1,
+        "pardefs": 3
+      },
+      "apertium-hbs-slv.slv.dix": {
+        "bytes": 6046354,
+        "sha256": "4ffdfa00bfc444fc131834e643459b51ea5f0c25328c896f6d11ecf0469d7f54",
+        "entries": 16220,
+        "pairs": 1682,
+        "sections": 5,
+        "pardefs": 1908
+      }
+    },
+    "grammar_files": {
+      "apertium-hbs-slv.hbs-slv.lrx": 109,
+      "apertium-hbs-slv.hbs-slv.t1x": 99904,
+      "apertium-hbs-slv.hbs-slv.t2x": 6846,
+      "apertium-hbs-slv.hbs-slv.t3x": 692,
+      "apertium-hbs-slv.hbs.acx": 575,
+      "apertium-hbs-slv.hbs.tsx": 272538,
+      "apertium-hbs-slv.slv-hbs.rlx": 8117,
+      "apertium-hbs-slv.slv-hbs.t1x": 126213,
+      "apertium-hbs-slv.slv-hbs.t2x": 5811,
+      "apertium-hbs-slv.slv-hbs.t3x": 688,
+      "apertium-hbs-slv.slv-hbs_BS.lrx": 3836,
+      "apertium-hbs-slv.slv-hbs_HR.lrx": 3865,
+      "apertium-hbs-slv.slv-hbs_SR.lrx": 3838,
+      "apertium-hbs-slv.slv.acx": 575,
+      "apertium-hbs-slv.slv.tsx": 4305,
+      "hbs-slv.prob": 1449316,
+      "slv-hbs.prob": 44149
+    },
+    "unindexed_dictionaries": {}
+  },
+  {
+    "name": "apertium-hbs",
+    "revision": "5cdea19d229f3a4f6bc9e2a7596e93d71c008c29",
+    "bytes": 3536591,
+    "sha256": "371705db34cfdd60ef17dd90819be23f0ec0c4b3021b6f8b51d4094c3bed5e25",
+    "source_files": 41,
+    "license": "GPL-3.0 source notice",
+    "notices": {
+      "COPYING": {
+        "bytes": 35147,
+        "sha256": "8ceb4b9ee5adedde47b31e975c1d90c73ad27b6b165a1dcd80c7c545eb65b903"
+      }
+    },
+    "pairs": [
+      [
+        "hbs",
+        "hbs"
+      ]
+    ],
+    "dictionaries": {
+      "apertium-hbs.Cyrl-Latn.dix": {
+        "bytes": 2318,
+        "sha256": "ca8c0016c8798f4f1974710515ef405afbf1d4d11a1965b2ebb780f1c04b291e",
+        "entries": 60,
+        "pairs": 60,
+        "sections": 1,
+        "pardefs": 0
+      },
+      "apertium-hbs.hbs.metadix": {
+        "bytes": 10675322,
+        "sha256": "0433b821f5b9fe11a4de4772464f82c5fe450f2d25237f0e42d662f73e2637c0",
+        "entries": 96782,
+        "pairs": 11852,
+        "sections": 4,
+        "pardefs": 1427
+      },
+      "apertium-hbs.post-hbs.dix": {
+        "bytes": 1936,
+        "sha256": "de8cd8c1ae72aa89a4d145a0b94da22ed058b105d18c648525a6c0e380f491c3",
+        "entries": 5,
+        "pairs": 5,
+        "sections": 1,
+        "pardefs": 4
+      }
+    },
+    "grammar_files": {
+      "apertium-hbs.hbs-coarse.tsx": 5858,
+      "apertium-hbs.hbs-fine-grained.tsx": 383513,
+      "apertium-hbs.hbs-semi-coarse.tsx": 78547,
+      "apertium-hbs.hbs.acx": 575,
+      "apertium-hbs.hbs.rlx": 48800,
+      "apertium-hbs.hbs.tsx": 298559,
+      "hbs-coarse.prob": 25902,
+      "hbs.prob": 13324812
+    },
+    "unindexed_dictionaries": {}
+  },
+  {
+    "name": "apertium-hin",
+    "revision": "ddabfe2ff41c5201534be7700a930cf2568e3d1d",
+    "bytes": 20276256,
+    "sha256": "52f94f4742d57398c5efe7288be88efb9b8935b6ac8c22cbfa65a1113a99625a",
+    "source_files": 48,
+    "license": "GPL-3.0 source notice",
+    "notices": {
+      "COPYING": {
+        "bytes": 35147,
+        "sha256": "8ceb4b9ee5adedde47b31e975c1d90c73ad27b6b165a1dcd80c7c545eb65b903"
+      }
+    },
+    "pairs": [
+      [
+        "hin",
+        "hin"
+      ]
+    ],
+    "dictionaries": {
+      "apertium-hin.hin.dix": {
+        "bytes": 2983598,
+        "sha256": "73ccb5233cf6898a66c82bcf93e7df765ac7e94349fadd2e5bd5c5bb329f9ac4",
+        "entries": 31978,
+        "pairs": 0,
+        "sections": 2,
+        "pardefs": 222
+      }
+    },
+    "grammar_files": {
+      "apertium-hin.hin.acx": 252,
+      "apertium-hin.hin.rlx": 7771,
+      "hin.prob": 239
+    },
+    "unindexed_dictionaries": {}
+  }
+]

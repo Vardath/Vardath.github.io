@@ -496,6 +496,8 @@ def _lexical_review_hint(source,receipt,*,target=None):
     target_code=target_reference_code(target)
     from .translation_reference_freedict import translation_hint as freedict_hint
     suffix+=freedict_hint(code,target_code,source,max_chars=700)
+    from .translation_reference_apertium import translation_hint as apertium_hint, grammar_hint as apertium_grammar_hint
+    suffix+=apertium_hint(code,target_code,source,max_chars=500)
     from .translation_reference_cldr import translation_hint as cldr_hint, grammatical_hint as cldr_grammar_hint
     suffix+=cldr_hint(code,target_code,source,max_chars=500)
     if any(c.isdigit() for c in source):
@@ -506,6 +508,7 @@ def _lexical_review_hint(source,receipt,*,target=None):
     from .translation_reference_cldf import translation_hint as comparative_hint
     suffix+=comparative_hint(code,source,max_chars=max(0,min(700,2400-len(suffix))))
     suffix+=morphology_hint(code,source,max_chars=700)
+    suffix+=apertium_grammar_hint(code,source,max_chars=500)
     from .translation_reference_syntax import translation_hint as syntax_hint
     suffix+=syntax_hint(code,source,max_chars=650)
     suffix+=target_translation_hint(code,target,source,max_chars=1500)

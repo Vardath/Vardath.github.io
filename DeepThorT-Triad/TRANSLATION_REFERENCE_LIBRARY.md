@@ -155,3 +155,35 @@ written permission for commercial use (https://panlex.org/license/). A third-par
 mirror describing itself as CC0 does not resolve that conflict. Until a specific
 commercial-use-compatible snapshot has a verified licence from the publisher,
 that collection is not installed automatically.
+
+
+### Apertium production dictionaries and grammar sources
+
+The published production translation-direction inventory
+(https://apertium.org/apy/listPairs) lists 133 directions, which correspond to
+55 base language pairs. Cobble audits the associated source repositories and
+standalone language dictionaries. The pinned collection comprises 93 complete
+GPL-2.0 or GPL-3.0 source archives, totaling 276,857,806 compressed bytes, with
+5,895,756 audited root dictionary entries and 656 root grammar-source files.
+The complete archives, embedded license notices and exact revisions remain
+separate from proprietary or differently licensed application code. No foreign
+build scripts or executable code are run by the reference loader.
+
+Each indexed root dictionary is verified against its source hash and exact
+entry count. The reference retrieves direct bilingual senses with the original
+direction constraints, avoiding region-specific variant records if the
+variant is not selected. Monolingual dictionaries and simple LexC entries
+provide morphological and lexical evidence; the complete finite-state
+paradigms, disambiguation grammars and transfer-rule sources remain in the raw
+archives, not an automatically executed full Apertium translation engine.
+The source inventory includes an explicitly recorded malformed experimental
+Esperanto-English dictionary that is not searchable. The generic Norwegian
+pair label is not treated as equivalent to a particular written standard.
+Spanish–Asturian and Italian–Sardinian repositories were excluded pending
+clear source-specific license notices. The covered Spanish–Asturian FreeDict
+dictionary is available from its separately verified licensed release.
+
+Source availability, indexed records and genuine translation accuracy are
+different metrics. The local dictionary candidates and grammar hints are
+advisory and must be checked in context. No data source can make a translation
+accurate merely by being installed.
