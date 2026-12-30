@@ -1,0 +1,110 @@
+"""Production specialist receipts never send linguistic review to receptionist."""
+import hashlib
+import unittest
+from unittest.mock import Mock, patch
+from deepthort_local import book_translation as b
+
+
+class SpecialistOnlyReview(unittest.TestCase):
+    source = 'Please leave two cups beside the window.'
+    valid = 'Veuillez laisser deux tasses près de la fenêtre.'
+    alternate = 'Merci de laisser deux tasses à côté de la fenêtre.'
+
+    def receipt(self, pair, model, draft, reverse=None, **kwargs):
+        r = dict(pair=pair, model_sha256=model*64,
+                 source_sha256=hashlib.sha256(self.source.encode()).hexdigest(),
+                 source_language='en', draft=draft, manifest_sha256='e'*64,
+                 **kwargs)
+        if reverse is not None:r['roundtrip']=reverse
+        return r
+
+    def compare(self, primary, alternatives, cancelled=lambda:False):
+        client = Mock()
+        client.chat.side_effect=AssertionError('Receptionist must not review')
+        def neural(_client,_session,_language,_source,_cancelled,pack,**kwargs):
+            assert kwargs['raw_only']
+            return alternatives.get(pack)
+        def broad(_client,_session,_language,_source,_cancelled,**kwargs):
+            assert kwargs['raw_only']
+            return alternatives.get('indic-specialist' if kwargs['indic'] else 'multilingual')
+        with patch.object(b,'_neural_receipt',side_effect=neural), patch.object(b,'_multilingual_receipt',side_effect=broad):
+            result=b._specialist_only_review(client,'s','French',self.source,primary,cancelled)
+        client.chat.assert_not_called()
+        return result
+
+    def test_same_target_independent_weights_preserve_original(self):
+        p=self.receipt('hymt3','a',self.valid,self.source)
+        q=self.receipt('multilingual','b',self.valid,self.source)
+        result=self.compare(p,{'multilingual':q})
+        self.assertEqual(result[:2],('draft',self.valid))
+        self.assertIn('no receptionist',result[2])
+        self.assertIn('Two distinct',result[2])
+        self.assertIn('Not human-verified',result[2])
+
+    def test_reviewer_cannot_choose_between_unresolved_disagreements(self):
+        p=self.receipt('hymt3','a',self.valid,'Leave two cups by the window.')
+        q=self.receipt('multilingual','b',self.alternate,'Put two cups next to the window.')
+        result=self.compare(p,{'multilingual':q})
+        self.assertEqual(result[:2],('uncertain',self.valid))
+        self.assertIn('could not be reconciled',result[2])
+
+    def test_roundtrip_contradiction_uses_intact_other_translator(self):
+        p=self.receipt('hymt3','a','Veuillez laisser six tasses près de la fenêtre.',
+                       'Please leave six cups beside the window.')
+        q=self.receipt('multilingual','b',self.valid,self.source)
+        result=self.compare(p,{'multilingual':q})
+        self.assertEqual(result[:2],('draft',self.valid))
+        self.assertIn('discrepancies:',result[2])
+        self.assertIn('independent semantic confirmation',result[2])
+
+    def test_same_weights_cannot_count_as_independent(self):
+        p=self.receipt('hymt3','a',self.valid,self.source)
+        q=self.receipt('multilingual','a',self.valid,self.source)
+        result=self.compare(p,{'multilingual':q})
+        self.assertEqual(result[:2],('draft',self.valid))
+        self.assertIn('Only candidate',result[2])
+
+    def test_wrong_source_receipt_never_used(self):
+        p=self.receipt('hymt3','a',self.valid,self.source)
+        q=self.receipt('multilingual','b',self.alternate,self.source)
+        q['source_sha256']='z'*64
+        result=self.compare(p,{'multilingual':q})
+        self.assertEqual(result[:2],('draft',self.valid))
+        self.assertIn('Only candidate',result[2])
+        self.assertNotIn('b'*64,result[2])
+
+    def test_all_bad_remain_uncertain(self):
+        p=self.receipt('hymt3','a','Veuillez laisser six tasses près de la fenêtre.',
+                       'Please leave six cups beside the window.')
+        result=self.compare(p,{})
+        self.assertEqual(result[0],'uncertain')
+        self.assertIn('All available candidates',result[2])
+
+    def test_production_multilingual_receipt_does_not_call_receptionist(self):
+        import tempfile
+        from pathlib import Path
+        from deepthort_local import translation_multilingual as native
+        from deepthort_local import translation_indic as indic
+        source='The book is open.'
+        target='Korean'
+        receipt=dict(pair=native.PACK,manifest_sha256=native.MANIFEST_SHA256,
+            model_sha256=native.FILES['model.bin'][1],
+            source_sha256=hashlib.sha256(source.encode()).hexdigest(),
+            source_language='en',source_language_candidates=['en'],
+            target_language=target,license=native.LICENSE,human_reviewed=False,
+            draft='책이 열려 있다.',roundtrip=source)
+        with tempfile.TemporaryDirectory() as folder:
+            client=Mock()
+            client.db=Path(folder)/'state.sqlite3'
+            client.chat.side_effect=AssertionError('Receptionist must not review specialist output')
+            with patch.object(native,'available_for_app',return_value='en'), patch.object(native,'invoke',return_value=receipt), patch.object(b,'_neural_receipt',return_value=None), patch.object(indic,'available_for_app',return_value=False):
+                result=b._multilingual_receipt(client,'production',target,source,lambda:False)
+            self.assertEqual(result[:2],('draft',receipt['draft']))
+            self.assertIn('Only candidate',result[2])
+            client.chat.assert_not_called()
+
+    def test_cancellation_propagates(self):
+        p=self.receipt('hymt3','a',self.valid,self.source)
+        with self.assertRaises(InterruptedError):self.compare(p,{},lambda:True)
+
+if __name__=='__main__':unittest.main()

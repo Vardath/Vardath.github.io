@@ -468,7 +468,7 @@ def _specialist_receipt(client,session,language,source,cancelled,*,pairs=None,so
                 staged.rename(cache)
             finally:staged.unlink(missing_ok=True)
         _check(cancelled)
-        return _review_specialist_draft(client,session,language,source,result,cancelled,**({'source_context':source_context} if source_context else {}))
+        return _specialist_only_review(client,session,language,source,result,cancelled,**({'source_context':source_context} if source_context else {}))
     except InterruptedError:raise
     except (OSError,ValueError,RuntimeError,TypeError,KeyError,AttributeError):
         # Unsupported or unavailable tool is not an invented translation or a
@@ -1372,6 +1372,94 @@ def _alternate_local_specialist(client,session,language,source,primary,cancelled
     return None
 
 
+def _specialist_only_review(client,session,language,source,primary,cancelled,*,source_context=None):
+    """Evaluate exact native translator outputs without a general-model vote.
+
+    The dedicated models perform independent source-only inference; local
+    source-alignment, lexical and calendar checks are negative evidence.
+    A round-trip is diagnostic, not proof of meaning. Do not rewrite a
+    specialist output or pretend disagreement is resolved by majority vote.
+    """
+    from .translation_calendar_evidence import conflict
+    from .translation_lexical_evidence import lexical_conflicts
+    source_hash=sha256(source.encode('utf8')).hexdigest()
+    normalize=lambda t:' '.join(t.split())
+    seen=set()
+    clean=[]
+    flagged=[]
+    def inspect(receipt):
+        if not isinstance(receipt,dict) or receipt.get('source_sha256')!=source_hash:
+            return
+        model=receipt.get('model_sha256','')
+        if not isinstance(model,str) or not re.fullmatch(r'[0-9a-f]{64}',model) or model in seen:
+            return
+        raw=receipt.get('draft')
+        if not isinstance(raw,str) or not raw.strip() or len(raw)>2600:return
+        seen.add(model)
+        draft=raw.strip()
+        issues=[]
+        try:
+            rows=_receipt_alignment(source,receipt)
+            if rows is None:_check_sentence_coverage(source,draft)
+            _check_source_copy(source,draft,language,receipt)
+            issues.extend(lexical_conflicts(source,draft,language,receipt,context=source_context))
+            if conflict(source,draft,language,receipt):
+                issues.append('Source-bound or reverse diagnostic discrepancy')
+        except (ValueError,TypeError,KeyError,AttributeError) as exc:
+            issues.append(str(exc))
+        entry=(receipt,draft,issues)
+        (flagged if issues else clean).append(entry)
+
+    inspect(primary)
+    def supported_pair():
+        for pair in ('hymt3','translategemma','multilingual','indic-specialist'):
+            if pair==primary.get('pair'):continue
+            _check(cancelled)
+            try:
+                if pair in ('hymt3','translategemma'):
+                    r=_neural_receipt(client,session,language,source,cancelled,pair,source_context=source_context,raw_only=True)
+                else:
+                    r=_multilingual_receipt(client,session,language,source,cancelled,indic=pair=='indic-specialist',source_context=source_context,raw_only=True)
+            except InterruptedError:raise
+            except (ImportError,OSError,ValueError,RuntimeError,TypeError,KeyError,AttributeError,MemoryError):continue
+            if isinstance(r,dict) and r.get('pair')==pair:yield r
+    def exact_reverse(entry):
+        reverse=entry[0].get('roundtrip')
+        return isinstance(reverse,str) and normalize(reverse)==normalize(source)
+    def agreement():
+        # Two different model weights independently produced the same target,
+        # or both produced the exact original in their reverse diagnostics.
+        # Neither condition alone establishes human-verified accuracy.
+        for i,a in enumerate(clean):
+            for b in clean[i+1:]:
+                if a[0].get('pair')==b[0].get('pair'):continue
+                if a[1]==b[1] or (exact_reverse(a) and exact_reverse(b)):return a,b
+        return None
+    agree=None
+    for receipt in supported_pair():
+        inspect(receipt)
+        agree=agreement()
+        if agree:break
+    _check(cancelled)
+    def receipt_note(entry):
+        r,draft,issues=entry
+        return (str(r['pair'])+' model SHA-256 '+r['model_sha256']+
+            '; source SHA-256 '+source_hash+'; original draft SHA-256 '+sha256(draft.encode('utf8')).hexdigest()+
+            '; pinned data '+str(r.get('manifest_sha256') or r.get('archive_sha256') or 'unavailable')+
+            ('; discrepancies: '+'; '.join(issues) if issues else '; no detected local contradiction'))
+    all_notes=' | '.join(receipt_note(e) for e in clean+flagged)
+    prefix='Dedicated translator-only comparison; no receptionist or general-model linguistic review. Not human-verified. '
+    if agree:
+        return 'draft',agree[0][1],prefix+'Two distinct specialist candidates corroborated by exact output or exact source reverse diagnostics. '+all_notes
+    if len(clean)==1:
+        return 'draft',clean[0][1],prefix+'Only candidate without detected contradictions; independent semantic confirmation is still required. '+all_notes
+    if clean:
+        return 'uncertain',clean[0][1],prefix+'Different specialist outputs could not be reconciled using local source evidence; first intact candidate retained. '+all_notes
+    if flagged:
+        return 'uncertain',flagged[0][1],prefix+'All available candidates have unresolved discrepancies; original candidate retained. '+all_notes
+    return 'untranslated','',prefix+'No exact-source specialist receipt was validated.'
+
+
 def _review_specialist_draft(client,session,language,source,result,cancelled,*,source_context=None):
     """Use the local language model to correct the actual specialist's draft.
 
@@ -1619,7 +1707,7 @@ def _multilingual_receipt(client,session,language,source,cancelled,*,indic=False
             finally:staged.unlink(missing_ok=True)
         _check(cancelled)
         if raw_only:return receipt
-        return _review_specialist_draft(client,session,language,source,receipt,cancelled,**({'source_context':source_context} if source_context else {}))
+        return _specialist_only_review(client,session,language,source,receipt,cancelled,**({'source_context':source_context} if source_context else {}))
     except InterruptedError:raise
     except (OSError,ValueError,RuntimeError,TypeError,KeyError,AttributeError):
         return None

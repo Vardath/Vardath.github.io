@@ -107,7 +107,7 @@ class BroadTests(unittest.TestCase):
             receipt=dict(pair=b.PACK,manifest_sha256=b.MANIFEST_SHA256,model_sha256=b.FILES['model.bin'][1],
                 source_sha256=hashlib.sha256(source.encode()).hexdigest(),source_language='en',source_language_candidates=['en'],target_language=lang,
                 license=b.LICENSE,human_reviewed=False,draft='책이 열려 있다.',roundtrip='The book is open.')
-            with patch.object(b,'available_for_app',return_value='en'),patch.object(b,'invoke',return_value=receipt) as invoke,patch.object(book,'_review_specialist_draft',return_value=('draft',receipt['draft'],'test')):
+            with patch.object(b,'available_for_app',return_value='en'),patch.object(b,'invoke',return_value=receipt) as invoke,patch.object(book,'_specialist_only_review',return_value=('draft',receipt['draft'],'test')):
                 with self.assertRaises(InterruptedError):book._multilingual_receipt(c,'run',lang,source,lambda:invoke.called)
                 self.assertEqual(book._multilingual_receipt(c,'run',lang,source,lambda:False)[1],receipt['draft'])
                 invoke.assert_called_once()
