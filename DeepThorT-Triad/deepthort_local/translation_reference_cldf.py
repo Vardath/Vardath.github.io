@@ -20,7 +20,7 @@ def _dir(name,root):
     return Path(root)/"cldf-comparative"/name
 
 def _meta(name):
-    return json.dumps({"schema":SCHEMA,"source":sources()[name]},sort_keys=True)
+    return json.dumps({"schema":SCHEMA,"source":sources()[name],**({"original_forms":1} if name in {"abvd","acd","northeuralex"} else {})},sort_keys=True)
 
 def _source_path(base,name):
     p=base/name
@@ -117,6 +117,11 @@ def verify(name,root=ROOT):
         counts={t:db.execute("SELECT COUNT(*) FROM "+t).fetchone()[0] for t in ("forms","languages","concepts","borrowings","colexifications")}
         concept_count=expected.get("parameters",expected.get("concepts"))
         if counts!={"forms":expected["forms"],"languages":expected["languages"],"concepts":concept_count,"borrowings":expected.get("borrowings",0),"colexifications":expected.get("colexifications",0)} or db.execute("PRAGMA quick_check").fetchone()[0]!="ok":raise ValueError("CLDF count or index integrity failure")
+        for auxiliary in ("cognates","contributions","cognatesets","etyma","cf","cfitems"):
+            if auxiliary in expected:
+                count=db.execute("SELECT COUNT(*) FROM "+auxiliary).fetchone()[0]
+                if count!=expected[auxiliary]:raise ValueError("CLDF auxiliary count mismatch")
+                counts[auxiliary]=count
         return counts
 
 def verify_all(root=ROOT):return {name:verify(name,root) for name in sources()}
@@ -151,6 +156,23 @@ def build(name,root=ROOT,reserve_bytes=1024**3,progress=None):
             if "colexifications" in spec["counts"]:
                 with _rows(base,"colexifications") as rows:
                     db.executemany("INSERT INTO colexifications VALUES(?,?,?,?)",((r["ID"],r["Source_Concept"],r["Target_Concept"],_blob(r)) for r in rows))
+            if "cognates" in spec["counts"]:
+                db.executescript("CREATE TABLE cognates(id TEXT PRIMARY KEY,form TEXT NOT NULL,data BLOB);CREATE INDEX cognate_form ON cognates(form);")
+                with _rows(base,"cognates") as rows:
+                    db.executemany("INSERT INTO cognates VALUES(?,?,?)",((r["ID"],r["Form_ID"],_blob(r)) for r in rows))
+            if "contributions" in spec["counts"]:
+                db.execute("CREATE TABLE contributions(id TEXT PRIMARY KEY,data BLOB)")
+                with _rows(base,"contributions") as rows:
+                    db.executemany("INSERT INTO contributions VALUES(?,?)",((r["ID"],_blob(r)) for r in rows))
+            for auxiliary in ("cognatesets","etyma","cf"):
+                if auxiliary in spec["counts"]:
+                    db.execute("CREATE TABLE "+auxiliary+"(id TEXT PRIMARY KEY,data BLOB)")
+                    with _rows(base,auxiliary) as rows:
+                        db.executemany("INSERT INTO "+auxiliary+" VALUES(?,?)",((r["ID"],_blob(r)) for r in rows))
+            if "cfitems" in spec["counts"]:
+                db.executescript("CREATE TABLE cfitems(id TEXT PRIMARY KEY,form TEXT NOT NULL,data BLOB);CREATE INDEX cfitems_form ON cfitems(form);")
+                with _rows(base,"cfitems") as rows:
+                    db.executemany("INSERT INTO cfitems VALUES(?,?,?)",((r["ID"],r["Form_ID"],_blob(r)) for r in rows))
             db.commit()
         meta=dict(db.execute("SELECT k,v FROM meta"))
         if meta["source"]!=_meta(name):raise ValueError("CLDF stage version changed")
@@ -164,7 +186,7 @@ def build(name,root=ROOT,reserve_bytes=1024**3,progress=None):
             with _rows(base,"forms") as rows:
                 for seen,r in enumerate(rows,1):
                     if seen<=offset:continue
-                    batch.append((r["ID"],r["Language_ID"],r["Parameter_ID"],r["Form"],key(r["Form"]),key(r.get("original_script","")),_blob(r)))
+                    batch.append((r["ID"],r["Language_ID"],r["Parameter_ID"],r["Form"],key(r["Form"]),key(r.get("original_script") or (r.get("Value","") if name in {"abvd","acd","northeuralex"} else "")),_blob(r)))
                     if len(batch)>=10000:flush()
                 if batch:flush()
             if seen!=spec["counts"]["forms"]:raise ValueError("Incomplete CLDF forms")
@@ -210,11 +232,11 @@ def lookup(language,term,root=ROOT,limit=8,category="form"):
     out=[];cap=max(1,min(limit,24))
     # A qualified historical source/variety lookup is available without
     # accidentally treating a historical variety ID as a modern ISO code.
-    if isinstance(language,str) and language.startswith("polyglottaafricana:"):
-        language=language.split(":",1)[1]
-        ordered=("polyglottaafricana",)
+    if isinstance(language,str) and language.split(":",1)[0] in {"polyglottaafricana","abvd","acd","northeuralex"} and ":" in language:
+        dataset,language=language.split(":",1)
+        ordered=(dataset,)
     else:
-        ordered=("wold","ids","lsi","lexibank","clics","asjp","polyglottaafricana")
+        ordered=("wold","ids","northeuralex","abvd","acd","lsi","lexibank","clics","asjp","polyglottaafricana")
     for name in ordered:
         spec=sources().get(name)
         if not spec:continue
@@ -236,6 +258,35 @@ def lookup(language,term,root=ROOT,limit=8,category="form"):
                     if name=="polyglottaafricana":
                         original_variety=_unblob(db.execute("SELECT data FROM languages WHERE id=?",(ident,)).fetchone()[0])
                         evidence.update(historical_scope="1854 comparative vocabulary; historical forms, not current usage", historical_variety=original_variety.get("Name"), historical_variety_id=ident, scan_reference=r.get("Scan"), reflex_id=r.get("RefLex_ID"), original_source="Koelle 1854 (RefLex digitisation)")
+                    if name=="abvd":
+                        source_variety=_unblob(db.execute("SELECT data FROM languages WHERE id=?",(ident,)).fetchone()[0])
+                        evidence.update(variety_id=ident,source_variety=source_variety.get("Name"),comment=r.get("Comment",""),loan=r.get("Loan",""),cognacy=r.get("Cognacy",""),comparative_scope="210-concept Austronesian comparative vocabulary; cognate classification is not a verified translation.")
+                        contribution=db.execute("SELECT data FROM contributions WHERE id=?",(r.get("Contribution_ID",""),)).fetchone()
+                        if contribution:
+                            source_info=_unblob(contribution[0])
+                            evidence["contribution"]={k:source_info[k] for k in ("ID","Name","Citation","Source","Source_Comment","Contributor","Description") if source_info.get(k)}
+                        evidence["cognate_records"]=[_unblob(b) for b, in db.execute("SELECT data FROM cognates WHERE form=? LIMIT 8",(id,))]
+                    if name=="acd":
+                        source_variety=_unblob(db.execute("SELECT data FROM languages WHERE id=?",(ident,)).fetchone()[0])
+                        evidence.update(variety_id=ident,source_variety=source_variety.get("Name"),reconstructed=source_variety.get("Is_Proto")=="true",doubt=r.get("Doubt",""),sic=r.get("Sic",""),comparative_scope="historical comparative data; reconstructed forms and uncertain judgements are not attested modern translations")
+                        cognates=[]
+                        for b, in db.execute("SELECT data FROM cognates WHERE form=? LIMIT 8",(id,)):
+                            record=_unblob(b)
+                            cs=db.execute("SELECT data FROM cognatesets WHERE id=?",(record["Cognateset_ID"],)).fetchone()
+                            if cs:
+                                record["cognateset"]=_unblob(cs[0])
+                                etymon=db.execute("SELECT data FROM etyma WHERE id=?",(record["cognateset"].get("Etymon_ID"),)).fetchone()
+                                if etymon:record["etymon"]=_unblob(etymon[0])
+                            cognates.append(record)
+                        evidence["cognate_records"]=cognates
+                        comparisons=[]
+                        for b, in db.execute("SELECT data FROM cfitems WHERE form=? LIMIT 8",(id,)):
+                            item=_unblob(b);cf=db.execute("SELECT data FROM cf WHERE id=?",(item["Cfset_ID"],)).fetchone()
+                            if cf:item["comparison"]=_unblob(cf[0])
+                            comparisons.append(item)
+                        evidence["comparisons"]=comparisons
+                        evidence["loanword_relations"]=[_unblob(b) for b, in db.execute("SELECT data FROM borrowings WHERE target=? LIMIT 8",(id,))]
+                    if name=="northeuralex":evidence["comparative_scope"]="NorthEuraLex 0.9 source orthography and normalized phonetics; conceptual correspondence, not verified context-specific translation."
                     if name=="asjp":evidence["transcription_system"]="ASJP; not ordinary spelling"
                     if name=="wold":
                         evidence["etymology"]={k:r[k] for k in ("Borrowed","etymological_note","loan_history","Age","reference") if r.get(k)}
@@ -246,6 +297,34 @@ def lookup(language,term,root=ROOT,limit=8,category="form"):
                 if len(out)>=source_cap:break
     return out
 
+def source_question(text,root=ROOT,max_chars=4500):
+    """Explicit qualified or unique publisher-variety dictionaries, not MT routing."""
+    import re
+    if not isinstance(text,str) or not re.search(r"\b(?:dictionary|meaning|mean|etymology|word|gloss)\b",text,re.I):return ""
+    term=re.search(r'["“]([^"”]{1,150})["”]',text)
+    if not term:return ""
+    label=re.search(r"\bin\s+([\w :()'’.-]{2,80})[?.!]*$",text[term.end():],re.I)
+    if not label:return ""
+    requested=label.group(1).rstrip("?.!").strip()
+    candidates=[]
+    if re.fullmatch(r"(?:acd|abvd):[A-Za-z0-9_-]+",requested):
+        candidates=[requested]
+    else:
+        for dataset in ("acd","abvd"):
+            if dataset not in sources():continue
+            db=_open(dataset,root)
+            if db is None:continue
+            with closing(db):
+                for ident,data in db.execute("SELECT id,data FROM languages"):
+                    v=_unblob(data)
+                    # Do not hijack ordinary modern-language dictionary
+                    # questions; only exact source-specific variants or proto.
+                    if key(v.get("Name",""))==key(requested) and (v.get("Is_Proto")=="true" or (v.get("Glottolog_Name") and key(v.get("Name",""))!=key(v["Glottolog_Name"]))):
+                        candidates.append(dataset+":"+ident)
+    if len(candidates)!=1:return ""
+    result=hint(candidates[0],term.group(1),root,max_chars=max_chars)
+    return result or " No matching form in this specific comparative reference; not a verified translation."
+
 def hint(language,term,root=ROOT,category="form",max_chars=1000):
     if not language or not term or max_chars<200:return ""
     rows=lookup(language,term,root,8,category)
@@ -254,13 +333,27 @@ def hint(language,term,root=ROOT,category="form",max_chars=1000):
         # bibliographical note crowding out all useful evidence.
         row.pop("id",None)
         if len(str(row.get("original","")))>160:row.pop("original",None)
+        if row.get("dataset")=="abvd":
+            row["source"]="ABVD 2026; "+row["source"].rsplit(" ",1)[-1]
+            row["cognate_records"]=[{k:r[k] for k in ("Cognateset_ID","Doubt","Source") if r.get(k)} for r in row.get("cognate_records",[])[:2]]
+            row["contribution"]={k:v for k,v in row.get("contribution",{}).items() if k in {"ID","Name","Source_Comment","Contributor"} and len(v)<=100}
+            for k in ("segments","original","source_reference","comment","glottocode","concepticon","cognacy"):
+                if not row.get(k) or k=="original" and row.get(k)==row.get("form"):row.pop(k,None)
+            row["comparative_scope"]="basic vocabulary, not independently verified translation"
+        if row.get("dataset")=="acd":
+            row["source"]="ACD; "+row["source"].rsplit(" ",1)[-1]
+            row["cognate_records"]=[{k:r[k] for k in ("Cognateset_ID","Doubt") if r.get(k)} | {"etymon":{k:v for k,v in r.get("etymon",{}).items() if k in {"Name","Description"} and len(v)<=100}} for r in row.get("cognate_records",[])[:1]]
+            row["comparisons"]=[{k:v for k,v in r.get("comparison",{}).items() if k in {"Name","Category","Description"} and len(v)<=100} for r in row.get("comparisons",[])[:1]]
+            row["comparative_scope"]="historical comparison, not modern translation"
+            for k in ("segments","original","source_reference","comment","glottocode","concepticon","sic","doubt"):
+                if not row.get(k) or k=="original" and row.get(k)==row.get("form"):row.pop(k,None)
         if "loanword_relations" in row:
-            row["loanword_relations"]=[{k:v for k,v in r.items() if k in {"Source_languoid","Source_word","Source_meaning","Source_certain","Source_relation"}} for r in row["loanword_relations"][:2]]
+            row["loanword_relations"]=[{k:v for k,v in r.items() if k in ({"Source_Form_ID","Cfset_ID","Source"} if row.get("dataset")=="acd" else {"Source_languoid","Source_word","Source_meaning","Source_certain","Source_relation"})} for r in row["loanword_relations"][:2]]
         if "etymology" in row:
             row["etymology"]={k:v for k,v in row["etymology"].items() if len(v)<=200}
     prefix=" Local comparative wordlist evidence (source-specific varieties and concepts; not exact translation; overlapping datasets are not independent): "
     while rows:
-        result=prefix+json.dumps(rows,ensure_ascii=False)
+        result=prefix+json.dumps(rows,ensure_ascii=False,separators=(",",":"))
         if len(result)<=max_chars:return result+" "
         rows.pop()
     return ""

@@ -20,6 +20,22 @@ class NeuralTests(unittest.TestCase):
             n.private_environment(offline=False)
             self.assertEqual(os.environ['HF_HUB_DISABLE_TELEMETRY'],'1')
             self.assertEqual(os.environ['HF_HUB_OFFLINE'],'0')
+    def test_swahili_source_preparation_in_isolated_script_process(self):
+        # Native workers invoke the script by path with -I, not as a package.
+        # Importing the Python module in the host test process did not expose
+        # this isolated worker's relative import failure.
+        import subprocess,sys
+        with tempfile.TemporaryDirectory() as tmp:
+            code = ("import runpy,sys,json; from pathlib import Path; "
+                    "ns=runpy.run_path(sys.argv[1],run_name='isolated_worker_test'); "
+                    "s='Pendo aliosha vijiko vitatu na vikombe viwili.'; "
+                    "print(json.dumps([ns['specialist_terminology'](s,'sw','en'),"
+                    "ns['dictionary_candidates'](s,'sw','en',root=Path(sys.argv[2]))]))")
+            r=subprocess.run([sys.executable,'-I','-c',code,str(Path(n.__file__).resolve()),tmp],capture_output=True,text=True,check=True,timeout=30)
+            terms,candidates=json.loads(r.stdout)
+            self.assertIn(['vijiko vitatu','three spoons'],terms)
+            self.assertIn(['vikombe viwili','two cups'],terms)
+            self.assertIsInstance(candidates,list)
     def test_optional_missing_no_network(self):
         with tempfile.TemporaryDirectory() as tmp,patch.object(n,'root_default',return_value=Path(tmp)),patch.object(n,'_call',side_effect=AssertionError('unexpected process')):
             self.assertIsNone(n.available_for_app('translategemma','French','Good morning.'))

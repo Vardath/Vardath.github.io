@@ -96,4 +96,37 @@ definition="reptile"
         base,_=j._paths(self.root);(base/"cmavo.txt").write_bytes(b"bad")
         with self.assertRaises(ValueError):j.build(self.root,0)
 
+class KomusanReference(unittest.TestCase):
+    def setUp(self):
+        from deepthort_local import translation_reference_komusan as k
+        self.k=k
+        t=tempfile.TemporaryDirectory();self.addCleanup(t.cleanup);self.root=Path(t.name)
+        base,_=k._paths(self.root);base.mkdir()
+        files={
+            "README.md":b"CC0 1.0 Universal",
+            "data-README.md":b"Author data",
+            "dict.txt":"word: example\nclass: noun\ninfl: en (example)\nsense: example object\nen: model; sample (noun)\nes: muestra\n\nword: another\nclass: verb\nsense: compare\nen: compare\n".encode(),
+            "extradict.txt":b"sense: candidate only\nen: invented\n",
+        }
+        for name,raw in files.items():(base/name).write_bytes(raw)
+        spec={name:("https://example.invalid/"+name,len(data),hashlib.sha256(data).hexdigest()) for name,data in files.items()}
+        p=patch.object(k,"SOURCES",spec);p.start();self.addCleanup(p.stop)
+
+    def test_scope_and_reverse_languages(self):
+        k=self.k
+        self.assertEqual(k.build(self.root,0),{"published_entries":2,"gloss_links":4,"gloss_languages":2,"candidate_records":1})
+        self.assertTrue(k.ready(self.root))
+        self.assertEqual(k.lookup(k.CODE,"example",self.root)[0]["influences"],"en (example)")
+        self.assertEqual(k.lookup(k.CODE,"muestra",self.root,True,gloss_language="es")[0]["word"],"example")
+        self.assertFalse(k.lookup(k.CODE,"muestra",self.root,True))
+        self.assertFalse(k.lookup(k.CODE,"invented",self.root,True))
+        self.assertEqual(c.named_language("Komusan",self.root),("Komusan",k.CODE))
+        self.assertIn("example object",c.hint(k.CODE,"example",self.root))
+        self.assertIn("example object",db.reference_question('What does "example" mean in Komusan?',self.root))
+
+    def test_tampered_source(self):
+        k=self.k;base,_=k._paths(self.root)
+        (base/"dict.txt").write_bytes(b"tampered")
+        with self.assertRaises(ValueError):k.build(self.root,0)
+
 if __name__=="__main__":unittest.main()

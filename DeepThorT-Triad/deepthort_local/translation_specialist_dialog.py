@@ -36,13 +36,16 @@ def approval_text(pair):
     if pair==full_reference.PACK:return f"Install the full structured multilingual Wiktionary extracts and linked Tatoeba sentence corpus? About {full_reference.install_receipt(False)['bytes']/1e9:.2f} GB compressed sources plus much larger SQLite indexes. Import can take hours and resumes from saved batches. Varying language/field coverage; CC BY-SA / GFDL attribution retained. No translation text is sent online, no payment. Proceed?"
     if pair==reference.PACK:
         from .translation_reference_classical import sources
+        from .translation_reference_panlex import sources as panlex_sources
+        panlex=panlex_sources();panlex_gb=sum(v[0] for v in panlex.values())/1e9
         editions=[v for v in sources().values() if v["format"]=="dbnary-ontolex"]
         archive_count=sum(len(v["files"]) for v in editions)
         compressed=sum(f["bytes"] for v in editions for f in v["files"].values())/1e9
         disk=sum(v.get("index_bytes_estimate",0) for v in editions)/1e9
         return (f"Install the offline linguistic reference collection? Includes {len(reference.packs())} dictionary packs; complete FreeDict, "
                 f"DBnary ({len(editions)} editions, {archive_count} source archives, {compressed:.2f} GB compressed), grammar, morphology, phonology, "
-                f"etymology, thesaurus, and parallel corpora. The DBnary indexes alone need an estimated {disk:.1f} GB of additional storage before reuse; "
+                f"etymology, thesaurus, and parallel corpora. PanLex adds {len(panlex):,} compressed source archives ({panlex_gb:.2f} GB). "
+                f"The DBnary indexes alone need an estimated {disk:.1f} GB of additional storage before reuse; "
                 "other data and indexes need additional space. Import is resumable. The full multilingual Wiktionary and name archives are also part of normal AI setup. "
                 "Coverage varies by language. Source-specific licences and attribution are retained. No translation text is sent online and no payment. Proceed?")
     if pair in neural.PACKS:

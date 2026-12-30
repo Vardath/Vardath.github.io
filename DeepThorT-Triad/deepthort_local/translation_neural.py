@@ -201,7 +201,7 @@ def specialist_terminology(source,src,dst):
         # Raw isolated word glosses can confuse the model when two objects
         # with different counts appear together. Use concise glossary
         # equivalents, not prose instructions or an expected sentence.
-        from .translation_lexical_evidence import swahili_utensil_phrases,_EN_COUNTS
+        from deepthort_local.translation_lexical_evidence import swahili_utensil_phrases,_EN_COUNTS
         phrases=swahili_utensil_phrases(source)
         if phrases:
             # Avoid contradictory or redundant individual hints when a complete
@@ -247,7 +247,7 @@ def dictionary_candidates(source,src,dst,*,root=None):
     tokens=list(dict.fromkeys(t for t in re.findall(r'[^\W\d_]+',source,re.UNICODE)
                               if len(t)>=5 and t.islower()))[:36]
     if src=='sw' and dst=='en':
-        from .translation_lexical_evidence import swahili_utensil_phrases
+        from deepthort_local.translation_lexical_evidence import swahili_utensil_phrases
         covered={w for phrase,_,_ in swahili_utensil_phrases(source) for w in phrase.split()}
         tokens=[t for t in tokens if t not in covered]
     if not tokens:return ()

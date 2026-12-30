@@ -503,8 +503,12 @@ def target_translation_hint(source_code, target, source, root=ROOT,max_chars=320
     from .translation_reference_okwu import translation_hint as okwu_hint
     okwu=okwu_hint(source_code,target_code,source,root,max_chars)
     if okwu:return okwu
-    if target_code=="en":return ""
-    if source_code!="en":return bilingual_translation_hint(source_code,target_code,source,root,max_chars=max_chars)
+    from .translation_reference_panlex import hint as panlex_hint, available_pair as panlex_available
+    def panlex_fallback():return panlex_hint(source_code,target_code,source,root,max_chars=max_chars)
+    if target_code=="en":
+        # Preserve existing high-quality source-language evidence; use PanLex only for an uncovered pair.
+        return "" if not panlex_available(source_code,target_code,root) or bilingual_translation_hint(source_code,target_code,source,root,max_chars=max_chars) else panlex_fallback()
+    if source_code!="en":return bilingual_translation_hint(source_code,target_code,source,root,max_chars=max_chars) or panlex_fallback()
     tokens=words(source)[:48]
     forms=[]
     for chunk in "".join(c if c.isalnum() or c.isspace() or c in "'’_" or unicodedata.category(c).startswith("M") else "|" for c in source[:1500]).split("|"):
@@ -528,7 +532,7 @@ def target_translation_hint(source_code, target, source, root=ROOT,max_chars=320
         if hits:
             compact=[{k:v for k,v in h.items() if k in {"target_form","english_gloss","part_of_speech"}} for h in hits[:3]]
             evidence.append({"source_form":form,"matched_english_gloss":matched,"candidates":compact})
-    if not evidence:return bilingual_translation_hint(source_code,target_code,source,root,max_chars=max_chars)
+    if not evidence:return bilingual_translation_hint(source_code,target_code,source,root,max_chars=max_chars) or panlex_fallback()
     # Admit a minimum useful row per distinct source word, then alternatives.
     selected=[]
     def packet(rows):return json.dumps(rows,ensure_ascii=False,separators=(",",":"))
@@ -764,6 +768,9 @@ def reference_question(question, root=ROOT, max_chars=4500):
     from .translation_reference_conlangs import question as eldamo_question
     conlang=eldamo_question(question,root,max_chars)
     if conlang:return conlang
+    from .translation_reference_cldf import source_question as comparative_question
+    comparative=comparative_question(question,root,max_chars)
+    if comparative:return comparative
     from .translation_reference_edd import question as dialect_question
     dialect=dialect_question(question,root,max_chars)
     if dialect:return dialect
@@ -908,6 +915,10 @@ def reference_question(question, root=ROOT, max_chars=4500):
         wd+=dbnary_hint(language,term,root,max_chars=max(0,min(1300,max_chars//2-len(wd))),category=category)
     rows=lookup(language,term,root,5,category=category)
     if not rows and (morphology or wd):return script+morphology+wd
+    if not rows and category=="senses":
+        from .translation_reference_panlex import word_hint as panlex_word
+        candidate=panlex_word(target_reference_code(language),term,root,max_chars=max_chars-len(script))
+        if candidate:return script+candidate
     if not rows:return script+" Local reference lookup: no installed matching record for this language and form. The library does not establish an answer; distinguish any model knowledge from sourced evidence."
     compact=[]
     for row in rows:
@@ -1043,17 +1054,19 @@ def install_receipt(downloaded):
     from .translation_reference_dictionaria import sources as dictionaria_sources
     from .translation_reference_apics import REVISION as apics_revision
     from .translation_reference_okwu import REVISION as okwu_revision
+    from .translation_reference_panlex import REVISION as panlex_revision, sources as panlex_sources
     from .translation_reference_scripts import FILES as script_sources
     from .translation_reference_phonology import FILES as phonology_sources
     from .translation_reference_eldamo import REVISION as eldamo_revision
     from .translation_reference_klingon import REVISION as klingon_revision
     from .translation_reference_linku import REVISION as linku_revision
     from .translation_reference_lojban import REVISION as lojban_revision
+    from .translation_reference_komusan import REVISION as komusan_revision
     from .translation_reference_navi import REVISION as navi_revision
     from .translation_reference_wiki_appendix import REVISION as wiki_appendix_revision
     from .translation_reference_thai_runtime import VERSION as thai_reference_version
     from .translation_reference_dbnary import DATE as dbnary_reference_date
-    return {"pair":PACK,"manifest_sha256":MANIFEST_SHA256,"packs":len(packs()),"thai_reference_version":thai_reference_version,"dbnary_reference_date":dbnary_reference_date,"grammar_revision":grammar_revision,"grambank_revision":grambank_revision,"cldf_revisions":{k:v["revision"] for k,v in cldf_sources().items()},"classical_revisions":{k:v["revision"] for k,v in classical_sources().items()},"freedict_revisions":{k:v["sha256"] for k,v in freedict_sources().items()},"cldr_sources":{k:v["sha256"] for k,v in cldr_sources.items()},"apertium_sources":{k:v["sha256"] for k,v in apertium_sources().items()},"giella_sources":{k:v["sha256"] for k,v in giella_sources().items()},"syntax_sources":{k:v["sha256"] for k,v in syntax_sources.items()},"parallel_sources":{k:({n:f["sha256"] for n,f in v["files"].items()} if "files" in v else v["sha256"]) for k,v in parallel_sources.items()},"thesaurus_sha256":thesaurus_source["sha256"],"conceptnet_sha256":conceptnet_source["sha256"],"wikipron_sha256":wikipron_source["sha256"],"etymdb_revision":etymdb_source["revision"],"glottolog_revision":glottolog_source["revision"],"apics_revision":apics_revision,"okwu_revision":okwu_revision,"dictionaria_revisions":{k:v["revision"] for k,v in dictionaria_sources().items()},"unihan_sha256":script_sources["Unihan.zip"][1],"phoible_sha256":phonology_sources["phoible.csv"][1],"eldamo_revision":eldamo_revision,"klingon_revision":klingon_revision,"linku_revision":linku_revision,"lojban_revision":lojban_revision,"navi_revision":navi_revision,"wiki_appendix_revision":wiki_appendix_revision,"downloaded":downloaded}
+    return {"pair":PACK,"manifest_sha256":MANIFEST_SHA256,"packs":len(packs()),"thai_reference_version":thai_reference_version,"dbnary_reference_date":dbnary_reference_date,"grammar_revision":grammar_revision,"grambank_revision":grambank_revision,"cldf_revisions":{k:v["revision"] for k,v in cldf_sources().items()},"classical_revisions":{k:v["revision"] for k,v in classical_sources().items()},"freedict_revisions":{k:v["sha256"] for k,v in freedict_sources().items()},"cldr_sources":{k:v["sha256"] for k,v in cldr_sources.items()},"apertium_sources":{k:v["sha256"] for k,v in apertium_sources().items()},"giella_sources":{k:v["sha256"] for k,v in giella_sources().items()},"syntax_sources":{k:v["sha256"] for k,v in syntax_sources.items()},"parallel_sources":{k:({n:f["sha256"] for n,f in v["files"].items()} if "files" in v else v["sha256"]) for k,v in parallel_sources.items()},"thesaurus_sha256":thesaurus_source["sha256"],"conceptnet_sha256":conceptnet_source["sha256"],"wikipron_sha256":wikipron_source["sha256"],"etymdb_revision":etymdb_source["revision"],"glottolog_revision":glottolog_source["revision"],"apics_revision":apics_revision,"okwu_revision":okwu_revision,"panlex_revision":panlex_revision,"panlex_catalogued_archives":len(panlex_sources()),"dictionaria_revisions":{k:v["revision"] for k,v in dictionaria_sources().items()},"unihan_sha256":script_sources["Unihan.zip"][1],"phoible_sha256":phonology_sources["phoible.csv"][1],"eldamo_revision":eldamo_revision,"klingon_revision":klingon_revision,"linku_revision":linku_revision,"lojban_revision":lojban_revision,"komusan_revision":komusan_revision,"navi_revision":navi_revision,"wiki_appendix_revision":wiki_appendix_revision,"downloaded":downloaded}
 
 
 def main():
@@ -1122,6 +1135,8 @@ def setup_components(app_root):
     starter=starter and apics.ready(root)
     from . import translation_reference_okwu as okwu
     starter=starter and okwu.ready(root)
+    from . import translation_reference_panlex as panlex
+    starter=starter and panlex.ready(root)
     from . import translation_reference_etymdb as etymdb
     starter=starter and etymdb.ready(root)
     from . import translation_reference_glottolog as glottolog
@@ -1138,9 +1153,9 @@ def setup_components(app_root):
     starter=starter and eldamo.ready(root)
     from . import translation_reference_klingon as klingon
     starter=starter and klingon.ready(root)
-    from . import translation_reference_linku as linku, translation_reference_lojban as lojban, translation_reference_navi as navi
+    from . import translation_reference_linku as linku, translation_reference_lojban as lojban, translation_reference_komusan as komusan, translation_reference_navi as navi
     from . import translation_reference_wiki_appendix as appendix
-    starter=starter and linku.ready(root) and lojban.ready(root) and navi.ready(root) and appendix.ready()
+    starter=starter and linku.ready(root) and lojban.ready(root) and komusan.ready(root) and navi.ready(root) and appendix.ready()
     from . import translation_reference_classical as classical
     starter=starter and classical.ready(root)
     from . import translation_reference_thai_runtime as thai_runtime

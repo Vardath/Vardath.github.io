@@ -34,6 +34,8 @@ def coverage(root=ROOT):
     from .translation_reference_db import coverage as lexical_coverage
     result={'schema':1,'warning':'Counts overlap; identifiers are source-specific; installed coverage is not translation accuracy.'}
     result['lexical_packs']=lexical_coverage(root)
+    from . import translation_reference_panlex as panlex
+    result['panlex']=panlex.coverage(root)
     result['glottolog_catalogue']=_query(glotto._open,(root,),'SELECT iso,id,name,level FROM language ORDER BY level,id',('iso','glottocode','name','level'))
     result['full_english_edition']=_query(full._open,(root,),'SELECT code,category,n FROM stats ORDER BY code,category',('language','category','records'))
     result['wiktionary_editions']=editions.coverage(root,per_language=True)
@@ -67,7 +69,7 @@ def coverage(root=ROOT):
     result['klingon']=_query(klingon._open,(root,),"SELECT section,COUNT(*) FROM entry GROUP BY section ORDER BY section",('section','lexical_records'))
     result['klingon']['gloss_languages']=_query(klingon._open,(root,),"SELECT language,COUNT(*) FROM gloss GROUP BY language ORDER BY language",('language','gloss_links'))
     result['klingon']['warning']='Case-sensitive lexical evidence, not validated sentence translation; extra entries have mixed provenance.'
-    from . import translation_reference_linku as linku, translation_reference_lojban as lojban, translation_reference_navi as navi
+    from . import translation_reference_linku as linku, translation_reference_lojban as lojban, translation_reference_komusan as komusan, translation_reference_navi as navi
     result['linku']=_query(linku._open,(root,),"SELECT section,COUNT(*) FROM entry GROUP BY section ORDER BY section",('usage_category','lexical_records'))
     result['linku']['gloss_languages']=_query(linku._open,(root,),"SELECT language,COUNT(*) FROM gloss GROUP BY language ORDER BY language",('language','gloss_links'))
     result['linku']['glyphs']=_query(linku._open,(root,),"SELECT COUNT(*) FROM glyph",('ucsur_links',))
@@ -75,6 +77,10 @@ def coverage(root=ROOT):
     result['lojban']=_query(lojban._open,(root,),"SELECT section,COUNT(*) FROM entry GROUP BY section ORDER BY section",('source_section','records'))
     result['lojban']['gloss_languages']=_query(lojban._open,(root,),"SELECT language,COUNT(*) FROM gloss GROUP BY language ORDER BY language",('language','gloss_links'))
     result['lojban']['warning']='Historic public-domain LLG files; draft compounds and argument-place glosses are not validated sentence translations.'
+    result['komusan']=_query(komusan._open,(root,),"SELECT section,COUNT(*) FROM entry GROUP BY section ORDER BY section",('word_class','published_entries'))
+    result['komusan']['gloss_languages']=_query(komusan._open,(root,),"SELECT language,COUNT(*) FROM gloss GROUP BY language ORDER BY language",('language','gloss_links'))
+    result['komusan']['candidate_records']=_query(komusan._open,(root,),"SELECT COUNT(*) FROM candidate",('excluded_candidate_records',))
+    result['komusan']['warning']='Complete pinned author dictionary snapshot; language still developing, candidate records excluded from lexical evidence; no verified sentence translation.'
     result['navi']=_query(navi._open,(root,), "SELECT chapter,revision,records,phrases FROM source ORDER BY chapter",('chapter','source_revision','lexical_records','excluded_phrases'))
     result['navi']['glosses']=_query(navi._open,(root,), "SELECT COUNT(*) FROM gloss",('gloss_links',))
     result['navi']['grammar']=_query(navi._open,(root,), "SELECT chapter,revision,COUNT(*) FROM grammar GROUP BY chapter,revision ORDER BY chapter",('chapter','source_revision','sections'))

@@ -58,6 +58,80 @@ class ComparativeReferenceTests(unittest.TestCase):
         self.assertEqual(c.lookup("en","world",self.root,category="concept")[0]["form"],"world")
         self.assertIn("not current usage",c.hint("sw","dunia",self.root,max_chars=2000))
         self.assertEqual(c.named_language("Swahili",self.root),("Swahili","swh"))
+    def test_abvd_cognates_and_source_dialect(self):
+        self.spec["abvd"]={"repo":"test/repo","revision":"test","citation":"https://example.org/abvd","license":"CC BY 4.0","counts":{"forms":2,"languages":2,"parameters":1,"cognates":1,"contributions":2},"files":{}}
+        self.base=c._dir("abvd",self.root);(self.base/"cldf").mkdir(parents=True)
+        def write(name,fields,rows):
+            f=self.base/"cldf"/(name+".csv")
+            with f.open("w",encoding="utf8",newline="") as out:
+                w=csv.writer(out);w.writerow(fields);w.writerows(rows)
+            self.spec["abvd"]["files"]["cldf/"+f.name]={"bytes":f.stat().st_size,"sha256":hashlib.sha256(f.read_bytes()).hexdigest()}
+        write("languages",["ID","Name","Glottolog_Name","Glottocode","ISO639P3code"],[["A","Balinese A","Balinese","bali1278","ban"],["B","Balinese B","Balinese","bali1278","ban"]])
+        write("parameters",["ID","Name","Concepticon_ID","Concepticon_Gloss"],[["1","hand","1277","HAND"]])
+        write("forms",["ID","Language_ID","Parameter_ID","Form","Value","Contribution_ID","Cognacy"],[["A1","A","1","lima","lima","C1","1"],["B1","B","1","limə","limə","C2","1"]])
+        write("cognates",["ID","Form_ID","Cognateset_ID"],[["1","A1","1"]])
+        write("contributions",["ID","Name","Description","Contributor"],[["C1","Balinese A","recorded dialect","Scholar"],["C2","Balinese B","other dialect","Scholar"]])
+        counts=c.build("abvd",self.root,0)
+        self.assertEqual((counts["cognates"],counts["contributions"]),(1,2))
+        hit=c.lookup("abvd:A","hand",self.root,category="concept")[0]
+        self.assertEqual(hit["source_variety"],"Balinese A")
+        self.assertEqual(hit["cognate_records"][0]["Cognateset_ID"],"1")
+        self.assertEqual(hit["contribution"]["Description"],"recorded dialect")
+        self.assertFalse(c.lookup("abvd:B","lima",self.root))
+        self.assertEqual(c.lookup("abvd:B","hand",self.root,category="concept")[0]["form"],"limə")
+        self.assertEqual(c.named_language("Balinese",self.root),("Balinese","ban"))
+        self.assertIn('"source_variety":"Balinese A"',c.source_question('What does "lima" mean in Balinese A?',self.root))
+        self.assertFalse(c.source_question('What does "lima" mean in Balinese?',self.root))
+
+    def test_acd_reconstructed_and_etymological_evidence(self):
+        self.spec["acd"]={"repo":"test/repo","revision":"test","citation":"https://example.org/acd","license":"CC BY 4.0",
+                           "counts":{"forms":2,"languages":2,"parameters":1,"cognates":1,"cognatesets":1,"etyma":1,"borrowings":1,"cf":1,"cfitems":1},"files":{}}
+        self.base=c._dir("acd",self.root);(self.base/"cldf").mkdir(parents=True)
+        def write(name,fields,rows):
+            f=self.base/"cldf"/(name+".csv")
+            with f.open("w",encoding="utf8",newline="") as out:
+                w=csv.writer(out);w.writerow(fields);w.writerows(rows)
+            self.spec["acd"]["files"]["cldf/"+f.name]={"bytes":f.stat().st_size,"sha256":hashlib.sha256(f.read_bytes()).hexdigest()}
+        write("languages",["ID","Name","Glottocode","ISO639P3code","Is_Proto"],[["A","Modern","modern123","ban","false"],["P","Proto","proto123","","true"]])
+        write("parameters",["ID","Name","Concepticon_ID","Concepticon_Gloss"],[["1","hand","",""]])
+        write("forms",["ID","Language_ID","Parameter_ID","Form","Value","Doubt"],[["A1","A","1","lima","lima","false"],["P1","P","1","lima","*lima","true"]])
+        write("cognates",["ID","Form_ID","Cognateset_ID","Doubt"],[["1","P1","CS1","true"]])
+        write("cognatesets",["ID","Name","Etymon_ID"],[["CS1","Proto *lima","E1"]])
+        write("etyma",["ID","Name","Description"],[["E1","*lima","hand"]])
+        write("borrowings",["ID","Target_Form_ID","Source_Form_ID"],[["B1","P1","A1"]])
+        write("cf",["ID","Name","Category"],[["C1","comparison","root"]])
+        write("cfitems",["ID","Cfset_ID","Form_ID"],[["C1-1","C1","P1"]])
+        self.assertEqual(c.build("acd",self.root,0)["etyma"],1)
+        r=c.lookup("acd:P","hand",self.root,category="concept")[0]
+        self.assertTrue(r["reconstructed"])
+        self.assertEqual(r["doubt"],"true")
+        self.assertEqual(r["cognate_records"][0]["etymon"]["Name"],"*lima")
+        self.assertEqual(r["comparisons"][0]["comparison"]["Category"],"root")
+        self.assertEqual(r["loanword_relations"][0]["Source_Form_ID"],"A1")
+        self.assertFalse(c.lookup("acd:A","*lima",self.root))
+        self.assertIsNone(c.named_language("Proto",self.root))
+        self.assertEqual(c.lookup("acd:P","*lima",self.root)[0]["original"],"*lima")
+        self.assertIn('"reconstructed":true',c.source_question('What does "*lima" mean in Proto?',self.root))
+        self.assertFalse(c.source_question('What does "lima" mean in Modern?',self.root))
+
+    def test_northeuralex_original_orthography_and_ipa(self):
+        self.spec["northeuralex"]={"repo":"test/repo","revision":"test","citation":"https://example.org/northeuralex","license":"CC-BY-4.0","counts":{"forms":1,"languages":1,"parameters":1},"files":{}}
+        self.base=c._dir("northeuralex",self.root);(self.base/"cldf").mkdir(parents=True)
+        def write(name,fields,rows):
+            f=self.base/"cldf"/(name+".csv")
+            with f.open("w",encoding="utf8",newline="") as out:
+                w=csv.writer(out);w.writerow(fields);w.writerows(rows)
+            self.spec["northeuralex"]["files"]["cldf/"+f.name]={"bytes":f.stat().st_size,"sha256":hashlib.sha256(f.read_bytes()).hexdigest()}
+        write("languages",["ID","Name","Glottocode","ISO639P3code"],[["fin","Finnish","finn1318","fin"]])
+        write("parameters",["ID","Name","Concepticon_ID","Concepticon_Gloss"],[["E","eye","1248","EYE"]])
+        write("forms",["ID","Language_ID","Parameter_ID","Form","Value","Segments"],[["F1","fin","E","silmæ","silmä","s i l m æ"]])
+        self.assertEqual(c.build("northeuralex",self.root,0)["forms"],1)
+        hit=c.lookup("northeuralex:fin","silmä",self.root)[0]
+        self.assertEqual((hit["form"],hit["original"],hit["concept"]),("silmæ","silmä","EYE"))
+        self.assertIn("not verified",hit["comparative_scope"])
+        self.assertEqual(c.lookup("fin","eye",self.root,category="concept")[0]["original"],"silmä")
+        self.assertFalse(c.lookup("eng","silmä",self.root))
+
     def test_acquires_exact_git_export_bytes(self):
         rel="cldf/forms.csv"; path=self.base/rel
         original=path.read_bytes(); self.assertIn(b"\r\n",original)
