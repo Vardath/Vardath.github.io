@@ -229,3 +229,30 @@ contextual verification. The collection is CC BY-SA 4.0; original source
 credits are at https://github.com/commonsense/conceptnet5/blob/master/DATA-CREDITS.md.
 
 Use the installed runtime command `python -m deepthort_local.translation_reference_db --coverage-detailed` for source-specific per-language and per-category coverage. This deliberately keeps counts separate by dataset and direction rather than combining overlaps into a fictitious count of unique words. Large indexes may require time for this diagnostic.
+
+### Word-level pronunciation coverage
+
+WikiPron’s complete pinned public pronunciation archive (revision
+`d282e848a211ea31cfd730f0ced8bc8cdab9e83d`) adds 543 source files,
+348 ISO language codes, 5,225,170 unfiltered pronunciation rows, and
+1,505,309 additional filtered rows retained separately (6,730,479 total;
+these overlap). The indexed records preserve original spelling, segmented
+IPA, script, broad/narrow and dialect labels. Exact spelling is preferred.
+A pronunciation may vary across dialect, sense and grammatical context;
+these entries are not meanings of phonemes or evidence of ancient etymology.
+Source: https://github.com/CUNY-CL/wikipron; data from Wiktionary under
+its contributor terms (https://en.wiktionary.org/wiki/Wiktionary:Copyrights).
+
+### Complete Dictionaria lexical text sources
+
+All 18 published dictionaries listed at https://dictionaria.clld.org/download
+were individually pinned and verified using their CC BY 4.0 CLDF source
+metadata, including 76,816 entries, 82,711 senses and 59,381 example rows
+across 17 distinct ISO codes (two Zapotec dictionaries). The full linguistic
+CSV tables keep original fields including grammar, alternate descriptions,
+usage, etymology, morphological annotations, and example alignment where
+provided. Source attribution and revision are available for each dictionary.
+The media files themselves are not part of this lexical index; their IDs are
+retained. Definition language is separately recorded; no Spanish sense is
+treated as an English translation. Exact reverse English glosses are advisory
+candidates, not automatic sentence translations.

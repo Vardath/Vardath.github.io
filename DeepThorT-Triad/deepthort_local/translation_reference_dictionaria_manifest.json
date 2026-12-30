@@ -1,0 +1,1134 @@
+[
+  {
+    "name": "chintang",
+    "revision": "1aed346a3e4e6ff98c6af11d05a5cfc932baf4dd",
+    "files": {
+      "LICENSE": {
+        "bytes": 18652,
+        "sha256": "945fbcb37deca05bccd7c3ca0e261679f1f5373515504fdbad68f6f3cf6f49b9"
+      },
+      "README.md": {
+        "bytes": 70405,
+        "sha256": "6703847d77ad92556ce754f3402cc6f22747d814ccada88751c798db24ac56c2"
+      },
+      "cldf/README.md": {
+        "bytes": 7592,
+        "sha256": "85a17c7587c683117ec18415ee1cab9fabaf920bd1a1e2507a97ad5a6aa85284"
+      },
+      "cldf/cldf-metadata.json": {
+        "bytes": 20142,
+        "sha256": "29790eba5d89534edf0634e763a3d81657d663dad616472f748ceac9c34ff8e4"
+      },
+      "cldf/entries.csv": {
+        "bytes": 494050,
+        "sha256": "7413884bd69a5b9aad43d5f6cdbc6a96e6a19a61788462c4f4a764a14b2ad086"
+      },
+      "cldf/examples.csv": {
+        "bytes": 286434,
+        "sha256": "806fec664a620a40590ad9824552bb298a1021e73d8bb4d48bc6d57f1fd181ab"
+      },
+      "cldf/languages.csv": {
+        "bytes": 90,
+        "sha256": "08574674998bc0e2dfe2f38c1b606ed119df45d4dc2fd85d2d3cec6945e977cb"
+      },
+      "cldf/senses.csv": {
+        "bytes": 803971,
+        "sha256": "c3ffbb29a980ee4088f651fd949fb6c4cc56d699e7d89e75ce456380c6777894"
+      },
+      "metadata.json": {
+        "bytes": 201,
+        "sha256": "6f82aa30e26a620687bf69d3bde1116ae07013336ee0d4d600386fedddc8a885"
+      }
+    },
+    "license": "https://creativecommons.org/licenses/by/4.0/",
+    "citation": "Rolf Hotz and Robert Schikowski and Ichchha Purna Rai and Anita Rai and Chandra Kumari Rai and Dayaram Rai and Durga Bahadur Rai and Durga Kumari Rai and Ganesh Rai and Janak Kumari Rai and Lash Kumari (Renuka) Rai and Manoj Rai and Rabindra Kumar Rai and Rikhi Maya Rai and Shanti Maya Rai and Goma Banjade and Toya Nath Bhatta and Dagmar Jung and Netra Prasad Paudyal and Judi Pettigrew and Sebastian Sauppe and Taras Zakharko and Martin Gaenszle and Novel Kishor Rai and Elena Lieven and Sabine Stoll and Balthasar Bickel. Chintang Dictionary. https://dictionaria.clld.org/contributions/chintang",
+    "languages": [
+      {
+        "ID": "ctn",
+        "Name": "Chintang",
+        "Macroarea": "",
+        "Latitude": "",
+        "Longitude": "",
+        "Glottocode": "chhi1245",
+        "ISO639P3code": "ctn"
+      }
+    ],
+    "counts": {
+      "languages": 1,
+      "entries": 10822,
+      "senses": 10822,
+      "examples": 1697
+    },
+    "definition_language": "en"
+  },
+  {
+    "name": "daakaka",
+    "revision": "45a56934d2cf5be639293d9c4dd844922ae4ceaf",
+    "files": {
+      "LICENSE": {
+        "bytes": 18652,
+        "sha256": "945fbcb37deca05bccd7c3ca0e261679f1f5373515504fdbad68f6f3cf6f49b9"
+      },
+      "README.md": {
+        "bytes": 48961,
+        "sha256": "1fcf544fae14dae164b124d1fce354012e580463e1bb7ebff4f0e65956f0d9d9"
+      },
+      "cldf/README.md": {
+        "bytes": 8066,
+        "sha256": "5d0331ba24aa943c03ee201abb8ffa746902a7176137259f8432e513ae94f053"
+      },
+      "cldf/cldf-metadata.json": {
+        "bytes": 23316,
+        "sha256": "35c829ea2b1e44e3d5702a59b88699364bceed97ace280fc060e0b0fae81a2e7"
+      },
+      "cldf/entries.csv": {
+        "bytes": 79522,
+        "sha256": "de79e7d10fb9657dff1044297174451e0f1d3c30e2455566d88a3d00565a5ee4"
+      },
+      "cldf/examples.csv": {
+        "bytes": 138677,
+        "sha256": "a2a61a2cdb0712e9117357552762b0da4dec7f9c47c9669cdf85059e2c0fece5"
+      },
+      "cldf/languages.csv": {
+        "bytes": 89,
+        "sha256": "4a0a6559677361571858ebdc520ee67fc5fad0c5cd3297bbc797ec8de0ab9cff"
+      },
+      "cldf/senses.csv": {
+        "bytes": 174660,
+        "sha256": "dc809ad6a151be3b59b95f282847fe2c803470c54b4cebea81a60741ac09154f"
+      },
+      "metadata.json": {
+        "bytes": 334,
+        "sha256": "255d47abf7587988d244e8e4dbdc3ee5279070265759a881912bb3be841b00ef"
+      }
+    },
+    "license": "https://creativecommons.org/licenses/by/4.0/",
+    "citation": "von Prince, Kilu. 2017. Daakaka dictionary. Dictionaria 1. 1-2167 (Available online at https://dictionaria.clld.org/contributions/daakaka)",
+    "languages": [
+      {
+        "ID": "bpa",
+        "Name": "Daakaka",
+        "Macroarea": "",
+        "Latitude": "",
+        "Longitude": "",
+        "Glottocode": "daka1243",
+        "ISO639P3code": "bpa"
+      }
+    ],
+    "counts": {
+      "languages": 1,
+      "entries": 2167,
+      "senses": 2229,
+      "examples": 761
+    },
+    "definition_language": "en"
+  },
+  {
+    "name": "didxazageneral",
+    "revision": "dbdd4dbf9d8594519fa6c9f9864f2f78ca838144",
+    "files": {
+      "LICENSE": {
+        "bytes": 18652,
+        "sha256": "945fbcb37deca05bccd7c3ca0e261679f1f5373515504fdbad68f6f3cf6f49b9"
+      },
+      "README.md": {
+        "bytes": 122621,
+        "sha256": "d03cc90d68b290c51fc3dc6c40bb70a0533a0fbdea8769a269fbf7223446c3a7"
+      },
+      "cldf/README.md": {
+        "bytes": 7668,
+        "sha256": "4a3a8c48bd4775c876569c1c2fdbd5291489070fe4dab608e594f80ba22c7676"
+      },
+      "cldf/cldf-metadata.json": {
+        "bytes": 21715,
+        "sha256": "a9524a9a25aab129c22c934b8b633b1326b5cdc2a23e68b8d3c960f008739792"
+      },
+      "cldf/contributors.csv": {
+        "bytes": 348,
+        "sha256": "47e381e270d8d3b5211e531c679fce7363266d723b672a313cb2b37d425c482c"
+      },
+      "cldf/entries.csv": {
+        "bytes": 462257,
+        "sha256": "a093b8eb5087affb7d7d7f364bb0a423921c20e959d61fe7efcd85de62b249d0"
+      },
+      "cldf/examples.csv": {
+        "bytes": 1148451,
+        "sha256": "2a6e906e8cc8dc43d69306a0a69332f257ae470b5caeb47d3aef72d17ba9af8b"
+      },
+      "cldf/languages.csv": {
+        "bytes": 90,
+        "sha256": "9f404366e9022910871793f63d1d27163f8e32e998b8ab8f41ca147e0818f261"
+      },
+      "cldf/senses.csv": {
+        "bytes": 1328363,
+        "sha256": "244769e4b3d724e5373feb3ccd26405c517340d05b70d962564ed4a4142d2afb"
+      },
+      "metadata.json": {
+        "bytes": 243,
+        "sha256": "c1a130ced3a77b9443a8b00cc590d259d6c6a42a41e5e94e552ebbaf98109fab"
+      }
+    },
+    "license": "https://creativecommons.org/licenses/by/4.0/",
+    "citation": "Gabriela Pérez Báez and Terrence Kaufman and Christian Brendel. Didxazá–Spanish–English Dictionary. https://dictionaria.clld.org/contributions/didxazageneral",
+    "languages": [
+      {
+        "ID": "jzd",
+        "Name": "Didxazá",
+        "Macroarea": "",
+        "Latitude": "",
+        "Longitude": "",
+        "Glottocode": "isth1244",
+        "ISO639P3code": "zai"
+      }
+    ],
+    "counts": {
+      "languages": 1,
+      "entries": 9012,
+      "senses": 9046,
+      "examples": 9686
+    },
+    "definition_language": "en"
+  },
+  {
+    "name": "diidxaza",
+    "revision": "7f00847844836bcfbfd4cc22bf1e0cc141e76d1b",
+    "files": {
+      "LICENSE": {
+        "bytes": 18652,
+        "sha256": "945fbcb37deca05bccd7c3ca0e261679f1f5373515504fdbad68f6f3cf6f49b9"
+      },
+      "README.md": {
+        "bytes": 56025,
+        "sha256": "c1e5ca1565a04621c64e9ebf1996e980c8c6e73140122507aff4a9655a0b1ed5"
+      },
+      "cldf/README.md": {
+        "bytes": 7535,
+        "sha256": "af564d93c20e424615c37edf16b8f70c45fb4a240d7a0fef28aea427142d036f"
+      },
+      "cldf/cldf-metadata.json": {
+        "bytes": 21071,
+        "sha256": "374a5ca4c2e3d142f1a44f1640f670cf052be9eac1dd95d7a0021562694ab8a1"
+      },
+      "cldf/entries.csv": {
+        "bytes": 50899,
+        "sha256": "42ea8edeec757099b240545e22e565713b0b2e02294ca0372ff73d75fa8fd4aa"
+      },
+      "cldf/examples.csv": {
+        "bytes": 265058,
+        "sha256": "3eee1292c8579122a0519368b69f3f95860d09712a97b1ad6f382ec24b166f03"
+      },
+      "cldf/languages.csv": {
+        "bytes": 91,
+        "sha256": "45e655f1b142c9ef420988ff7509a64ccccafc892eaf002542cbf5379a107340"
+      },
+      "cldf/senses.csv": {
+        "bytes": 807306,
+        "sha256": "afe31be6c77fc46a7c384883e1cf3b2e4e697b5266c4f5635c32d1986209b652"
+      },
+      "metadata.json": {
+        "bytes": 440,
+        "sha256": "e64db41b202f58c45f08b600e8f73b22de16540f22b6997b6f2456d0e0cd7e80"
+      }
+    },
+    "license": "https://creativecommons.org/licenses/by/4.0/",
+    "citation": "Pérez Báez, Gabriela and Kaufman, Terrence. 2018. La Ventosa Diidxazá Lexico-Botanical Dictionary. Dictionaria 5. 1-952 (Available online at https://dictionaria.clld.org/contributions/diidxaza)",
+    "languages": [
+      {
+        "ID": "zai",
+        "Name": "Diidxazá",
+        "Macroarea": "",
+        "Latitude": "",
+        "Longitude": "",
+        "Glottocode": "isth1244",
+        "ISO639P3code": "zai"
+      }
+    ],
+    "counts": {
+      "languages": 1,
+      "entries": 952,
+      "senses": 952,
+      "examples": 368
+    },
+    "definition_language": "en"
+  },
+  {
+    "name": "guarayu",
+    "revision": "2038a2fa8d2ae751530cc55946d5441a1ed638d8",
+    "files": {
+      "LICENSE": {
+        "bytes": 18652,
+        "sha256": "945fbcb37deca05bccd7c3ca0e261679f1f5373515504fdbad68f6f3cf6f49b9"
+      },
+      "README.md": {
+        "bytes": 254384,
+        "sha256": "03401a1585513f606d3838a39f8695034e0916ecdbf051e608a8f347e6bde6f7"
+      },
+      "cldf/README.md": {
+        "bytes": 7813,
+        "sha256": "d2374f5d5f84f5402e4d3a3900a3c9af69c8d7f29c23f5297c66e38c99e37a09"
+      },
+      "cldf/cldf-metadata.json": {
+        "bytes": 21998,
+        "sha256": "39d11811759db860dac060e9f9dff5a61cb49c52b85f92831fcff0eca4b08efd"
+      },
+      "cldf/entries.csv": {
+        "bytes": 432574,
+        "sha256": "111112c1ee4e8eb561d073789a103cdef5f9341c35999e11b7f25a2210baef7e"
+      },
+      "cldf/examples.csv": {
+        "bytes": 322217,
+        "sha256": "a991d91e650359df8cbeb1c7dab2164a23ffc82e24aab5edfd48e98945900269"
+      },
+      "cldf/languages.csv": {
+        "bytes": 89,
+        "sha256": "f564dfe72963da526fec386f955dadffda627fb6e279f58cc7c47d03e642af28"
+      },
+      "cldf/senses.csv": {
+        "bytes": 717937,
+        "sha256": "9baf6a3f0749651e5648e59e9dabdc7a7ff796d7369193390b95c89bc7582c23"
+      },
+      "metadata.json": {
+        "bytes": 427,
+        "sha256": "39fbf6a4b667917ddb200a3d55127d661d7bf9200df1f3e0087034cf15971a33"
+      }
+    },
+    "license": "https://creativecommons.org/licenses/by/4.0/",
+    "citation": "Danielsen, Swintha and Sell, Lena and Terhart, Lena. 2019. Guarayu. A revised dictionary by Alfred Hoeller. Dictionaria 7. 1-3590 (Available online at https://dictionaria.clld.org/contributions/guarayu)",
+    "languages": [
+      {
+        "ID": "gyr",
+        "Name": "Guarayu",
+        "Macroarea": "",
+        "Latitude": "",
+        "Longitude": "",
+        "Glottocode": "guar1292",
+        "ISO639P3code": "gyr"
+      }
+    ],
+    "counts": {
+      "languages": 1,
+      "entries": 3590,
+      "senses": 3631,
+      "examples": 2166
+    },
+    "definition_language": "en"
+  },
+  {
+    "name": "hdi",
+    "revision": "1479289e189d6f31238277f296291441f75b70ff",
+    "files": {
+      "LICENSE": {
+        "bytes": 18652,
+        "sha256": "945fbcb37deca05bccd7c3ca0e261679f1f5373515504fdbad68f6f3cf6f49b9"
+      },
+      "README.md": {
+        "bytes": 196560,
+        "sha256": "addc3b7a6a56d14db1c2f0a2ee56da0a4688db4a30efd5ded62e0197aa1084ba"
+      },
+      "cldf/README.md": {
+        "bytes": 8057,
+        "sha256": "4e3ebcfdef80cccbac35db8063ea3a58dc1bdfd3ad7b134f0b07009e446b76ff"
+      },
+      "cldf/cldf-metadata.json": {
+        "bytes": 22764,
+        "sha256": "74f23cb4c1f7a5f12ceffd4d36000d37704c45aa562ed1eff3a39d9af52df0dc"
+      },
+      "cldf/entries.csv": {
+        "bytes": 109533,
+        "sha256": "0d39fd821407e3d6cff53d1a3742b4d56b2ca7f0cf0ab859d93c8a5559fd46f5"
+      },
+      "cldf/examples.csv": {
+        "bytes": 106444,
+        "sha256": "6079bd919b420c5c962d7a11d6c4515b9fcb72e5847ff5e8da1904f416e3fc0f"
+      },
+      "cldf/languages.csv": {
+        "bytes": 85,
+        "sha256": "110b729a0ec8e2f89ae70d00a001a1db2e74c631fee75fcffced00f3395937fd"
+      },
+      "cldf/senses.csv": {
+        "bytes": 132646,
+        "sha256": "65f05463a5586ec04364a43a30444f20720241d2962c987105de34f7b941cd02"
+      },
+      "metadata.json": {
+        "bytes": 568,
+        "sha256": "e2d25cf799c54d646f1c854bf577ab68a3e4a9c5e0f1d009700e942c88f5937e"
+      }
+    },
+    "license": "https://creativecommons.org/licenses/by/4.0/",
+    "citation": "Frajzyngier, Zygmunt and Eguchi, Paul and Prafé, Roger and Schwabauer, Megan (with Erin Shay, Henry Tourneux). 2017. Hdi dictionary. Dictionaria 2. 1-1681. DOI: 10.5281/zenodo.3067648 (Available online at https://dictionaria.clld.org/contributions/hdi)",
+    "languages": [
+      {
+        "ID": "xed",
+        "Name": "Hdi",
+        "Macroarea": "",
+        "Latitude": "",
+        "Longitude": "",
+        "Glottocode": "hdii1240",
+        "ISO639P3code": "xed"
+      }
+    ],
+    "counts": {
+      "languages": 1,
+      "entries": 1681,
+      "senses": 1704,
+      "examples": 911
+    },
+    "definition_language": "en"
+  },
+  {
+    "name": "iquito",
+    "revision": "930abcccc73bc7422861c831c47eb07ad61308fb",
+    "files": {
+      "LICENSE": {
+        "bytes": 18652,
+        "sha256": "945fbcb37deca05bccd7c3ca0e261679f1f5373515504fdbad68f6f3cf6f49b9"
+      },
+      "README.md": {
+        "bytes": 147040,
+        "sha256": "82dfa9a4a36503c18389109574d8ff837902defc4ddcf2f8d23f489565e7bce3"
+      },
+      "cldf/README.md": {
+        "bytes": 7420,
+        "sha256": "cf1ba736874416f6de849d2c8985cfb6b8d9ae1c5dd65becda61230e365b48fb"
+      },
+      "cldf/cldf-metadata.json": {
+        "bytes": 19898,
+        "sha256": "db655d93003d6bfb1097f154189b2314ad3f26685087fcbacd86f15c3798bc2c"
+      },
+      "cldf/entries.csv": {
+        "bytes": 280961,
+        "sha256": "f808f0198cb259c6a8c90cd89650e4a4ea1726606e2bb822c8006cb499e2e4b1"
+      },
+      "cldf/examples.csv": {
+        "bytes": 148942,
+        "sha256": "49cd06281d630f5f5925964b3dcb0cb607417813b44b2f89a39f86b18e6e94e0"
+      },
+      "cldf/languages.csv": {
+        "bytes": 88,
+        "sha256": "b4a334a43743e33a2c3d0b9afc0e6549e3af76b646b6fd658b72140c42ab904c"
+      },
+      "cldf/senses.csv": {
+        "bytes": 1007434,
+        "sha256": "69cbbb1124acaa0ad805b26a4c58667ff5a341517deb6456834bff1420d2fcff"
+      },
+      "metadata.json": {
+        "bytes": 374,
+        "sha256": "09c8154df63834f7da45c7447ad135e240476b6a19978ff1402efad2a524cca2"
+      }
+    },
+    "license": "https://creativecommons.org/licenses/by/4.0/",
+    "citation": "Michael, Lev and Beier, Christine. 2021. Iquito dictionary. Dictionaria 14. 1-4128. (Available online at https://dictionaria.clld.org/contributions/iquito, Accessed on 2021-09-24.) ",
+    "languages": [
+      {
+        "ID": "iqu",
+        "Name": "Iquito",
+        "Macroarea": "",
+        "Latitude": "",
+        "Longitude": "",
+        "Glottocode": "iqui1243",
+        "ISO639P3code": "iqu"
+      }
+    ],
+    "counts": {
+      "languages": 1,
+      "entries": 4128,
+      "senses": 4787,
+      "examples": 988
+    },
+    "definition_language": "en"
+  },
+  {
+    "name": "kalamang",
+    "revision": "c3833812f4f048db5017cd85c2bda7ec885ef9bb",
+    "files": {
+      "LICENSE": {
+        "bytes": 18652,
+        "sha256": "945fbcb37deca05bccd7c3ca0e261679f1f5373515504fdbad68f6f3cf6f49b9"
+      },
+      "README.md": {
+        "bytes": 62506,
+        "sha256": "d6dce6b0ceb02d46f3988db52eaef17cd0d0560513956cff852ae1f9a280d7f0"
+      },
+      "cldf/README.md": {
+        "bytes": 7752,
+        "sha256": "7c2a0939b5cf112258902ae81bae0aa12d3500c7855b00aa74c29152abc6c532"
+      },
+      "cldf/cldf-metadata.json": {
+        "bytes": 22416,
+        "sha256": "47262eaf3521c4df495ee4ee5c1c9f688b5a9f8c7246f6413cd76bb271c03413"
+      },
+      "cldf/entries.csv": {
+        "bytes": 122950,
+        "sha256": "dda1e8a1fc520b47bdc647995016846337a5f5a082f2f5d9c4fdfd66ff7af04a"
+      },
+      "cldf/examples.csv": {
+        "bytes": 281569,
+        "sha256": "a725b4226797a0dc3147304e7a998da8fdc2959da0008380dffc17f89b03a7b9"
+      },
+      "cldf/languages.csv": {
+        "bytes": 90,
+        "sha256": "1c37087d326a59f5534e3a93be7b16edf58f3742f0247aaf540c686e75fd598b"
+      },
+      "cldf/senses.csv": {
+        "bytes": 284258,
+        "sha256": "323c57a416ba45cbb78cf4e840b386f081ac8a3d4259469f84b11f7eb0df169d"
+      },
+      "metadata.json": {
+        "bytes": 336,
+        "sha256": "3d43ab97c0c3fe5653ca528b31d7eae349864178181b49fed276674ccf28f0f1"
+      }
+    },
+    "license": "https://creativecommons.org/licenses/by/4.0/",
+    "citation": "Visser, Eline. 2020. Kalamang dictionary. Dictionaria 13. 1-2737 (Available online at http://dictionaria.clld.org/contributions/kalamang)",
+    "languages": [
+      {
+        "ID": "kgv",
+        "Name": "Kalamang",
+        "Macroarea": "",
+        "Latitude": "",
+        "Longitude": "",
+        "Glottocode": "kara1499",
+        "ISO639P3code": "kgv"
+      }
+    ],
+    "counts": {
+      "languages": 1,
+      "entries": 2737,
+      "senses": 2757,
+      "examples": 1763
+    },
+    "definition_language": "en"
+  },
+  {
+    "name": "medialengua",
+    "revision": "a7a5ee356d95b2c2f871f16d56d60db3df8c3f57",
+    "files": {
+      "LICENSE": {
+        "bytes": 18652,
+        "sha256": "945fbcb37deca05bccd7c3ca0e261679f1f5373515504fdbad68f6f3cf6f49b9"
+      },
+      "README.md": {
+        "bytes": 59960,
+        "sha256": "7fb11b4569941462886a676e3148ef915f8fcf3f695fccdf1c6e97d528c0e6d1"
+      },
+      "cldf/README.md": {
+        "bytes": 7413,
+        "sha256": "7b1ae06931a846195c30e5ca42cf1bcf0da4238a5ceb086ef6dcaa22b54d2ac5"
+      },
+      "cldf/cldf-metadata.json": {
+        "bytes": 20019,
+        "sha256": "d6f963283eac7969edb53c23179d575d25747e5f382d7020e80d005b62ae3500"
+      },
+      "cldf/entries.csv": {
+        "bytes": 312172,
+        "sha256": "4c973e34787a0a991ff913dbfe8bd0c591272c5a29ccf1f288cfa90aaab3f4f7"
+      },
+      "cldf/examples.csv": {
+        "bytes": 353316,
+        "sha256": "b3f051442378449770e1bfe937e136e0a67c3adb407261c37ae521e1d9272130"
+      },
+      "cldf/languages.csv": {
+        "bytes": 94,
+        "sha256": "fd14eeea03b05f1882fb830a9065f096f1414f29ab11cb7e8b1fefc8a35552ee"
+      },
+      "cldf/senses.csv": {
+        "bytes": 232053,
+        "sha256": "aa6df3985e1441338ddaaf8cfd32ee4627e79db9597458ad546f49d7d6c7b64c"
+      },
+      "metadata.json": {
+        "bytes": 406,
+        "sha256": "42ebd2a6351e6aa1b8be7d12ed12be22578fd0805187e1f2fcec8feb76489c92"
+      }
+    },
+    "license": "https://creativecommons.org/licenses/by/4.0/",
+    "citation": "Visser, Eline. 2020. Kalamang dictionary. Dictionaria 13. 1-2737 (Available online at http://dictionaria.clld.org/contributions/kalamang)",
+    "languages": [
+      {
+        "ID": "mue",
+        "Name": "Media Lengua",
+        "Macroarea": "",
+        "Latitude": "",
+        "Longitude": "",
+        "Glottocode": "medi1245",
+        "ISO639P3code": "mue"
+      }
+    ],
+    "counts": {
+      "languages": 1,
+      "entries": 3216,
+      "senses": 3216,
+      "examples": 2610
+    },
+    "definition_language": "en"
+  },
+  {
+    "name": "nen",
+    "revision": "28291e4ee6030af1448b537b8c30027a80d2010a",
+    "files": {
+      "LICENSE": {
+        "bytes": 18652,
+        "sha256": "945fbcb37deca05bccd7c3ca0e261679f1f5373515504fdbad68f6f3cf6f49b9"
+      },
+      "README.md": {
+        "bytes": 78996,
+        "sha256": "e5d285b5af64d9feb451ffe7530eba58bb976d576c7a304ae2e8d920724810c5"
+      },
+      "cldf/README.md": {
+        "bytes": 8231,
+        "sha256": "befb91b497ef6695ecc1fc126d09aea18306db69c2fe42b7550ae1a715415d3d"
+      },
+      "cldf/cldf-metadata.json": {
+        "bytes": 25397,
+        "sha256": "1c4adb9390f05770f74f7a7048f00c34f4afccf140900a4d9968a0375c434d5c"
+      },
+      "cldf/entries.csv": {
+        "bytes": 279429,
+        "sha256": "070678dfe7fc8a90e8f268ebaa1c66016be75b872cbe715012ed65f53aa10eb8"
+      },
+      "cldf/examples.csv": {
+        "bytes": 549309,
+        "sha256": "292414363be5a697e878b8587cbdac90eadd30298c543d5f0f229f6a9832a287"
+      },
+      "cldf/languages.csv": {
+        "bytes": 85,
+        "sha256": "3fb14be8867409e599ec78754dcf59cee9aaced4f24fbc51546412ff0c228f18"
+      },
+      "cldf/senses.csv": {
+        "bytes": 425295,
+        "sha256": "7abda2dec3546ca8b6af07c1bb8150ab18a37d229c677dcc58d6b129a0264d17"
+      },
+      "metadata.json": {
+        "bytes": 313,
+        "sha256": "55ee88143a33d5c15c361ff0c5714e41d507ccd89f2b34bb79dc89e1fc48b540"
+      }
+    },
+    "license": "https://creativecommons.org/licenses/by/4.0/",
+    "citation": "Evans, Nicholas. 2019. Nen dictionary. Dictionaria 8. 1-5005 (Available online at https://dictionaria.clld.org/contributions/nen)",
+    "languages": [
+      {
+        "ID": "nqn",
+        "Name": "Nen",
+        "Macroarea": "",
+        "Latitude": "",
+        "Longitude": "",
+        "Glottocode": "nenn1238",
+        "ISO639P3code": "nqn"
+      }
+    ],
+    "counts": {
+      "languages": 1,
+      "entries": 5005,
+      "senses": 5972,
+      "examples": 5103
+    },
+    "definition_language": "en"
+  },
+  {
+    "name": "palula",
+    "revision": "ef394c7ff16e6db6ad85ec0f85e4a21bb0b65489",
+    "files": {
+      "LICENSE": {
+        "bytes": 18652,
+        "sha256": "945fbcb37deca05bccd7c3ca0e261679f1f5373515504fdbad68f6f3cf6f49b9"
+      },
+      "README.md": {
+        "bytes": 77716,
+        "sha256": "d102d3781bc884d17057ce6b02b06557f591513353dc8235eb8237d45f52b534"
+      },
+      "cldf/README.md": {
+        "bytes": 7152,
+        "sha256": "4ac5c79e4cd99b92813079be371a41c20b2995809ecc82a1baae01fa9c0a5019"
+      },
+      "cldf/cldf-metadata.json": {
+        "bytes": 19958,
+        "sha256": "dc850987bab4289b44dc43110317daa930b93fbb78221d7939fffbaa44ab640c"
+      },
+      "cldf/entries.csv": {
+        "bytes": 304210,
+        "sha256": "790a784345446f0860bccc52463c5dceb6e07e4c1e8405baec547e0f9c72799c"
+      },
+      "cldf/examples.csv": {
+        "bytes": 526130,
+        "sha256": "4c5b5cb6bd16624570ae53b45a38f6b71834d635c82fc8990050e43199c48393"
+      },
+      "cldf/languages.csv": {
+        "bytes": 88,
+        "sha256": "dc3130fb03358029c94891530952ae6ffeed86d059aff72b5e1f82f1b8c2d641"
+      },
+      "cldf/senses.csv": {
+        "bytes": 105851,
+        "sha256": "b9b4b927a862af056fe43b3fece2495206446017a51b08182950ba3a1d9ac937"
+      },
+      "metadata.json": {
+        "bytes": 330,
+        "sha256": "8f2ab1589670d1f0c50b16f9d7004863dc7d10a59c4e5970f89778e2840bafe0"
+      }
+    },
+    "license": "https://creativecommons.org/licenses/by/4.0/",
+    "citation": "Liljegren, Henrik. 2019. Palula dictionary. Dictionaria 3. 1-2700 (Available online at https://dictionaria.clld.org/contributions/palula)",
+    "languages": [
+      {
+        "ID": "phl",
+        "Name": "Palula",
+        "Macroarea": "",
+        "Latitude": "",
+        "Longitude": "",
+        "Glottocode": "phal1254",
+        "ISO639P3code": "phl"
+      }
+    ],
+    "counts": {
+      "languages": 1,
+      "entries": 2700,
+      "senses": 2700,
+      "examples": 1919
+    },
+    "definition_language": "en"
+  },
+  {
+    "name": "sanzhi",
+    "revision": "1295f7767a6527f3115b48d59b0bd914f53f0c76",
+    "files": {
+      "LICENSE": {
+        "bytes": 18652,
+        "sha256": "945fbcb37deca05bccd7c3ca0e261679f1f5373515504fdbad68f6f3cf6f49b9"
+      },
+      "README.md": {
+        "bytes": 59674,
+        "sha256": "d30b04520f7a5727986b7c7bdb35b1189e955672d2375fdaba6912a1a5be1bc5"
+      },
+      "cldf/README.md": {
+        "bytes": 7736,
+        "sha256": "4e6aaf4f16ae4ffb798c9685e600c825b1b8b06954cad7186cded4e53272e155"
+      },
+      "cldf/cldf-metadata.json": {
+        "bytes": 22381,
+        "sha256": "ad09a19fbc2e876296a0339450531a71207eced9795715cbdc1943e0a4eb78e9"
+      },
+      "cldf/entries.csv": {
+        "bytes": 903364,
+        "sha256": "002a7a4d764904854c1341a661eb66e0a866b14257b0bbeb659df249a7cd4970"
+      },
+      "cldf/examples.csv": {
+        "bytes": 667091,
+        "sha256": "b6a46c3cc3d5931abd43034d92b320fd88558222e8344a7e852819d1c05070f1"
+      },
+      "cldf/languages.csv": {
+        "bytes": 95,
+        "sha256": "a7579f0098390031e2d3d59c14ad09824deb78bf806c0a8967a1e9c4dc8b824d"
+      },
+      "cldf/senses.csv": {
+        "bytes": 405089,
+        "sha256": "cfe734d2ab5e24c71ca486555f5e23126feccfe8bbcd42f22457e451c0da1403"
+      },
+      "metadata.json": {
+        "bytes": 366,
+        "sha256": "1942a8bc461b5fcfca954afa62a7bca770e91f9deadd66283039291ac7ffa161"
+      }
+    },
+    "license": "https://creativecommons.org/licenses/by/4.0/",
+    "citation": "Forker, Diana. 2019. Sanzhi Dargwa dictionary. Dictionaria 5. 1-5533. (Available online at https://dictionaria.clld.org/contributions/sanzhi, Accessed on 2021-02-08.)",
+    "languages": [
+      {
+        "ID": "dar",
+        "Name": "Sanzhi Dargwa",
+        "Macroarea": "",
+        "Latitude": "",
+        "Longitude": "",
+        "Glottocode": "darg1241",
+        "ISO639P3code": "dar"
+      }
+    ],
+    "counts": {
+      "languages": 1,
+      "entries": 5533,
+      "senses": 5793,
+      "examples": 2634
+    },
+    "definition_language": "en"
+  },
+  {
+    "name": "sidaama",
+    "revision": "6ff81fc43ba69f790e0ad5fa3b07c956ce631d79",
+    "files": {
+      "LICENSE": {
+        "bytes": 18652,
+        "sha256": "945fbcb37deca05bccd7c3ca0e261679f1f5373515504fdbad68f6f3cf6f49b9"
+      },
+      "README.md": {
+        "bytes": 501862,
+        "sha256": "8ca2c028b92d4c56bc1bb0354c9966298658439d5090293d72d39c8f01dc286d"
+      },
+      "cldf/README.md": {
+        "bytes": 7192,
+        "sha256": "5de67e615f05d4003731dc38b51928edfc6a34c5bcc153bb3a99ac3f9ba03548"
+      },
+      "cldf/cldf-metadata.json": {
+        "bytes": 19529,
+        "sha256": "96e24f24c58e0c811c7acca77dc0db9d101c63e7b930a7270bae1dbf56d6b697"
+      },
+      "cldf/entries.csv": {
+        "bytes": 246070,
+        "sha256": "c7ab672b848c68a35994e67b2a3444f7fc4a1eae4ea3d5e313fd0fe64461eafe"
+      },
+      "cldf/examples.csv": {
+        "bytes": 288205,
+        "sha256": "0e76d70273da07795bf4a2b1004804707074812a3c77b456a0f42b51f95e6c98"
+      },
+      "cldf/languages.csv": {
+        "bytes": 89,
+        "sha256": "01224c8a77e7cb39d4891f243e720693d9b06b74d9f35c01b2ee001341c7e132"
+      },
+      "cldf/senses.csv": {
+        "bytes": 142381,
+        "sha256": "cd932e511df711a771217fe23b8b505532ad2e4f2e8d758decf3c89c6b7608a9"
+      },
+      "metadata.json": {
+        "bytes": 352,
+        "sha256": "84c7c9803318f56084a39b16ec9d0eda04cbd7e0aa37e2144049e7248a8e2f95"
+      }
+    },
+    "license": "https://creativecommons.org/licenses/by/4.0/",
+    "citation": "Yri, Kjell Magne and Pepper, Steve. 2019. Sidaama dictionary. Dictionaria 6. 1-3578 (Available online at https://dictionaria.clld.org/contributions/sidaama)",
+    "languages": [
+      {
+        "ID": "sid",
+        "Name": "Sidaama",
+        "Macroarea": "",
+        "Latitude": "",
+        "Longitude": "",
+        "Glottocode": "sida1246",
+        "ISO639P3code": "sid"
+      }
+    ],
+    "counts": {
+      "languages": 1,
+      "entries": 3578,
+      "senses": 3992,
+      "examples": 1191
+    },
+    "definition_language": "en"
+  },
+  {
+    "name": "teanu",
+    "revision": "67f7ac6afbf389e74f05225661861ccae8ff731d",
+    "files": {
+      "LICENSE": {
+        "bytes": 18652,
+        "sha256": "945fbcb37deca05bccd7c3ca0e261679f1f5373515504fdbad68f6f3cf6f49b9"
+      },
+      "README.md": {
+        "bytes": 76673,
+        "sha256": "3ff666064409dbea95c30b2e9e5a8e6acba726eabdeeac93fc20316a08ed9926"
+      },
+      "cldf/README.md": {
+        "bytes": 8414,
+        "sha256": "a948ab4f9860c5fa2dafbbab83f35b3dc967f8e60c97b6d0f21f4ba83c184989"
+      },
+      "cldf/cldf-metadata.json": {
+        "bytes": 25734,
+        "sha256": "45953a936f63c5d65a01f8ea600932991abe9fdf9b5323829ada6b1272651ab7"
+      },
+      "cldf/entries.csv": {
+        "bytes": 143466,
+        "sha256": "ab2bcda341ad883857dcf677dcfa1cd24b310868fa9790c82126f4b33f08890c"
+      },
+      "cldf/examples.csv": {
+        "bytes": 330024,
+        "sha256": "5a904774f116002c702e9a9abba38e2bbf38aa15a34bbb02462b9dd603b2c52d"
+      },
+      "cldf/languages.csv": {
+        "bytes": 87,
+        "sha256": "60a29e162954c1f9685a1746f3668c0e1e1398ba4c4d1004f2b818a1f290167e"
+      },
+      "cldf/senses.csv": {
+        "bytes": 272934,
+        "sha256": "f3f401f99eead650361d2d41be548a96f516e5e8e2a0f05b7663cae214129cd7"
+      },
+      "metadata.json": {
+        "bytes": 370,
+        "sha256": "f9418aee1dd2f0137ab855f8859103f239fc46ff4af647792ba9a464f8ef7a90"
+      }
+    },
+    "license": "https://creativecommons.org/licenses/by/4.0/",
+    "citation": "François, Alexandre. 2021. Teanu dictionary (Solomon Islands). Dictionaria 15. 1-1877. (Available online at https://dictionaria.clld.org/contributions/teanu)",
+    "languages": [
+      {
+        "ID": "tkw",
+        "Name": "Teanu",
+        "Macroarea": "",
+        "Latitude": "",
+        "Longitude": "",
+        "Glottocode": "tean1237",
+        "ISO639P3code": "tkw"
+      }
+    ],
+    "counts": {
+      "languages": 1,
+      "entries": 1877,
+      "senses": 2781,
+      "examples": 2799
+    },
+    "definition_language": "en"
+  },
+  {
+    "name": "teop",
+    "revision": "d9b88fd1b66de0fa900b9ab5fd50af0401120b8e",
+    "files": {
+      "LICENSE": {
+        "bytes": 18652,
+        "sha256": "945fbcb37deca05bccd7c3ca0e261679f1f5373515504fdbad68f6f3cf6f49b9"
+      },
+      "README.md": {
+        "bytes": 46090,
+        "sha256": "b8971344876255343694d088eef9f6700efa210fd0c38f55de305166e8f4e75a"
+      },
+      "cldf/README.md": {
+        "bytes": 7633,
+        "sha256": "851979eae26ddc65ac50e073bad0a37206c37542a7a6cc03ccb73f3d035718a4"
+      },
+      "cldf/cldf-metadata.json": {
+        "bytes": 21405,
+        "sha256": "afe0c72c1c53895a84dbd946a22f0ca49e00f4e6f22e3e2ddfdd212a6780e367"
+      },
+      "cldf/entries.csv": {
+        "bytes": 412514,
+        "sha256": "bf1466924e25906c4b6a45fb11ac5b493e95755cb684d0e2fd00486eafe777e7"
+      },
+      "cldf/examples.csv": {
+        "bytes": 1796515,
+        "sha256": "942c60465feb97d594f0d3052de9223973204e8d6033253624a9224c6ed70329"
+      },
+      "cldf/languages.csv": {
+        "bytes": 86,
+        "sha256": "6b8204b7bba85724c110d7ba6e69e27e5567c7a10f904827312955e5a55c98f7"
+      },
+      "cldf/senses.csv": {
+        "bytes": 745515,
+        "sha256": "d645ab02ff37acd6acf332086e6d703e265e69f2b4c1e171dfd89f4660483cd9"
+      },
+      "metadata.json": {
+        "bytes": 395,
+        "sha256": "8b816568375ef8ba0e965fff3f86b07e9a5eccf1e12cbd09623935739f767ea4"
+      }
+    },
+    "license": "https://creativecommons.org/licenses/by/4.0/",
+    "citation": "Mosel, Ulrike. 2019. A multifunctional Teop-English dictionary.  Dictionaria 4. 1-6488. (Available online at https://dictionaria.clld.org/contributions/teop, Accessed on 2021-02-08.)",
+    "languages": [
+      {
+        "ID": "tio",
+        "Name": "Teop",
+        "Macroarea": "",
+        "Latitude": "",
+        "Longitude": "",
+        "Glottocode": "teop1238",
+        "ISO639P3code": "tio"
+      }
+    ],
+    "counts": {
+      "languages": 1,
+      "entries": 6488,
+      "senses": 6692,
+      "examples": 9582
+    },
+    "definition_language": "en"
+  },
+  {
+    "name": "tseltal",
+    "revision": "18b91a368039c2a2f1a68813dceb237bc7a86166",
+    "files": {
+      "LICENSE": {
+        "bytes": 18652,
+        "sha256": "945fbcb37deca05bccd7c3ca0e261679f1f5373515504fdbad68f6f3cf6f49b9"
+      },
+      "README.md": {
+        "bytes": 62311,
+        "sha256": "8c15cf89fa43030dc45fd3c1c32170ab852f17bb86894d555fd535fa5f325fd1"
+      },
+      "cldf/README.md": {
+        "bytes": 8615,
+        "sha256": "7a50bdd2adb2de626303676fdb7d63b371fa4f7f884f1dff5f74d97a5e27d70a"
+      },
+      "cldf/cldf-metadata.json": {
+        "bytes": 25223,
+        "sha256": "674c9e704a050d1e57715c1f67b845e7b160172c9986d98a5eae91a5aa6fff83"
+      },
+      "cldf/entries.csv": {
+        "bytes": 688463,
+        "sha256": "2151fcebb336e8cc44daddcea9cfd97d7dceadf471bbb0804a9c628fb0c622f6"
+      },
+      "cldf/examples.csv": {
+        "bytes": 1301737,
+        "sha256": "674341fc9f0ac1d01c6a9821cd5479927c9011c5fea187314abe908fa60b1cf2"
+      },
+      "cldf/languages.csv": {
+        "bytes": 89,
+        "sha256": "3fa5aaa523919d18a27819e88bcfde7ba72b472152c2f863499fe948de466c86"
+      },
+      "cldf/senses.csv": {
+        "bytes": 830850,
+        "sha256": "283d218949e20077090b7ee082186c4e7246e2ac39440374c4b57c549588ba92"
+      },
+      "cldf/sources.bib": {
+        "bytes": 12165,
+        "sha256": "f3d92ed6938712035f4106099f45d3912bfe803905d00fe60585e6a590227081"
+      },
+      "metadata.json": {
+        "bytes": 379,
+        "sha256": "e2b97da0b607a21ed8c58659bbcbcffcb4fea930f1c477a173f5861e601a8d66"
+      }
+    },
+    "license": "https://creativecommons.org/licenses/by/4.0/",
+    "citation": "Polian, Gilles. 2020. Tseltal-Spanish multidialectal dictionary. Dictionaria 10. 1-8109 (Available online at https://dictionaria.clld.org/contributions/tseltal)",
+    "languages": [
+      {
+        "ID": "tzh",
+        "Name": "Tseltal",
+        "Macroarea": "",
+        "Latitude": "",
+        "Longitude": "",
+        "Glottocode": "tzel1254",
+        "ISO639P3code": "tzh"
+      }
+    ],
+    "counts": {
+      "languages": 1,
+      "entries": 8109,
+      "senses": 9616,
+      "examples": 12446
+    },
+    "definition_language": "es"
+  },
+  {
+    "name": "wanukaka",
+    "revision": "ea81aae44b80f728845d1639e9e1ebb482e53ae4",
+    "files": {
+      "LICENSE": {
+        "bytes": 18652,
+        "sha256": "945fbcb37deca05bccd7c3ca0e261679f1f5373515504fdbad68f6f3cf6f49b9"
+      },
+      "README.md": {
+        "bytes": 53358,
+        "sha256": "0e69e4718debb22ebce6a5deeaab44861b5e9469fca38f5d1cd0e3c0c5ca1981"
+      },
+      "cldf/README.md": {
+        "bytes": 10475,
+        "sha256": "229781d8c8688e5cdb6adf2a4c89cf17e78f4d873e6833dbfeb6bd16f55a41e1"
+      },
+      "cldf/cldf-metadata.json": {
+        "bytes": 35253,
+        "sha256": "05779602f9bbc6f300abbc213e508333ae5078a85d1221c3cf6fa95956b8a811"
+      },
+      "cldf/entries.csv": {
+        "bytes": 186478,
+        "sha256": "a37268ba4830994654ec10a6d8678f81b2cb90582d034189ab5ddf97c5904631"
+      },
+      "cldf/examples.csv": {
+        "bytes": 191393,
+        "sha256": "9dcc20bc0787eccd9df1eac2349243ce034ec6b46f75e21231565175a96b1d43"
+      },
+      "cldf/languages.csv": {
+        "bytes": 90,
+        "sha256": "c1d3087fd23f511adec476add379d8ce19c863f21080bf6a8c88f2b6de037b52"
+      },
+      "cldf/senses.csv": {
+        "bytes": 482297,
+        "sha256": "03be9da825999898e052e21e4e99d964bef873b16d2482c79f97ff9826c22bc6"
+      },
+      "cldf/sources.bib": {
+        "bytes": 1271,
+        "sha256": "f3a63cb8e033ea7ed3556d80cc398b783805174522590401f2410df4121bc825"
+      },
+      "metadata.json": {
+        "bytes": 379,
+        "sha256": "53e8bbc3071e11b510421b94f5a49166d60b2b28e4a8d2fd5b39342278bebef1"
+      }
+    },
+    "license": "https://creativecommons.org/licenses/by/4.0/",
+    "citation": "Leif Asplund, Tomas Tagu Dodu, and Allahverdi Verdizade. 2025. Wanukaka Dictionary. Dictionaria 16. 1-3791 (Available online at https://dictionaria.clld.org/contributions/wanukaka)",
+    "languages": [
+      {
+        "ID": "wnk",
+        "Name": "Wanukaka",
+        "Macroarea": "",
+        "Latitude": "",
+        "Longitude": "",
+        "Glottocode": "wanu1241",
+        "ISO639P3code": "wnk"
+      }
+    ],
+    "counts": {
+      "languages": 1,
+      "entries": 3791,
+      "senses": 4404,
+      "examples": 1426
+    },
+    "definition_language": "en"
+  },
+  {
+    "name": "wersing",
+    "revision": "994691c278024f2bb7536e84a9ee3226f45dd806",
+    "files": {
+      "LICENSE": {
+        "bytes": 18652,
+        "sha256": "945fbcb37deca05bccd7c3ca0e261679f1f5373515504fdbad68f6f3cf6f49b9"
+      },
+      "README.md": {
+        "bytes": 83356,
+        "sha256": "af891956b1addfd6f1a400ee789061f114fbbcc12170f823cf1ee15a25e9fa30"
+      },
+      "cldf/README.md": {
+        "bytes": 7732,
+        "sha256": "b5b56260f4c158d32ae1ecf0233bdb0877fc4f8cba5b8b05ce669ee103d2e1ee"
+      },
+      "cldf/cldf-metadata.json": {
+        "bytes": 21179,
+        "sha256": "c27ba6a26e018a520c86116fbbcd66ea02109adff1caea525c00cee43a37331e"
+      },
+      "cldf/entries.csv": {
+        "bytes": 88151,
+        "sha256": "070206d0835635a7d2b69dbb5647b17701217109fe5db3dfcc61f52c83cf33f0"
+      },
+      "cldf/examples.csv": {
+        "bytes": 117434,
+        "sha256": "75f8a0d2d7e5f6c4631c2dc57368b5521d5a2a16169b2e88589b7c7ce2372294"
+      },
+      "cldf/languages.csv": {
+        "bytes": 89,
+        "sha256": "da6786cd5419bdc098fce5c5fe588448a971071989b16aa9b042a45ff1318aeb"
+      },
+      "cldf/senses.csv": {
+        "bytes": 108667,
+        "sha256": "438055f5fc061add518cb3f37750d85d4af28b6dc9c39c5de58fe69ec46d9d76"
+      },
+      "cldf/sources.bib": {
+        "bytes": 650,
+        "sha256": "38e547aebaec1feba9b18eb55f96129b7a3936a476dbcf065891de9af776bdde"
+      },
+      "metadata.json": {
+        "bytes": 339,
+        "sha256": "5fe9260ee08880118b46653ab39a5ce95f5c664f05438fe636b347f1a2473a85"
+      }
+    },
+    "license": "https://creativecommons.org/licenses/by/4.0/",
+    "citation": "Schapper, Antoinette. 2020. Wersing dictionary. Dictionaria 11. 1-1430 (Available online at https://dictionaria.clld.org/contributions/wersing)",
+    "languages": [
+      {
+        "ID": "kvw",
+        "Name": "Wersing",
+        "Macroarea": "",
+        "Latitude": "",
+        "Longitude": "",
+        "Glottocode": "wers1238",
+        "ISO639P3code": "kvw"
+      }
+    ],
+    "counts": {
+      "languages": 1,
+      "entries": 1430,
+      "senses": 1617,
+      "examples": 1331
+    },
+    "definition_language": "en"
+  }
+]

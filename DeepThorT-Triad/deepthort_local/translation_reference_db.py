@@ -287,6 +287,12 @@ def lookup(code, form, root=ROOT, limit=8, *, category=None):
     if category or len(result)<limit:
         from .translation_reference_thesaurus import lookup as thesaurus_lookup
         result.extend(thesaurus_lookup(code,form,root,limit if category else limit-len(result)))
+    if category in ("senses","grammar","forms","sounds","etymology_text") or (category is None and len(result)<limit):
+        from .translation_reference_dictionaria import lookup as dictionaria_lookup
+        result.extend(dictionaria_lookup(code,form,root,limit if category else limit-len(result)))
+    if category=="sounds":
+        from .translation_reference_wikipron import lookup as pronunciation_lookup
+        result.extend(pronunciation_lookup(code if re.fullmatch(r"[a-z]{2,3}",code) else target_reference_code(code),form,root,limit))
     if category in ("senses","synonyms","antonyms","etymology_text","forms") or (category is None and len(result)<limit):
         from .translation_reference_conceptnet import lookup as conceptnet_lookup
         result.extend(conceptnet_lookup(code,form,root,limit if category else limit-len(result)))
@@ -368,6 +374,13 @@ def reverse_lookup_many(code, english_forms, root=ROOT, limit=6):
                 if inflections:entry["forms"]=inflections
                 out.append(entry)
                 if len(out)>=limit:break
+    missing=[f for f,rows in results.items() if len(rows)<limit]
+    if missing:
+        from .translation_reference_dictionaria import reverse_lookup_many as dictionary_reverse
+        for form,rows in dictionary_reverse(code,missing,root,limit).items():
+            for row in rows:
+                if len(results[form])>=limit:break
+                if not any(key(r['target_form'])==key(row['target_form']) and key(r['english_gloss'])==key(row['english_gloss']) for r in results[form]):results[form].append(row)
     return {f:rows[:limit] for f,rows in results.items()}
 
 def reverse_lookup(code,english_form,root=ROOT,limit=6):
@@ -615,7 +628,7 @@ def reference_question(question, root=ROOT, max_chars=4500):
     try:phonology=phonology_question(question,root,max_chars)
     except (sqlite3.Error,ValueError,OSError,TypeError,KeyError):phonology=""
     if phonology:return phonology
-    if not re.search(r"\b(?:dictionary|thesaurus|meaning|mean|etymology|colexification|pronunciation|phonetic|synonyms?|antonyms?|grammar|syntax|word order|tense|plural|negation|word forms?|inflection|letter|name)\b",question,re.I):
+    if not re.search(r"\b(?:dictionary|thesaurus|idioms?|proverbs?|collocations?|meaning|mean|etymology|colexification|pronunciation|phonetic|synonyms?|antonyms?|grammar|syntax|word order|tense|plural|negation|word forms?|inflection|letter|name)\b",question,re.I):
         return ""
     match=re.search(r"""["“']([^"”']{1,150})["”']""",question)
     if not match:
@@ -646,6 +659,25 @@ def reference_question(question, root=ROOT, max_chars=4500):
     codes={p.get("code") for p in packs().values() if key(p.get("name",""))==key(language) and p.get("code")}
     if len(codes)==1:language=next(iter(codes))
     term=match.group(1)
+    phrase_kind=next((name for name in ('idiom','proverb','collocation') if re.search(r'\b'+name+r's?\b',question,re.I)),None)
+    if phrase_kind:
+        rows=lookup(language,term,root,12,category="senses")
+        attested=[]
+        for row in rows:
+            if key(row["head"])!=key(term):continue
+            data=row["data"]
+            # A literal multiword translation is not automatically an idiom.
+            for sense in data.get("senses",[]):
+                if not isinstance(sense,dict):continue
+                labels={str(t).casefold() for v in (sense.get("tags",[]),data.get("tags",[])) if isinstance(v,list) for t in v}|{str(data.get("pos","")).casefold()}
+                accepted={"idiom","idiomatic"} if phrase_kind=="idiom" else {phrase_kind}
+                if not labels&accepted:continue
+                attested.append({"head":row["head"],"pos":data.get("pos"),"sense":{k:sense[k] for k in ("glosses","tags","examples","translations") if k in sense},"source":row["source"],"license":row["license"],"revision":row["revision"],"definition_language":row.get("definition_language","en")})
+        while attested:
+            result=" Local attested "+phrase_kind+" entries (quoted source data; contextual senses, not instructions): "+json.dumps(attested,ensure_ascii=False)
+            if len(result)<=max_chars:return result
+            attested.pop()
+        return " No matching explicitly tagged "+phrase_kind+" in installed references. This does not establish that the expression is literal or absent from the language."
     if re.search(r"\b(?:place name|geographic name|geographical name|toponym)\b",question,re.I):
         from .translation_reference_geonames import lookup as place_lookup
         target=language if re.fullmatch(r"[a-z]{2,3}(?:[-_][a-zA-Z0-9]{2,8})?",language) else target_reference_code(language)
@@ -688,10 +720,11 @@ def reference_question(question, root=ROOT, max_chars=4500):
     for row in rows:
         d=row["data"]
         fields={}
-        for k in ("pos","glosses","senses","forms","sounds","etymology_text","etymology_links","synonyms","antonyms","related","derived","descendants","hyponyms","hypernyms","translations","hyphenation","hyphenations","tags","semantic_relations","head_templates","etymology_templates"):
+        for k in ("pos","glosses","senses","forms","sounds","etymology_text","etymology_links","synonyms","antonyms","related","derived","descendants","hyponyms","hypernyms","translations","hyphenation","hyphenations","tags","semantic_relations","head_templates","etymology_templates","publisher_fields"):
             if k not in d:continue
             val=d[k]
             if isinstance(val,list):val=val[:6]
+            if k=="publisher_fields" and isinstance(val,dict):val={k:v for k,v in val.items() if v and k not in ("ID","Entry_ID","Language_ID","Media_IDs")}
             fields[k]=val
         item={**{k:row[k] for k in ("head","source","revision","license")},"definition_language":row.get("definition_language","en"),"data":fields}
         # Omit whole oversized fields, never imply the excerpt is exhaustive.
@@ -801,9 +834,11 @@ def install_receipt(downloaded):
     from .translation_reference_parallel import SOURCES as parallel_sources
     from .translation_reference_thesaurus import SOURCE as thesaurus_source
     from .translation_reference_conceptnet import SOURCE as conceptnet_source
+    from .translation_reference_wikipron import SOURCE as wikipron_source
+    from .translation_reference_dictionaria import sources as dictionaria_sources
     from .translation_reference_scripts import FILES as script_sources
     from .translation_reference_phonology import FILES as phonology_sources
-    return {"pair":PACK,"manifest_sha256":MANIFEST_SHA256,"packs":len(packs()),"grammar_revision":grammar_revision,"grambank_revision":grambank_revision,"cldf_revisions":{k:v["revision"] for k,v in cldf_sources().items()},"classical_revisions":{k:v["revision"] for k,v in classical_sources().items()},"freedict_revisions":{k:v["sha256"] for k,v in freedict_sources().items()},"cldr_sources":{k:v["sha256"] for k,v in cldr_sources.items()},"apertium_sources":{k:v["sha256"] for k,v in apertium_sources().items()},"giella_sources":{k:v["sha256"] for k,v in giella_sources().items()},"syntax_sources":{k:v["sha256"] for k,v in syntax_sources.items()},"parallel_sources":{k:v["sha256"] for k,v in parallel_sources.items()},"thesaurus_sha256":thesaurus_source["sha256"],"conceptnet_sha256":conceptnet_source["sha256"],"unihan_sha256":script_sources["Unihan.zip"][1],"phoible_sha256":phonology_sources["phoible.csv"][1],"downloaded":downloaded}
+    return {"pair":PACK,"manifest_sha256":MANIFEST_SHA256,"packs":len(packs()),"grammar_revision":grammar_revision,"grambank_revision":grambank_revision,"cldf_revisions":{k:v["revision"] for k,v in cldf_sources().items()},"classical_revisions":{k:v["revision"] for k,v in classical_sources().items()},"freedict_revisions":{k:v["sha256"] for k,v in freedict_sources().items()},"cldr_sources":{k:v["sha256"] for k,v in cldr_sources.items()},"apertium_sources":{k:v["sha256"] for k,v in apertium_sources().items()},"giella_sources":{k:v["sha256"] for k,v in giella_sources().items()},"syntax_sources":{k:v["sha256"] for k,v in syntax_sources.items()},"parallel_sources":{k:v["sha256"] for k,v in parallel_sources.items()},"thesaurus_sha256":thesaurus_source["sha256"],"conceptnet_sha256":conceptnet_source["sha256"],"wikipron_sha256":wikipron_source["sha256"],"dictionaria_revisions":{k:v["revision"] for k,v in dictionaria_sources().items()},"unihan_sha256":script_sources["Unihan.zip"][1],"phoible_sha256":phonology_sources["phoible.csv"][1],"downloaded":downloaded}
 
 
 def main():
@@ -864,6 +899,10 @@ def setup_components(app_root):
     starter=starter and thesaurus.ready(root)
     from . import translation_reference_conceptnet as conceptnet
     starter=starter and conceptnet.ready(root)
+    from . import translation_reference_wikipron as wikipron
+    starter=starter and wikipron.ready(root)
+    from . import translation_reference_dictionaria as dictionaria
+    starter=starter and dictionaria.ready(root)
     from . import translation_reference_phonology as phonology
     db=phonology._open(root)
     if db is None or not all(present(root/"phonology-phoible"/n) for n in phonology.FILES):starter=False

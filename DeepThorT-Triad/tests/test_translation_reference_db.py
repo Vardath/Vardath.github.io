@@ -66,6 +66,15 @@ class ReferenceDatabase(TestCase):
         self.assertIn("no installed matching record",ref.reference_question("What does 'unknown' mean in Latin?",self.root))
         self.assertFalse(ref.reference_question("Let us discuss Latin grammar",self.root))
 
+    def test_idiom_lookup_requires_attested_label_and_exact_phrase(self):
+        row={"head":"hold water","data":{"pos":"verb","senses":[{"glosses":["be convincing"],"tags":["idiomatic"]},{"glosses":["contain liquid"]}]},"source":"fixture","license":"test","revision":"test"}
+        with patch.object(ref,"lookup",return_value=[row]):
+            result=ref.reference_question('English idiom "hold water"',self.root)
+            self.assertIn("be convincing",result)
+            self.assertNotIn("contain liquid",result)
+            self.assertIn("No matching",ref.reference_question('English idiom "held water"',self.root))
+            self.assertIn("No matching",ref.reference_question('English proverb "hold water"',self.root))
+
     def test_hint_retains_matching_morphology(self):
         ref.build("fixture",self.source,self.root)
         hint=ref.translation_hint("la","lumina",self.root)

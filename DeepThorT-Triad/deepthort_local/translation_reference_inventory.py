@@ -22,6 +22,8 @@ def coverage(root=ROOT):
     from . import translation_reference_thesaurus as omw, translation_reference_conceptnet as cn
     from . import translation_reference_grammar as wals, translation_reference_grambank as gb
     from . import translation_reference_phonology as pho, translation_reference_cldf as cldf
+    from . import translation_reference_wikipron as wp
+    from . import translation_reference_dictionaria as dic
     from . import translation_reference_tatoeba as tat, translation_reference_geonames as geo
     from . import translation_reference_lexemes as lex, translation_reference_cldr as cldr
     from . import translation_reference_apertium as apertium, translation_reference_giella as giella
@@ -46,6 +48,8 @@ def coverage(root=ROOT):
         result['conceptnet'][('source_endpoint' if col=='a' else 'target_endpoint')]=item
     result['wals']=_query(wals._open,(root,),'''SELECT l.iso,l.id,l.name,COUNT(f.id) FROM language l LEFT JOIN feature f ON f.language=l.id GROUP BY l.id ORDER BY l.iso,l.id''',('iso','variety','name','grammar_observations'))
     result['grambank']=_query(gb._open,(root,),'''SELECT l.iso,l.glottocode,l.id,l.name,COUNT(o.id) FROM (SELECT id,iso,glotto AS glottocode,name FROM language) l LEFT JOIN observation o ON o.language=l.id GROUP BY l.id ORDER BY l.iso,l.id''',('iso','glottocode','variety','name','grammar_observations'))
+    result['dictionaria']={name:_query(dic._open,(name,root),'''SELECT l.iso,l.glottocode,l.name,(SELECT COUNT(*) FROM entry e WHERE e.language=l.id),(SELECT COUNT(*) FROM sense s JOIN entry e ON s.entry=e.id WHERE e.language=l.id),(SELECT COUNT(*) FROM example) FROM language l''',('iso','glottocode','name','entries','senses','examples_in_dictionary')) for name in dic.sources()}
+    result['word_pronunciations']=_query(wp._open,(root,),'SELECT language,script,variant,filtered,SUM(records) FROM pack GROUP BY language,script,variant,filtered ORDER BY language,script,variant',('iso','script','variant','filtered','pronunciation_records'))
     result['phonology']=_query(pho._open,(root,),'''SELECT i.iso,i.glottocode,i.language,COUNT(DISTINCT i.id),COUNT(s.inventory) FROM inventory i LEFT JOIN segment s ON s.inventory=i.id GROUP BY i.iso,i.glottocode,i.language ORDER BY i.iso,i.glottocode''',('iso','glottocode','language','inventories','phoneme_records'))
     result['comparative']={n:_query(cldf._open,(n,root),'''SELECT l.iso,l.glotto,l.id,l.name,COUNT(f.id) FROM languages l LEFT JOIN forms f ON f.language=l.id GROUP BY l.id ORDER BY l.iso,l.id''',('iso','glottocode','variety','name','forms')) for n in cldf.sources()}
     result['tatoeba']=_query(tat._open,(root,),'''SELECT lang,COUNT(*) FROM sentence GROUP BY lang ORDER BY lang''',('language','sentences'))
