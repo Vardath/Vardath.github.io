@@ -126,7 +126,7 @@ def install(pair):
                 subprocess.run([str(runtime),'-m','pip','--isolated','download','--only-binary=:all:','--require-hashes','--no-deps','--no-input','--index-url','https://pypi.org/simple','--dest',wheels,'-r',lock],cwd=ROOT,check=True)
                 for python in interpreters:
                     subprocess.run([str(python),'-m','pip','--isolated','install','--only-binary=:all:','--require-hashes','--no-deps','--no-input','--no-index','--find-links',wheels,'-r',lock],cwd=ROOT,check=True)
-                    subprocess.run([str(python),'-c','from deepthort_local.translation_reference_thai_runtime import verify; verify()'],cwd=ROOT,check=True)
+                    subprocess.run([str(python),'-c','from deepthort_local.translation_reference_thai_runtime import verify; verify(); from deepthort_local.translation_reference_dbnary import verify_runtime; verify_runtime()'],cwd=ROOT,check=True)
             report_stage('storage_and_safety')
             from deepthort_local.disk_gate import require_storage
             import shutil
@@ -138,7 +138,15 @@ def install(pair):
             remaining=sum(max(v["bytes"],v.get("uncompressed_bytes",0))*(8 if v["kind"]=="unimorph" else 5) for k,v in reference.packs().items() if needs_index(k,v))
             syntax_remaining=sum(v['bytes']*3 for k,v in reference_syntax.SOURCES.items() if not (base/('ud-'+k+'.sqlite')).is_file())
             comparative_remaining=sum(sum(x['bytes'] for x in v['files'].values())*9 for k,v in reference_cldf.sources().items() if not (reference_cldf._dir(k,base)/'reference.sqlite').is_file())
-            classical_remaining=sum(max(sum(x['bytes'] for x in v['files'].values())*5,sum(x['bytes'] for x in v['files'].values())+v.get('index_bytes_estimate',0)) for k,v in reference_classical.sources().items() if not (reference_classical._dir(k,base)/'reference.sqlite').is_file())
+            from deepthort_local.translation_reference_dbnary import remaining_storage as dbnary_remaining_storage
+            classical_remaining=0
+            for k,v in reference_classical.sources().items():
+                folder=reference_classical._dir(k,base,v)
+                if (folder/'reference.sqlite').is_file():continue
+                if v['format']=='dbnary-ontolex':
+                    classical_remaining+=dbnary_remaining_storage(v,folder)
+                else:
+                    classical_remaining+=max(sum(x['bytes'] for x in v['files'].values())*5,sum(x['bytes'] for x in v['files'].values())+v.get('index_bytes_estimate',0))
             freedict_remaining=0
             freedict_migration_peak=0
             for k,v in reference_freedict.sources().items():
@@ -242,9 +250,11 @@ def main():
         elif sys.argv[2]==reference.PACK:
             from deepthort_local.translation_reference_thai_runtime import verify as verify_thai
             verify_thai()
+            from deepthort_local.translation_reference_dbnary import verify_runtime
+            verify_runtime()
             desktop=ROOT/'runtime'/'desktop-python'/'python.exe'
             if desktop.is_file() and Path(sys.executable).resolve()!=desktop.resolve():
-                subprocess.run([str(desktop),'-c','from deepthort_local.translation_reference_thai_runtime import verify; verify()'],cwd=ROOT,check=True)
+                subprocess.run([str(desktop),'-c','from deepthort_local.translation_reference_thai_runtime import verify; verify(); from deepthort_local.translation_reference_dbnary import verify_runtime; verify_runtime()'],cwd=ROOT,check=True)
             reference.verify_all();reference_freedict.verify_all();reference_cldr.verify();reference_apertium.verify_all();reference_giella.verify_all();reference_grammar.verify();reference_grambank.verify();reference_cldf.verify_all();reference_classical.verify_all();reference_syntax.verify_all();reference_parallel.verify_all();reference_thesaurus.verify();reference_conceptnet.verify();reference_wikipron.verify();reference_dictionaria.verify_all();reference_etymdb.verify();reference_glottolog.verify();reference_scripts.verify();reference_phonology.verify()
         elif sys.argv[2] in neural.PACKS:
             neural.private_environment();neural.verify(root_default(),sys.argv[2]);neural._runtime(root_default())

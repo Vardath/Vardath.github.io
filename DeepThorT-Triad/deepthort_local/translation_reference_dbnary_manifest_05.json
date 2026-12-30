@@ -1,0 +1,545 @@
+{
+  "dbnary-la-20260601": {
+    "citation": "Gilles Sérasset, DBnary OntoLex 20260601; derived from Wiktionary contributors; https://doi.org/10.5281/zenodo.21496349",
+    "documentation": "https://kaiko.getalp.org/about-dbnary/dataset/",
+    "expected_source_audit": {
+      "la_dbnary_enhancement_20260601.ttl.bz2": {
+        "nodes": 4897,
+        "statements": 4951,
+        "types": {}
+      },
+      "la_dbnary_etymology_20260601.ttl.bz2": {
+        "nodes": 0,
+        "statements": 0,
+        "types": {}
+      },
+      "la_dbnary_exolex_lime_20260601.ttl.bz2": {
+        "nodes": 1,
+        "statements": 5655,
+        "types": {
+          "http://www.w3.org/ns/lemon/lime#Lexicon": 1
+        }
+      },
+      "la_dbnary_exolex_ontolex_20260601.ttl.bz2": {
+        "nodes": 31186,
+        "statements": 103329,
+        "types": {
+          "http://kaiko.getalp.org/dbnary#Page": 5521,
+          "http://kaiko.getalp.org/dbnary#Translation": 44,
+          "http://www.w3.org/ns/lemon/ontolex#Form": 5637,
+          "http://www.w3.org/ns/lemon/ontolex#LexicalEntry": 5637,
+          "http://www.w3.org/ns/lemon/ontolex#LexicalSense": 6952,
+          "http://www.w3.org/ns/lemon/ontolex#MultiWordExpression": 1781,
+          "http://www.w3.org/ns/lemon/ontolex#Word": 3847
+        }
+      },
+      "la_dbnary_lime_20260601.ttl.bz2": {
+        "nodes": 1,
+        "statements": 4156,
+        "types": {
+          "http://www.w3.org/ns/lemon/lime#Lexicon": 1
+        }
+      },
+      "la_dbnary_morphology_20260601.ttl.bz2": {
+        "nodes": 0,
+        "statements": 0,
+        "types": {}
+      },
+      "la_dbnary_ontolex_20260601.ttl.bz2": {
+        "nodes": 49948,
+        "statements": 198163,
+        "types": {
+          "http://kaiko.getalp.org/dbnary#Gloss": 964,
+          "http://kaiko.getalp.org/dbnary#Page": 3889,
+          "http://kaiko.getalp.org/dbnary#Translation": 26330,
+          "http://www.w3.org/ns/lemon/ontolex#Form": 4138,
+          "http://www.w3.org/ns/lemon/ontolex#LexicalEntry": 4138,
+          "http://www.w3.org/ns/lemon/ontolex#LexicalSense": 5140,
+          "http://www.w3.org/ns/lemon/ontolex#MultiWordExpression": 120,
+          "http://www.w3.org/ns/lemon/ontolex#Word": 4007
+        }
+      },
+      "la_dbnary_statistics_20260601.ttl.bz2": {
+        "nodes": 25,
+        "statements": 158,
+        "types": {
+          "http://purl.org/linked-data/cube#Observation": 25
+        }
+      }
+    },
+    "files": {
+      "la_dbnary_enhancement_20260601.ttl.bz2": {
+        "bytes": 19311,
+        "sha256": "12a9dfcbff78b9a14a74af0addc0b6000f0f6115c43b2bb6279cacab846b9346",
+        "uncompressed_bytes": 532003,
+        "url": "https://kaiko.getalp.org/about-dbnary/ontolex/la/la_dbnary_enhancement_20260601.ttl.bz2"
+      },
+      "la_dbnary_etymology_20260601.ttl.bz2": {
+        "bytes": 464,
+        "sha256": "a35474ab7e9234a2f52cd3abd078f21cc45e875d78b5dab64c05d2d33f0d69db",
+        "uncompressed_bytes": 1105,
+        "url": "https://kaiko.getalp.org/about-dbnary/ontolex/la/la_dbnary_etymology_20260601.ttl.bz2"
+      },
+      "la_dbnary_exolex_lime_20260601.ttl.bz2": {
+        "bytes": 31674,
+        "sha256": "6245f778514991d1aceade1bfaed0d8bbc31579eab5fc4f8f4dafb52a75b86c1",
+        "uncompressed_bytes": 264059,
+        "url": "https://kaiko.getalp.org/about-dbnary/ontolex/la/la_dbnary_exolex_lime_20260601.ttl.bz2"
+      },
+      "la_dbnary_exolex_ontolex_20260601.ttl.bz2": {
+        "bytes": 247502,
+        "sha256": "0e65a243cf34bb05d0c5272f83a1e631dc5b8b862077527dac129d39f9fe4b40",
+        "uncompressed_bytes": 5902275,
+        "url": "https://kaiko.getalp.org/about-dbnary/ontolex/la/la_dbnary_exolex_ontolex_20260601.ttl.bz2"
+      },
+      "la_dbnary_lime_20260601.ttl.bz2": {
+        "bytes": 17421,
+        "sha256": "2bf1a0d44f739297bcd73a5a90f4b42e19e612e5d4e8f85f29eb4e115ed3a8b1",
+        "uncompressed_bytes": 125203,
+        "url": "https://kaiko.getalp.org/about-dbnary/ontolex/la/la_dbnary_lime_20260601.ttl.bz2"
+      },
+      "la_dbnary_morphology_20260601.ttl.bz2": {
+        "bytes": 464,
+        "sha256": "a35474ab7e9234a2f52cd3abd078f21cc45e875d78b5dab64c05d2d33f0d69db",
+        "uncompressed_bytes": 1105,
+        "url": "https://kaiko.getalp.org/about-dbnary/ontolex/la/la_dbnary_morphology_20260601.ttl.bz2"
+      },
+      "la_dbnary_ontolex_20260601.ttl.bz2": {
+        "bytes": 508081,
+        "sha256": "898511dd68840e18a3e5ac8073a330bbb5d87bb12a1c32918622d409e54ea4c4",
+        "uncompressed_bytes": 11230325,
+        "url": "https://kaiko.getalp.org/about-dbnary/ontolex/la/la_dbnary_ontolex_20260601.ttl.bz2"
+      },
+      "la_dbnary_statistics_20260601.ttl.bz2": {
+        "bytes": 1332,
+        "sha256": "c8430722e2fc7cd4ff8e9a07c289e9be591df4ed2a78c83df515580fc20e49e7",
+        "uncompressed_bytes": 10682,
+        "url": "https://kaiko.getalp.org/about-dbnary/ontolex/la/la_dbnary_statistics_20260601.ttl.bz2"
+      }
+    },
+    "format": "dbnary-ontolex",
+    "index_bytes_estimate": 45166893,
+    "invalid_iri_files": [],
+    "language": "la",
+    "license": "CC BY-SA 4.0",
+    "publisher_validation_defects": {},
+    "repair_compound_tag_files": [],
+    "repo": "DBnary/DBnary",
+    "revision": "20260601"
+  },
+  "dbnary-lt-20260601": {
+    "citation": "Gilles Sérasset, DBnary OntoLex 20260601; derived from Wiktionary contributors; https://doi.org/10.5281/zenodo.21496349",
+    "documentation": "https://kaiko.getalp.org/about-dbnary/dataset/",
+    "expected_source_audit": {
+      "lt_dbnary_enhancement_20260601.ttl.bz2": {
+        "nodes": 153971,
+        "statements": 287702,
+        "types": {}
+      },
+      "lt_dbnary_etymology_20260601.ttl.bz2": {
+        "nodes": 0,
+        "statements": 0,
+        "types": {}
+      },
+      "lt_dbnary_exolex_lime_20260601.ttl.bz2": {
+        "nodes": 4,
+        "statements": 111641,
+        "types": {
+          "http://www.w3.org/ns/lemon/lime#Lexicon": 1
+        }
+      },
+      "lt_dbnary_exolex_ontolex_20260601.ttl.bz2": {
+        "nodes": 436042,
+        "statements": 1403035,
+        "types": {
+          "http://kaiko.getalp.org/dbnary#Gloss": 686,
+          "http://kaiko.getalp.org/dbnary#Page": 89757,
+          "http://kaiko.getalp.org/dbnary#Translation": 4,
+          "http://www.w3.org/1999/02/22-rdf-syntax-ns#Statement": 82,
+          "http://www.w3.org/ns/lemon/ontolex#Form": 111623,
+          "http://www.w3.org/ns/lemon/ontolex#LexicalEntry": 111623,
+          "http://www.w3.org/ns/lemon/ontolex#LexicalSense": 61114
+        }
+      },
+      "lt_dbnary_lime_20260601.ttl.bz2": {
+        "nodes": 17,
+        "statements": 538481,
+        "types": {
+          "http://www.w3.org/ns/lemon/lime#Lexicon": 1
+        }
+      },
+      "lt_dbnary_morphology_20260601.ttl.bz2": {
+        "nodes": 0,
+        "statements": 0,
+        "types": {}
+      },
+      "lt_dbnary_ontolex_20260601.ttl.bz2": {
+        "nodes": 2742210,
+        "statements": 9909828,
+        "types": {
+          "http://kaiko.getalp.org/dbnary#Gloss": 48598,
+          "http://kaiko.getalp.org/dbnary#Page": 531808,
+          "http://kaiko.getalp.org/dbnary#Translation": 156731,
+          "http://www.lexinfo.net/ontology/2.0/lexinfo#Adjective": 6465,
+          "http://www.lexinfo.net/ontology/2.0/lexinfo#Adverb": 115,
+          "http://www.lexinfo.net/ontology/2.0/lexinfo#Conjunction": 21,
+          "http://www.lexinfo.net/ontology/2.0/lexinfo#Noun": 38669,
+          "http://www.lexinfo.net/ontology/2.0/lexinfo#Numeral": 321,
+          "http://www.lexinfo.net/ontology/2.0/lexinfo#Particle": 423027,
+          "http://www.lexinfo.net/ontology/2.0/lexinfo#Preposition": 4874,
+          "http://www.lexinfo.net/ontology/2.0/lexinfo#Pronoun": 127,
+          "http://www.lexinfo.net/ontology/2.0/lexinfo#Symbol": 67,
+          "http://www.lexinfo.net/ontology/2.0/lexinfo#Verb": 63236,
+          "http://www.w3.org/1999/02/22-rdf-syntax-ns#Statement": 40302,
+          "http://www.w3.org/ns/lemon/ontolex#Form": 538463,
+          "http://www.w3.org/ns/lemon/ontolex#LexicalEntry": 538463,
+          "http://www.w3.org/ns/lemon/ontolex#LexicalSense": 443679,
+          "http://www.w3.org/ns/lemon/ontolex#MultiWordExpression": 1167
+        }
+      },
+      "lt_dbnary_statistics_20260601.ttl.bz2": {
+        "nodes": 25,
+        "statements": 158,
+        "types": {
+          "http://purl.org/linked-data/cube#Observation": 25
+        }
+      }
+    },
+    "files": {
+      "lt_dbnary_enhancement_20260601.ttl.bz2": {
+        "bytes": 461407,
+        "sha256": "cd958991abbcd1133586e6486d5c486886d9ebfd6e1fb9a7eca71139c9c1259f",
+        "uncompressed_bytes": 22585768,
+        "url": "https://kaiko.getalp.org/about-dbnary/ontolex/lt/lt_dbnary_enhancement_20260601.ttl.bz2"
+      },
+      "lt_dbnary_etymology_20260601.ttl.bz2": {
+        "bytes": 464,
+        "sha256": "f2e9437c2078e58f07bf5b19a7fcd2b133a238e56131cec122813c941ea0f146",
+        "uncompressed_bytes": 1105,
+        "url": "https://kaiko.getalp.org/about-dbnary/ontolex/lt/lt_dbnary_etymology_20260601.ttl.bz2"
+      },
+      "lt_dbnary_exolex_lime_20260601.ttl.bz2": {
+        "bytes": 593976,
+        "sha256": "d9955c0a487824c5bf0cd1735521d1094e2920b6ef3ce81387bc8310922d5564",
+        "uncompressed_bytes": 4445379,
+        "url": "https://kaiko.getalp.org/about-dbnary/ontolex/lt/lt_dbnary_exolex_lime_20260601.ttl.bz2"
+      },
+      "lt_dbnary_exolex_ontolex_20260601.ttl.bz2": {
+        "bytes": 3368555,
+        "sha256": "d0108242659205f865349ba88a3caf3db2c980543f66df0bb31593ff2a4207ed",
+        "uncompressed_bytes": 81223530,
+        "url": "https://kaiko.getalp.org/about-dbnary/ontolex/lt/lt_dbnary_exolex_ontolex_20260601.ttl.bz2"
+      },
+      "lt_dbnary_lime_20260601.ttl.bz2": {
+        "bytes": 1254425,
+        "sha256": "b3098c94c89997a127916b720a524fff068a08ec8b2cde61fa1e219adc483b43",
+        "uncompressed_bytes": 19099250,
+        "url": "https://kaiko.getalp.org/about-dbnary/ontolex/lt/lt_dbnary_lime_20260601.ttl.bz2"
+      },
+      "lt_dbnary_morphology_20260601.ttl.bz2": {
+        "bytes": 464,
+        "sha256": "f2e9437c2078e58f07bf5b19a7fcd2b133a238e56131cec122813c941ea0f146",
+        "uncompressed_bytes": 1105,
+        "url": "https://kaiko.getalp.org/about-dbnary/ontolex/lt/lt_dbnary_morphology_20260601.ttl.bz2"
+      },
+      "lt_dbnary_ontolex_20260601.ttl.bz2": {
+        "bytes": 13714793,
+        "sha256": "98061fb42456c2b90cc17ddbc134222c73ebb775fa340620e147d5eb5cfca168",
+        "uncompressed_bytes": 550791915,
+        "url": "https://kaiko.getalp.org/about-dbnary/ontolex/lt/lt_dbnary_ontolex_20260601.ttl.bz2"
+      },
+      "lt_dbnary_statistics_20260601.ttl.bz2": {
+        "bytes": 1349,
+        "sha256": "75d2ed98080979ada38ebefed0abc1353402fc5ddb078b5499f2aba4367290d1",
+        "uncompressed_bytes": 10706,
+        "url": "https://kaiko.getalp.org/about-dbnary/ontolex/lt/lt_dbnary_statistics_20260601.ttl.bz2"
+      }
+    },
+    "format": "dbnary-ontolex",
+    "index_bytes_estimate": 1695396895,
+    "invalid_iri_files": [
+      "lt_dbnary_exolex_lime_20260601.ttl.bz2",
+      "lt_dbnary_exolex_ontolex_20260601.ttl.bz2"
+    ],
+    "language": "lt",
+    "license": "CC BY-SA 4.0",
+    "publisher_validation_defects": {
+      "lt_dbnary_exolex_lime_20260601.ttl.bz2": "Parser error at line 31 between columns 235393 and 235459: Invalid IRI code point '' (line 31)",
+      "lt_dbnary_exolex_ontolex_20260601.ttl.bz2": "Parser error at line 125332 between columns 1 and 67: Invalid IRI code point '' (line 125332)"
+    },
+    "repair_compound_tag_files": [],
+    "repo": "DBnary/DBnary",
+    "revision": "20260601"
+  },
+  "dbnary-mg-20260601": {
+    "citation": "Gilles Sérasset, DBnary OntoLex 20260601; derived from Wiktionary contributors; https://doi.org/10.5281/zenodo.21496349",
+    "documentation": "https://kaiko.getalp.org/about-dbnary/dataset/",
+    "expected_source_audit": {
+      "mg_dbnary_enhancement_20260601.ttl.bz2": {
+        "nodes": 0,
+        "statements": 0,
+        "types": {}
+      },
+      "mg_dbnary_etymology_20260601.ttl.bz2": {
+        "nodes": 0,
+        "statements": 0,
+        "types": {}
+      },
+      "mg_dbnary_exolex_lime_20260601.ttl.bz2": {
+        "nodes": 158,
+        "statements": 5171601,
+        "types": {
+          "http://www.w3.org/ns/lemon/lime#Lexicon": 1
+        }
+      },
+      "mg_dbnary_exolex_ontolex_20260601.ttl.bz2": {
+        "nodes": 24143876,
+        "statements": 85294787,
+        "types": {
+          "http://kaiko.getalp.org/dbnary#Page": 4618880,
+          "http://kaiko.getalp.org/dbnary#Translation": 40,
+          "http://www.lexinfo.net/ontology/2.0/lexinfo#Adjective": 440342,
+          "http://www.lexinfo.net/ontology/2.0/lexinfo#Adverb": 102892,
+          "http://www.lexinfo.net/ontology/2.0/lexinfo#Noun": 1967563,
+          "http://www.lexinfo.net/ontology/2.0/lexinfo#Verb": 2653685,
+          "http://www.w3.org/ns/lemon/ontolex#Form": 5171583,
+          "http://www.w3.org/ns/lemon/ontolex#LexicalEntry": 5171583,
+          "http://www.w3.org/ns/lemon/ontolex#LexicalSense": 4555307
+        }
+      },
+      "mg_dbnary_lime_20260601.ttl.bz2": {
+        "nodes": 33,
+        "statements": 1079715,
+        "types": {
+          "http://www.w3.org/ns/lemon/lime#Lexicon": 1
+        }
+      },
+      "mg_dbnary_morphology_20260601.ttl.bz2": {
+        "nodes": 0,
+        "statements": 0,
+        "types": {}
+      },
+      "mg_dbnary_ontolex_20260601.ttl.bz2": {
+        "nodes": 3920460,
+        "statements": 14694194,
+        "types": {
+          "http://kaiko.getalp.org/dbnary#Page": 1079322,
+          "http://kaiko.getalp.org/dbnary#Translation": 26021,
+          "http://www.lexinfo.net/ontology/2.0/lexinfo#Adjective": 5179,
+          "http://www.lexinfo.net/ontology/2.0/lexinfo#Adverb": 330,
+          "http://www.lexinfo.net/ontology/2.0/lexinfo#Article": 1,
+          "http://www.lexinfo.net/ontology/2.0/lexinfo#Noun": 638622,
+          "http://www.lexinfo.net/ontology/2.0/lexinfo#Preposition": 5,
+          "http://www.lexinfo.net/ontology/2.0/lexinfo#Verb": 430282,
+          "http://www.w3.org/ns/lemon/ontolex#Form": 1079697,
+          "http://www.w3.org/ns/lemon/ontolex#LexicalEntry": 1079697,
+          "http://www.w3.org/ns/lemon/ontolex#LexicalSense": 324783,
+          "http://www.w3.org/ns/lemon/ontolex#MultiWordExpression": 3801
+        }
+      },
+      "mg_dbnary_statistics_20260601.ttl.bz2": {
+        "nodes": 25,
+        "statements": 158,
+        "types": {
+          "http://purl.org/linked-data/cube#Observation": 25
+        }
+      }
+    },
+    "files": {
+      "mg_dbnary_enhancement_20260601.ttl.bz2": {
+        "bytes": 465,
+        "sha256": "05bc212c4f5cdaf9be2c314fcb1c2b37b8277f08086b6b8085753ac66925c321",
+        "uncompressed_bytes": 1105,
+        "url": "https://kaiko.getalp.org/about-dbnary/ontolex/mg/mg_dbnary_enhancement_20260601.ttl.bz2"
+      },
+      "mg_dbnary_etymology_20260601.ttl.bz2": {
+        "bytes": 465,
+        "sha256": "05bc212c4f5cdaf9be2c314fcb1c2b37b8277f08086b6b8085753ac66925c321",
+        "uncompressed_bytes": 1105,
+        "url": "https://kaiko.getalp.org/about-dbnary/ontolex/mg/mg_dbnary_etymology_20260601.ttl.bz2"
+      },
+      "mg_dbnary_exolex_lime_20260601.ttl.bz2": {
+        "bytes": 22489771,
+        "sha256": "5bd4a5e3e20c9b904f41729ed87e401ff2b7ab3f1e39bc7a4199629091452fe0",
+        "uncompressed_bytes": 167817841,
+        "url": "https://kaiko.getalp.org/about-dbnary/ontolex/mg/mg_dbnary_exolex_lime_20260601.ttl.bz2"
+      },
+      "mg_dbnary_exolex_ontolex_20260601.ttl.bz2": {
+        "bytes": 190329809,
+        "sha256": "281b53c297f08e290d15e9cf05b2c106e7daa492e8d569f593c59eaff92ebd30",
+        "uncompressed_bytes": 4597633859,
+        "url": "https://kaiko.getalp.org/about-dbnary/ontolex/mg/mg_dbnary_exolex_ontolex_20260601.ttl.bz2"
+      },
+      "mg_dbnary_lime_20260601.ttl.bz2": {
+        "bytes": 2936344,
+        "sha256": "6f1931b2471ca57784a693372685ccaf1e30c0ff61b38299f3111d42de3f57a5",
+        "uncompressed_bytes": 37728371,
+        "url": "https://kaiko.getalp.org/about-dbnary/ontolex/mg/mg_dbnary_lime_20260601.ttl.bz2"
+      },
+      "mg_dbnary_morphology_20260601.ttl.bz2": {
+        "bytes": 465,
+        "sha256": "05bc212c4f5cdaf9be2c314fcb1c2b37b8277f08086b6b8085753ac66925c321",
+        "uncompressed_bytes": 1105,
+        "url": "https://kaiko.getalp.org/about-dbnary/ontolex/mg/mg_dbnary_morphology_20260601.ttl.bz2"
+      },
+      "mg_dbnary_ontolex_20260601.ttl.bz2": {
+        "bytes": 21036067,
+        "sha256": "7cbe3845183685ca1e93638810a770b5cd2cf340faf4102ed250c9ad41b57d3e",
+        "uncompressed_bytes": 779150579,
+        "url": "https://kaiko.getalp.org/about-dbnary/ontolex/mg/mg_dbnary_ontolex_20260601.ttl.bz2"
+      },
+      "mg_dbnary_statistics_20260601.ttl.bz2": {
+        "bytes": 1333,
+        "sha256": "0d0e5ca745988ea49b1c6f855ba0debb43edc8e68966f820d0ddf5950d653b3d",
+        "uncompressed_bytes": 10686,
+        "url": "https://kaiko.getalp.org/about-dbnary/ontolex/mg/mg_dbnary_statistics_20260601.ttl.bz2"
+      }
+    },
+    "format": "dbnary-ontolex",
+    "index_bytes_estimate": 13955861628,
+    "invalid_iri_files": [],
+    "language": "mg",
+    "license": "CC BY-SA 4.0",
+    "publisher_validation_defects": {},
+    "repair_compound_tag_files": [],
+    "repo": "DBnary/DBnary",
+    "revision": "20260601"
+  },
+  "dbnary-nl-20260601": {
+    "citation": "Gilles Sérasset, DBnary OntoLex 20260601; derived from Wiktionary contributors; https://doi.org/10.5281/zenodo.21496349",
+    "documentation": "https://kaiko.getalp.org/about-dbnary/dataset/",
+    "expected_source_audit": {
+      "nl_dbnary_enhancement_20260601.ttl.bz2": {
+        "nodes": 254608,
+        "statements": 266374,
+        "types": {}
+      },
+      "nl_dbnary_etymology_20260601.ttl.bz2": {
+        "nodes": 0,
+        "statements": 0,
+        "types": {}
+      },
+      "nl_dbnary_exolex_lime_20260601.ttl.bz2": {
+        "nodes": 1,
+        "statements": 18,
+        "types": {
+          "http://www.w3.org/ns/lemon/lime#Lexicon": 1
+        }
+      },
+      "nl_dbnary_exolex_ontolex_20260601.ttl.bz2": {
+        "nodes": 0,
+        "statements": 0,
+        "types": {}
+      },
+      "nl_dbnary_lime_20260601.ttl.bz2": {
+        "nodes": 20,
+        "statements": 655164,
+        "types": {
+          "http://www.w3.org/ns/lemon/lime#Lexicon": 1
+        }
+      },
+      "nl_dbnary_morphology_20260601.ttl.bz2": {
+        "nodes": 0,
+        "statements": 0,
+        "types": {}
+      },
+      "nl_dbnary_ontolex_20260601.ttl.bz2": {
+        "nodes": 3021362,
+        "statements": 11860683,
+        "types": {
+          "http://kaiko.getalp.org/dbnary#Gloss": 43656,
+          "http://kaiko.getalp.org/dbnary#Page": 765605,
+          "http://kaiko.getalp.org/dbnary#Translation": 320971,
+          "http://www.lexinfo.net/ontology/2.0/lexinfo#AbbreviatedForm": 474,
+          "http://www.lexinfo.net/ontology/2.0/lexinfo#Adjective": 109751,
+          "http://www.lexinfo.net/ontology/2.0/lexinfo#Adposition": 7,
+          "http://www.lexinfo.net/ontology/2.0/lexinfo#Adverb": 2121,
+          "http://www.lexinfo.net/ontology/2.0/lexinfo#Article": 23,
+          "http://www.lexinfo.net/ontology/2.0/lexinfo#Conjunction": 122,
+          "http://www.lexinfo.net/ontology/2.0/lexinfo#Infix": 6,
+          "http://www.lexinfo.net/ontology/2.0/lexinfo#Interjection": 666,
+          "http://www.lexinfo.net/ontology/2.0/lexinfo#Noun": 388007,
+          "http://www.lexinfo.net/ontology/2.0/lexinfo#Numeral": 2367,
+          "http://www.lexinfo.net/ontology/2.0/lexinfo#Postposition": 6,
+          "http://www.lexinfo.net/ontology/2.0/lexinfo#Prefix": 248,
+          "http://www.lexinfo.net/ontology/2.0/lexinfo#Preposition": 245,
+          "http://www.lexinfo.net/ontology/2.0/lexinfo#Pronoun": 441,
+          "http://www.lexinfo.net/ontology/2.0/lexinfo#ProperNoun": 9146,
+          "http://www.lexinfo.net/ontology/2.0/lexinfo#Suffix": 249,
+          "http://www.lexinfo.net/ontology/2.0/lexinfo#Symbol": 265,
+          "http://www.lexinfo.net/ontology/2.0/lexinfo#Verb": 140473,
+          "http://www.w3.org/ns/lemon/ontolex#Form": 655146,
+          "http://www.w3.org/ns/lemon/ontolex#LexicalEntry": 655146,
+          "http://www.w3.org/ns/lemon/ontolex#LexicalSense": 244859,
+          "http://www.w3.org/ns/lemon/ontolex#MultiWordExpression": 529
+        }
+      },
+      "nl_dbnary_statistics_20260601.ttl.bz2": {
+        "nodes": 25,
+        "statements": 158,
+        "types": {
+          "http://purl.org/linked-data/cube#Observation": 25
+        }
+      }
+    },
+    "files": {
+      "nl_dbnary_enhancement_20260601.ttl.bz2": {
+        "bytes": 1042615,
+        "sha256": "8707cb8c7133df3de38c92f1706cdd99c3f906c58794abb31043f7a55bd4f3d5",
+        "uncompressed_bytes": 25311398,
+        "url": "https://kaiko.getalp.org/about-dbnary/ontolex/nl/nl_dbnary_enhancement_20260601.ttl.bz2"
+      },
+      "nl_dbnary_etymology_20260601.ttl.bz2": {
+        "bytes": 463,
+        "sha256": "489e1d8303bc5267c40bb83c2cf30cea97b4902e0d89df00e71b8c85f99b084e",
+        "uncompressed_bytes": 1105,
+        "url": "https://kaiko.getalp.org/about-dbnary/ontolex/nl/nl_dbnary_etymology_20260601.ttl.bz2"
+      },
+      "nl_dbnary_exolex_lime_20260601.ttl.bz2": {
+        "bytes": 1007,
+        "sha256": "442f570a1afaa0024fa00735448189ffb646f85dacdba6b04b900a7621718869",
+        "uncompressed_bytes": 2468,
+        "url": "https://kaiko.getalp.org/about-dbnary/ontolex/nl/nl_dbnary_exolex_lime_20260601.ttl.bz2"
+      },
+      "nl_dbnary_exolex_ontolex_20260601.ttl.bz2": {
+        "bytes": 463,
+        "sha256": "489e1d8303bc5267c40bb83c2cf30cea97b4902e0d89df00e71b8c85f99b084e",
+        "uncompressed_bytes": 1105,
+        "url": "https://kaiko.getalp.org/about-dbnary/ontolex/nl/nl_dbnary_exolex_ontolex_20260601.ttl.bz2"
+      },
+      "nl_dbnary_lime_20260601.ttl.bz2": {
+        "bytes": 2643639,
+        "sha256": "657cf6b4949fc64deecbbdc75bd5e47624b4b1cb8c5b1f7be2654b050dfca2f5",
+        "uncompressed_bytes": 18857939,
+        "url": "https://kaiko.getalp.org/about-dbnary/ontolex/nl/nl_dbnary_lime_20260601.ttl.bz2"
+      },
+      "nl_dbnary_morphology_20260601.ttl.bz2": {
+        "bytes": 463,
+        "sha256": "489e1d8303bc5267c40bb83c2cf30cea97b4902e0d89df00e71b8c85f99b084e",
+        "uncompressed_bytes": 1105,
+        "url": "https://kaiko.getalp.org/about-dbnary/ontolex/nl/nl_dbnary_morphology_20260601.ttl.bz2"
+      },
+      "nl_dbnary_ontolex_20260601.ttl.bz2": {
+        "bytes": 35653560,
+        "sha256": "d4e9214b678eff48676004fbc0dc36e2bf25eb633a6098e7f9d91301a3cbf53b",
+        "uncompressed_bytes": 621919809,
+        "url": "https://kaiko.getalp.org/about-dbnary/ontolex/nl/nl_dbnary_ontolex_20260601.ttl.bz2"
+      },
+      "nl_dbnary_statistics_20260601.ttl.bz2": {
+        "bytes": 1362,
+        "sha256": "9e7dcb6d9fae5e3b386f46deb173af023146a858c0fbf0cd622a1bbd43d3b1a1",
+        "uncompressed_bytes": 10722,
+        "url": "https://kaiko.getalp.org/about-dbnary/ontolex/nl/nl_dbnary_statistics_20260601.ttl.bz2"
+      }
+    },
+    "format": "dbnary-ontolex",
+    "index_bytes_estimate": 1665264128,
+    "invalid_iri_files": [],
+    "language": "nl",
+    "license": "CC BY-SA 4.0",
+    "publisher_validation_defects": {},
+    "repair_compound_tag_files": [],
+    "repo": "DBnary/DBnary",
+    "revision": "20260601"
+  }
+}

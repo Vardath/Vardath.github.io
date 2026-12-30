@@ -4,24 +4,39 @@ Preserves original published source files and complete entry XML/text. Normalize
 headwords are retrieval aids, not linguistic equivalence or automatic translation.
 """
 from contextlib import closing
+from functools import lru_cache
 from pathlib import Path
 import csv, html, io, json, os, re, shutil, sqlite3, unicodedata, urllib.request, xml.etree.ElementTree as ET, zipfile, zlib
 from .translation_reference_db import ROOT, _safe_root, _verified, _NoRedirect, linked, key
 
 MANIFEST=Path(__file__).with_name("translation_reference_classical_manifest.json")
 SCHEMA=4
-def sources():return json.loads(MANIFEST.read_text(encoding="utf8"))
-def _dir(name,root):
-    if name not in sources():raise ValueError("Unknown classical dictionary")
+@lru_cache(maxsize=4)
+def _source_catalogue(signature):
+    result={}
+    for path,_mtime,_size in signature:
+        extra=json.loads(Path(path).read_text(encoding="utf8"))
+        if set(extra)&set(result):raise ValueError("Duplicated DBnary source")
+        result.update(extra)
+    return result
+def sources():
+    paths=[MANIFEST,*sorted(MANIFEST.parent.glob("translation_reference_dbnary_manifest_*.json"))]
+    # Manifests are immutable in an installed build. In a source checkout,
+    # changed files invalidate the cache without parsing 28 large manifests
+    # every time a sentence needs a lexical hint.
+    signature=tuple((str(path),st.st_mtime_ns,st.st_size) for path in paths for st in [path.stat()])
+    return dict(_source_catalogue(signature))
+def _dir(name,root,spec=None):
+    if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_.-]*",name) or (spec is None and name not in sources()):raise ValueError("Unknown classical dictionary")
     return Path(root)/"classical-lexica"/name
-def _meta(name):return json.dumps({"schema":SCHEMA,"source":sources()[name]},sort_keys=True)
+def _meta(name,spec=None):return json.dumps({"schema":SCHEMA,"source":sources()[name] if spec is None else spec},sort_keys=True)
 def _local(base,rel):
     p=base/rel
     if linked(p) or any(linked(x) for x in p.parents if x==base or base in x.parents):raise ValueError("Linked classical source")
     return p
 
 def acquire(name,root=ROOT,reserve_bytes=1024**3):
-    spec=sources()[name];base=_safe_root(_dir(name,root));op=urllib.request.build_opener(_NoRedirect())
+    spec=sources()[name];base=_safe_root(_dir(name,root,spec));op=urllib.request.build_opener(_NoRedirect())
     for rel,info in spec["files"].items():
         path=_local(base,rel);_safe_root(path.parent)
         if _verified(path,info):continue
@@ -29,11 +44,14 @@ def acquire(name,root=ROOT,reserve_bytes=1024**3):
         stage=path.with_name(path.name+".download")
         if linked(stage):raise ValueError("Linked classical download")
         if shutil.disk_usage(base).free<reserve_bytes+info["bytes"]:raise ValueError("Insufficient classical reference storage")
-        url=(info["url"] if spec["format"]=="historical-ocr" and re.fullmatch(r"https://dn720705\.ca\.archive\.org/0/items/swahilienglishdi00madauoft/swahilienglishdi00madauoft_djvu\.(?:xml|txt)",info.get("url","")) else info["url"] if spec["format"]=="sadilar-morph" and re.fullmatch(r"https://repo\.sadilar\.org/server/api/core/bitstreams/[0-9a-f-]{36}/content",info.get("url","")) else info["url"] if spec["format"]=="alt-parallel" and info.get("url")=="https://www2.nict.go.jp/astrec-att/member/mutiyama/ALT/ALT-Parallel-Corpus-20191206.zip" else info["url"] if spec["format"]=="african-wordnet" and info.get("url")=="https://repo.sadilar.org/server/api/core/bitstreams/e2c5e475-b76a-4263-839e-cbb7691cc8f0/content" else info["url"] if spec["format"]=="historical-muller" and info.get("url")=="https://www.gutenberg.org/cache/epub/2017/pg2017.txt" else "https://codeload.github.com/"+spec["repo"]+"/tar.gz/"+spec["revision"]
+        url=(info["url"] if spec["format"]=="dbnary-ontolex" else info["url"] if spec["format"]=="historical-ocr" and re.fullmatch(r"https://dn720705\.ca\.archive\.org/0/items/swahilienglishdi00madauoft/swahilienglishdi00madauoft_djvu\.(?:xml|txt)",info.get("url","")) else info["url"] if spec["format"]=="sadilar-morph" and re.fullmatch(r"https://repo\.sadilar\.org/server/api/core/bitstreams/[0-9a-f-]{36}/content",info.get("url","")) else info["url"] if spec["format"]=="alt-parallel" and info.get("url")=="https://www2.nict.go.jp/astrec-att/member/mutiyama/ALT/ALT-Parallel-Corpus-20191206.zip" else info["url"] if spec["format"]=="african-wordnet" and info.get("url")=="https://repo.sadilar.org/server/api/core/bitstreams/e2c5e475-b76a-4263-839e-cbb7691cc8f0/content" else info["url"] if spec["format"]=="historical-muller" and info.get("url")=="https://www.gutenberg.org/cache/epub/2017/pg2017.txt" else "https://codeload.github.com/"+spec["repo"]+"/tar.gz/"+spec["revision"]
              if spec["format"]=="mtaac-archive" and rel=="source.tar.gz"
              else "https://codeload.github.com/"+spec["repo"]+"/zip/"+spec["revision"]
              if (spec["format"]=="oshb-context" and rel=="morphhb.zip") or (spec["format"]=="talpco" and rel=="TALPCo-eb47462.zip")
              else "https://raw.githubusercontent.com/"+spec["repo"]+"/"+spec["revision"]+"/"+rel)
+        if spec["format"]=="dbnary-ontolex":
+            from .translation_reference_dbnary import source_url
+            if url!=source_url(spec["language"],rel):raise ValueError("Unknown DBnary source URL")
         if spec["format"]=="th-volubilis":
             from .translation_reference_volubilis import URL
             if rel!="mundo.xlsx":raise ValueError("Unknown Volubilis source")
@@ -312,14 +330,14 @@ def _entries(path,fmt,lang):
         if block:raise ValueError("Unterminated Sanskrit lexical entry")
     else:raise ValueError("Unknown classical format")
 
-def _open(name,root):
-    base=_dir(name,root);p=base/"reference.sqlite";db=None
+def _open(name,root,spec=None):
+    base=_dir(name,root,spec);p=base/"reference.sqlite";db=None
     if not p.is_file() or linked(base) or linked(p):return None
     try:
         db=sqlite3.connect(p.resolve().as_uri()+"?mode=ro&immutable=1",uri=True)
         db.execute("PRAGMA trusted_schema=OFF")
         meta=dict(db.execute("SELECT k,v FROM meta"))
-        if meta.get("source")==_meta(name) and meta.get("complete")=="1":return db
+        if meta.get("source")==_meta(name,spec) and meta.get("complete")=="1":return db
     except (ValueError,OSError,sqlite3.Error):pass
     if db is not None:db.close()
     return None
@@ -332,20 +350,23 @@ def _license_ready(base,spec):
 
 def ready(root=ROOT):
     for name,spec in sources().items():
-        base=_dir(name,root)
+        base=_dir(name,root,spec)
         if not all((base/rel).is_file() and not linked(base/rel) and (base/rel).stat().st_size==info["bytes"] for rel,info in spec["files"].items()):return False
         if not _license_ready(base,spec):return False
-        db=_open(name,root)
+        db=_open(name,root,spec)
         if db is None:return False
         db.close()
     return True
 
 def verify(name,root=ROOT):
-    spec=sources()[name];base=_dir(name,root)
+    spec=sources()[name];base=_dir(name,root,spec)
     if not _license_ready(base,spec) or not all(_verified(_local(base,rel),info) for rel,info in spec["files"].items()):raise ValueError("Classical source mismatch")
-    db=_open(name,root)
+    db=_open(name,root,spec)
     if db is None:raise ValueError("Classical index incomplete")
     with closing(db):
+        if spec["format"]=="dbnary-ontolex":
+            from .translation_reference_dbnary import check
+            return check(db,spec)
         if spec["format"]=="th-volubilis":
             from .translation_reference_volubilis import check
             return check(db,spec)
@@ -423,10 +444,16 @@ def verify(name,root=ROOT):
 def verify_all(root=ROOT):return {name:verify(name,root) for name in sources()}
 
 def build(name,root=ROOT,reserve_bytes=1024**3,progress=None):
-    spec=sources()[name];base=_dir(name,root);final=base/"reference.sqlite";stage=base/"reference.sqlite.part"
+    spec=sources()[name];base=_dir(name,root,spec);final=base/"reference.sqlite";stage=base/"reference.sqlite.part"
     if any(linked(x) for x in (base,final,stage)):raise ValueError("Linked classical index")
     if not _license_ready(base,spec) or not all(_verified(_local(base,rel),info) for rel,info in spec["files"].items()):raise ValueError("Classical source mismatch")
     if final.exists():return verify(name,root)
+    if spec["format"]=="dbnary-ontolex":
+        from .translation_reference_dbnary import build_archive,check
+        build_archive([base/rel for rel in spec["files"]],stage,_meta(name,spec),reserve_bytes,progress,spec.get("invalid_iri_files",[]),spec.get("repair_compound_tag_files",[]))
+        with closing(sqlite3.connect(stage)) as built:check(built,spec)
+        os.replace(stage,final)
+        return verify(name,root)
     if stage.exists():stage.unlink() # raw assets remain verified; rebuild only the incomplete index
     if spec["format"]=="th-volubilis":
         from .translation_reference_volubilis import build_archive,check
@@ -481,7 +508,7 @@ def lookup(language,term,root=ROOT,limit=6):
         except ValueError:return []
     cap=max(1,min(20,limit));by_source=[]
     for name,spec in sources().items():
-        if spec["format"] in {"pali-grammar","aes-context","mtaac-archive","vedaweb-context","oshb-context","oshb-lexicon","hellwig-rigveda","historical-asv","historical-griffith","historical-muller","pali-dhammapada-root","cedict","canto","canto-readings","african-wordnet","alt-parallel","talpco","sadilar-morph","salt-parallel","mow-semantic","historical-ocr","historical-steere","mwspc-register","my-wiktionary-native","is-idioms","is-pronunciation","is-wordweb","th-volubilis"}:continue # separate contextual/grammatical evidence
+        if spec["format"] in {"pali-grammar","aes-context","mtaac-archive","vedaweb-context","oshb-context","oshb-lexicon","hellwig-rigveda","historical-asv","historical-griffith","historical-muller","pali-dhammapada-root","cedict","canto","canto-readings","african-wordnet","alt-parallel","talpco","sadilar-morph","salt-parallel","mow-semantic","historical-ocr","historical-steere","mwspc-register","my-wiktionary-native","is-idioms","is-pronunciation","is-wordweb","th-volubilis","dbnary-ontolex"}:continue # separate contextual/grammatical evidence
         if code!=spec["language"] and not (spec["language"]=="he-arc" and code in {"he","arc"}):continue
         db=_open(name,root)
         if db is None:continue

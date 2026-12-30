@@ -544,6 +544,10 @@ def _lexical_review_hint(source,receipt,*,target=None):
     direct+=thesaurus_hint(code,target_code,source,max_chars=500)
     from .translation_reference_volubilis import translation_hint as volubilis_hint
     direct+=volubilis_hint(code,target_code,source,reference_root,max_chars=850)
+    from .translation_reference_dbnary import translation_hint as dbnary_hint
+    # Reserve this source's budget independently: dense earlier dictionaries
+    # must not exclude its explicit language-pair evidence entirely.
+    direct+=dbnary_hint(code,target_code,source,reference_root,max_chars=850)
     from .translation_reference_thai_runtime import grammar_hint as thai_grammar_hint
     direct+=thai_grammar_hint(code,source,max_chars=550)
     suffix+=direct
@@ -1259,7 +1263,8 @@ def _review_specialist_draft(client,session,language,source,result,cancelled,*,s
         for index,row in enumerate(rows):
             original=row['source']
             local_names=[n for n in names or [] if re.search(r'(?<!\w)'+re.escape(n)+r'(?!\w)',original)]
-            independent.append(_independent_specialist_draft(client,session+'-native-unit-'+str(index),language,original,local_names,cancelled,parent_source=context,**({'lexical_hint':_lexical_review_hint(original,result,target=language)} if _lexical_review_hint(original,result,target=language) else {})))
+            unit_evidence=_lexical_review_hint(original,result,target=language)
+            independent.append(_independent_specialist_draft(client,session+'-native-unit-'+str(index),language,original,local_names,cancelled,parent_source=context,**({'lexical_hint':unit_evidence} if unit_evidence else {})))
     else:
         independent=_independent_specialist_draft(client,session,language,source,names,cancelled,**({'parent_source':source_context} if source_context and len(source)<100 else {}),**({'lexical_hint':lexical_hint} if lexical_hint else {}))
     if (not independent or isinstance(independent,list) and not any(independent)) and not alternate_checked:

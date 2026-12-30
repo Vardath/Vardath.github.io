@@ -1,3 +1,6 @@
 # PyThaiNLP's built-in tokenizer/POS/reference data only; no external corpus downloads or extras.
 pythainlp==5.4.0 --hash=sha256:9239753df877202da1a50dd2842d9569eff764034f31f20222b3df4def5df193
 tzdata==2026.2 --hash=sha256:bbe9af844f658da81a5f95019480da3a89415801f6cc966806612cc7169bffe7
+
+# Native streaming DBnary RDF parser (MIT OR Apache-2.0).
+pyoxigraph==0.5.14 --hash=sha256:5a4b0eb4b44f125557ee4d946efe0900c4949d5ed672e6a149cdc960b50df776

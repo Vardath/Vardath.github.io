@@ -67,6 +67,13 @@ def coverage(root=ROOT):
     result['thai_runtime']=thai_runtime.coverage()
     result['classical']={}
     for name,spec in classical.sources().items():
+        if spec['format']=='dbnary-ontolex':
+            item=_query(classical._open,(name,root),'SELECT file,statements,nodes FROM file_audit ORDER BY file',('source_file','statements','node_records'))
+            item['lookup_links']=_query(classical._open,(name,root),'SELECT lang,COUNT(*) FROM term GROUP BY lang',('language','links'))['rows']
+            item['typed_statements']=_query(classical._open,(name,root),'SELECT j.key,SUM(j.value) FROM file_audit f,json_each(f.types) j GROUP BY j.key ORDER BY j.key',('rdf_type','statements'))['rows']
+            item.update(language=spec['language'],category='complete DBnary edition snapshot; publisher graph, including exolexica and morphology',publisher_validation_defects=spec.get('publisher_validation_defects',{}),publisher_compound_tag_repairs=spec.get('repair_compound_tag_files',[]))
+            result['classical'][name]=item
+            continue
         if spec['format']=='th-volubilis':
             item=_query(classical._open,(name,root),'SELECT COUNT(*) FROM row',('rows',))
             item['columns']=_query(classical._open,(name,root),'SELECT name,n FROM column_count ORDER BY name',('column','records'))['rows']
