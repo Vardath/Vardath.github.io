@@ -668,6 +668,10 @@
       {
         "pattern": "(?<!\\w)rugini\\w*",
         "cue": "Ruginis and its inflections denote rye-based material, distinct from wheat, pea, and other flours. Preserve the type of grain even if the reverse diagnostic replaces it."
+      },
+      {
+        "pattern": "(?<!\\w)(?:prieš|po|iki)\\s+pus(?:ę|ės)\\s+\\w+",
+        "cue": "Lithuanian clock expressions with pusė/pusę/pusės and the genitive of the next hour denote thirty minutes before that hour. Distinguish time from ordinary fractions; retain prieš (before), po (after), iki (until)."
       }
     ],
     "he": [
@@ -992,6 +996,12 @@
       "Translate complete occupational nouns in their real context, not related tools or homemade compounds; preserve singular agents, each concrete item carried, and the non-present deictic time expression such as that afternoon, not this afternoon.",
       "For singular carpenter as the subject use dailidė, not plural dailidės; verify sentence-level case, since dailidės can also be singular genitive. Keep distinct tray, stool, bread, destinations and time, not generic furniture or unrelated occupations.",
       "Dailidė is singular nominative, dailidės is plural nominative or singular genitive; do not approve dailidės as a singular direct subject. Bread rolls are bandelės, not sausainiai (cookies); a tray is padėklas, not lėkštė (plate). A single completed past action is not the habitual past in -davo."
+    ],
+    "modern.irish": [
+      "Irish initial mutation and grammatical name inflection can alter the written form of a person’s name. Recover the source nominative when attested rather than anglicizing it without request. Capitalized greetings, weekday words and sentence-initial verbs are not automatically personal names."
+    ],
+    "modern.lithuanian": [
+      "Distinguish an envelope (vokas, inflected voko etc.) from a box (dėžė). Preserve explicit negation, deadline and preposition, and interpret half-hour expressions relative to the next hour, not as that exact hour."
     ]
   }
 }

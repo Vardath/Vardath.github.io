@@ -224,9 +224,14 @@ _AF_CLOCK_WORDS.update({'een-en-twintig':21,'twee-en-twintig':22,'drie-en-twinti
 _IS_CLOCK_WORDS={w:i for i,w in enumerate(
     'eitt tvö þrjú fjögur fimm sex sjö átta níu tíu ellefu tólf þrettán fjórtán fimmtán sextán sautján átján nítján tuttugu'.split(),1)}
 _IS_CLOCK_WORDS.update({'tuttugu og eitt':21,'tuttugu og tvö':22,'tuttugu og þrjú':23,'tuttugu og fjögur':24})
+# Vytautas Magnus University, SEAGULL Lithuanian A2.13 Laikas;
+# Dambriūnas, Klimas & Schmalstieg, Beginner's Lithuanian, time chapter.
+_LT_CLOCK_WORDS={w:i for i,w in enumerate('pirmos dviejų trijų keturių penkių šešių septynių aštuonių devynių dešimties vienuolikos dvylikos'.split(),1)}
+_LT_CLOCK_WORDS.update({w:i for i,w in enumerate('pirmos antros trečios ketvirtos penktos šeštos septintos aštuntos devintos dešimtos vienuoliktos dvyliktos'.split(),1)})
 _EN_CLOCK_WORDS={w:i for i,w in enumerate(CLOCK_WORDS['en'].split(),1)}
 _CLOCK_REL={'af':{'voor':'before','ná':'after','na':'after','om':'at'},
             'is':{'fyrir':'before','eftir':'after','um':'at',None:'at'},
+            'lt':{'prieš':'before','po':'after','iki':'until'},
             'en':{'before':'before','after':'after','at':'at','by':'by','until':'until',
                   'no later than':'by','no earlier than':'after'}}
 _TH_CLOCK_WORDS={w:i for i,w in enumerate('หนึ่ง สอง สาม สี่ ห้า หก เจ็ด แปด เก้า สิบ สิบเอ็ด สิบสอง'.split(),1)}
@@ -263,13 +268,17 @@ def clock_relation_mentions(text,code):
     """Decode explicit whole clock phrases without assuming a daypart."""
     if not isinstance(text,str) or len(text)>2600:return []
     if code=='th':return _thai_clock_relations(text)
-    table={'af':_AF_CLOCK_WORDS,'is':_IS_CLOCK_WORDS,'en':_EN_CLOCK_WORDS}.get(code)
+    table={'af':_AF_CLOCK_WORDS,'is':_IS_CLOCK_WORDS,'lt':_LT_CLOCK_WORDS,'en':_EN_CLOCK_WORDS}.get(code)
     if table is None:return []
     hours=r'(?:'+ '|'.join(map(re.escape,sorted(table,key=len,reverse=True)))+r'|[0-9]{1,2})'
     if code=='af':
         # Afrikaans half N is thirty minutes before N (Unicode CLDR af;
         # South African Department of Basic Education 2012 SAL P1, 1.21).
         pattern=r'(?P<rel>voor|ná|na|om)\s+(?:half[ -]?(?P<half>'+hours+r')|(?P<h>'+hours+r')-?uur|(?P<n>[0-9]{1,2}):(?P<m>[0-9]{2}))'
+    elif code=='lt':
+        # Explicit half-hour constructions govern a genitive clock numeral.
+        # Keep the narrow directional pattern separate from generic fractions.
+        pattern=r'(?P<rel>prieš|po|iki)\s+pus(?:ę|ės)\s+(?P<half>'+ '|'.join(map(re.escape,sorted(table,key=len,reverse=True)))+r')'
     elif code=='is':
         pattern=r'(?:(?P<rel>fyrir|eftir|um)\s+)?(?:klukkan|kl\.)\s*(?:(?P<n>[0-9]{1,2}):(?P<m>[0-9]{2})|(?P<h>'+hours+r'))'
         # A standalone "klukkan þrjú" is at three; "klukkan er þrjú" is
@@ -285,7 +294,7 @@ def clock_relation_mentions(text,code):
         minute=int(g.get('m') or 0)
         if g.get('half'):
             if not 1<=h<=12:continue
-            if code=='af' or g.get('halfrel')=='to':h=(h-1)%12 or 12
+            if code in ('af','lt') or g.get('halfrel')=='to':h=(h-1)%12 or 12
             minute=30
         if not 0<=h<=24 or not 0<=minute<=59 or (h==24 and minute):continue
         # English at/before eight can also refer to age; only compare when
@@ -303,19 +312,24 @@ def clock_relation_mentions(text,code):
 def clock_relation_conflicts(source,draft,language,receipt):
     """Reject explicit contradictory clock values/relations, not paraphrases."""
     code=source_code(receipt)
-    if code not in ('af','is','th') or language.casefold()!='english':return []
+    if code not in ('af','is','th','lt') or language.casefold()!='english':return []
     a,b=clock_relation_mentions(source,code),clock_relation_mentions(draft,'en')
-    if len(a)!=1 or len(b)!=1:return []
-    x,y=a[0],b[0]
-    mismatch=x['clock_modulo_12']!=y['clock_modulo_12'] or bool(x['clock_24h'] and y['clock_24h'] and x['clock_24h']!=y['clock_24h'])
-    # "not before" may be rendered "not until"; by is a deadline
-    # paraphrase, and absence of a recognized form is not proof of omission.
+    if not a or len(a)!=len(b) or len(a)>8:return []
+    # Match by source relation and clock value rather than sentence position:
+    # translations can legitimately reorder clauses. Allow compatible deadline
+    # paraphrases, and only diagnose when no complete matching is possible.
     incompatible={'before':{'at','after'},'after':{'at','before'},'at':{'before','after'}}
-    relation=y['relation'] in incompatible.get(x['relation'],set())
-    if not (mismatch or relation):return []
-    return [f"Explicit source clock {x['form']!r} means {x['relation']} {x['clock_24h'] or x['clock_modulo_12']}; "
-            f"target {y['form']!r} instead means {y['relation']} {y['clock_24h'] or y['clock_modulo_12']}. "
-            "Preserve the actual clock value and temporal relation."]
+    def equivalent(x,y):
+        return (x['clock_modulo_12']==y['clock_modulo_12'] and
+                not (x['clock_24h'] and y['clock_24h'] and x['clock_24h']!=y['clock_24h']) and
+                y['relation'] not in incompatible.get(x['relation'],set()))
+    def match(i,remaining):
+        if i==len(a):return True
+        return any(match(i+1,remaining-{j}) for j in remaining if equivalent(a[i],b[j]))
+    if match(0,set(range(len(b)))):return []
+    return ['Explicit source clock constraints '+json.dumps(a,ensure_ascii=False)+
+            ' do not match the target clock constraints '+json.dumps(b,ensure_ascii=False)+
+            '. Preserve each actual value and temporal relation; check the source before accepting.']
 
 # Only explicit date-preposition forms in languages with clear full-day
 # tokens justify detecting an omitted weekday. Never infer that a bare
@@ -467,7 +481,7 @@ def calendar_evidence(source,language,receipt):
     if not code or not target:return None
     hits=mentions(source,code)
     clocks=clock_mentions(source,code)
-    clock_relations=clock_relation_mentions(source,code) if code in ('af','is','th') else []
+    clock_relations=clock_relation_mentions(source,code) if code in ('af','is','th','lt') else []
     full_clocks=[{k:x[k] for k in ('form','clock_24h')} for x in explicit_english_clocks(source)] if code=='en' else []
     restrictive=bool(code in _TEMPORAL_RESTRICT and re.search(_TEMPORAL_RESTRICT[code],_normalize(source)))
     deictic_period=bool(code in _DEICTIC_PERIOD and re.search(_DEICTIC_PERIOD[code],_normalize(source)))

@@ -234,3 +234,23 @@ class CalendarEvidenceTests(unittest.TestCase):
                 self.assertTrue(conflict(source,bad,'English',r))
                 self.assertIn(clock,review_hint(source,'English',r))
         self.assertFalse(clock_relation_mentions('ตีสามครั้ง','th'))
+
+    def test_multiple_explicit_clock_constraints(self):
+        r={'pair':'hymt3','source_language_candidates':['th']}
+        source='พบกันก่อนเก้าโมงเช้า โทรหาฉันหลังสามทุ่มครึ่ง'
+        self.assertFalse(conflict(source,'Meet before 9 a.m. Call me after 9:30 p.m.','English',r))
+        self.assertTrue(conflict(source,'Meet before 9:30 a.m. Call me after 3:30 p.m.','English',r))
+        self.assertFalse(conflict(source,'Call me after 9:30 p.m. Meet before 9 a.m.','English',r))
+        self.assertTrue(conflict(source,'Meet before 9 p.m. Call me after 9:30 p.m.','English',r))
+
+    def test_lithuanian_half_hour_relations(self):
+        r={'pair':'hymt3','source_language_candidates':['lt']}
+        for source,good,bad in [
+            ('Grįžkite prieš pusę šešių.', 'Return before 5:30.', 'Return at six.'),
+            ('Susitiksime po pusės trečios.', 'We will meet after 2:30.', 'We will meet after 3:30.'),
+            ('Palaukite iki pusės pirmos.', 'Wait until 12:30.', 'Wait until 1:30.'),
+        ]:
+            self.assertFalse(conflict(source,good,'English',r))
+            self.assertTrue(conflict(source,bad,'English',r))
+            self.assertIn('source_clock_relations',review_hint(source,'English',r))
+        self.assertFalse(conflict('Palikite pusę obuolio.','Leave half an apple.','English',r))
