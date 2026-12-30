@@ -52,7 +52,7 @@ def resolve_reference_target(name):
     code=reference_target_code(name)
     if code:
         return next((label,code) for label in reference_targets() if _key(label)==_key(name))
-    from .translation_reference_eldamo import named_language as eldamo_language
+    from .translation_reference_conlangs import named_language as eldamo_language
     match=eldamo_language(name)
     if match:return match
     from .translation_reference_cldf import named_language

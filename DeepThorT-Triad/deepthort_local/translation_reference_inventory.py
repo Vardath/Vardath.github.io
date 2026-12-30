@@ -57,6 +57,10 @@ def coverage(root=ROOT):
     from . import translation_reference_eldamo as eldamo
     result['eldamo']=_query(eldamo._open,(root,),"""SELECT l.code,l.name,COUNT(e.code) FROM language l LEFT JOIN entry e ON e.code=l.code GROUP BY l.code ORDER BY l.code""",('stage_code','language_stage','lexical_records'))
     result['eldamo']['warning']='Constructed-language lexical evidence; distinct historical and Neo stages, not a complete grammar or translation guarantee.'
+    from . import translation_reference_klingon as klingon
+    result['klingon']=_query(klingon._open,(root,),"SELECT section,COUNT(*) FROM entry GROUP BY section ORDER BY section",('section','lexical_records'))
+    result['klingon']['gloss_languages']=_query(klingon._open,(root,),"SELECT language,COUNT(*) FROM gloss GROUP BY language ORDER BY language",('language','gloss_links'))
+    result['klingon']['warning']='Case-sensitive lexical evidence, not validated sentence translation; extra entries have mixed provenance.'
     result['tatoeba']=_query(tat._open,(root,),'''SELECT lang,COUNT(*) FROM sentence GROUP BY lang ORDER BY lang''',('language','sentences'))
     result['geonames']=_query(geo._open,(root,),'''SELECT lang,COUNT(*) FROM alias GROUP BY lang ORDER BY lang''',('language','name_aliases'))
     result['wikidata_lexemes']=_query(lex._open,(root,),'''SELECT code,COUNT(*),COUNT(DISTINCT lexeme) FROM form GROUP BY code ORDER BY code''',('language','forms','distinct_lexemes'))

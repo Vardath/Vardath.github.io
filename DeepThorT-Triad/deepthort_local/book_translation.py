@@ -316,7 +316,7 @@ def inline_request(prompt):
     request=TRANSLATE.match(prompt)
     if not request:return None
     remainder=prompt[request.end():].strip()
-    from .translation_reference_eldamo import named_language as eldamo_language
+    from .translation_reference_conlangs import named_language as eldamo_language
     explicit=re.fullmatch(r"(?:this\s+|the following(?:\s+text)?\s+)?from\s+([^:\n]+?)\s+(?:into|to)\s+([^:\n]+?)\s*[:\n]\s*(.+)",remainder,re.I|re.S)
     if explicit:
         source_label=eldamo_language(explicit[1])
@@ -1735,7 +1735,7 @@ def _translate_fragment(client, session, language, locator, source, cancelled,*,
         ('TranslateGemma',lambda:_neural_receipt(client,session,language,source,cancelled,'translategemma',source_context=source_context)),
         ('multilingual',lambda:_multilingual_receipt(client,session,language,source,cancelled,**({'source_context':source_context} if source_context else {}))),
     )
-    from .translation_reference_eldamo import named_language as eldamo_language, hint as eldamo_hint
+    from .translation_reference_conlangs import named_language as eldamo_language, hint as eldamo_hint
     fictional_target=eldamo_language(language)
     fictional_source=eldamo_language(explicit_source) if explicit_source and explicit_source!='English' else None
     if explicit_source and explicit_source!='English' and not fictional_source:
@@ -1775,7 +1775,7 @@ def _translate_fragment(client, session, language, locator, source, cancelled,*,
     if fictional_source:
         memory_hint+=f" Explicit source language is {fictional_source[0]}; do not infer a different language. "+eldamo_hint(fictional_source[1],source)
     if fictional_target:
-        memory_hint+=f" Target is {fictional_target[0]}, distinct from other historical or Neo stages. Do not present unattested or invented words as established. "
+        memory_hint+=f" Target is {fictional_target[0]}, distinct from any other language or historical stage. Do not present unattested or invented words as established. "
         if source_code=='en':memory_hint+=eldamo_hint(fictional_target[1],source,reverse=True)
     grammar_hint=grammar_review_hint(source,evidence_for_app(source,source_code))+memory_hint
     names=_protected_names(client,session,language,source,cancelled,**({'source_context':source_context} if source_context else {}),**({'grammar_hint':grammar_hint} if grammar_hint else {}))
