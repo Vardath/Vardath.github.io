@@ -72,6 +72,8 @@ def coverage(root=ROOT):
     result['navi']=_query(navi._open,(root,), "SELECT chapter,revision,records,phrases FROM source ORDER BY chapter",('chapter','source_revision','lexical_records','excluded_phrases'))
     result['navi']['glosses']=_query(navi._open,(root,), "SELECT COUNT(*) FROM gloss",('gloss_links',))
     result['navi']['grammar']=_query(navi._open,(root,), "SELECT chapter,revision,COUNT(*) FROM grammar GROUP BY chapter,revision ORDER BY chapter",('chapter','source_revision','sections'))
+    from . import translation_reference_wiki_appendix as appendix
+    result["wiki_appendix"]={"installed":appendix.ready(),"records":appendix.verify() if appendix.ready() else {},"warning":"Complete selected Wiktionary appendix snapshots; not complete constructed languages or verified sentence translation."}
     result['navi']['warning']="Wikibooks community-source records and some uncertain forms; CC BY-SA 4.0 index; not complete current Na'vi or validated sentence translation."
 
     result['tatoeba']=_query(tat._open,(root,),'''SELECT lang,COUNT(*) FROM sentence GROUP BY lang ORDER BY lang''',('language','sentences'))
