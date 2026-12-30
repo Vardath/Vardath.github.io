@@ -139,7 +139,7 @@ class Translation(TestCase):
                     reply='{"names":["Tala"]}'
                 else:
                     if ('["Tala"]' not in prompt and 'proper name, not a word to translate: Tala.' not in prompt):raise AssertionError('Name not passed to translator')
-                    if kw['triad_role']=='receptionist':
+                    if 'name-disagreement' in tag:
                         reply=json.dumps(dict(status='draft',draft='Tala n’ouvre pas la porte. La clé est bleue.',note='Tala = proper person : Tala'))
                         self.cache[tag,prompt]=reply
                         return reply
@@ -152,7 +152,7 @@ class Translation(TestCase):
         self.assertEqual(got[:2],('draft','Tala n’ouvre pas la porte. La clé est bleue.'))
         self.assertIn('Tala = proper person',got[2])
         self.assertEqual(len(client.calls),4)
-        self.assertEqual([c[2]['triad_role'] for c in client.calls],['janus','janus','janus','receptionist'])
+        self.assertEqual([c[2]['triad_role'] for c in client.calls],['receptionist']*4)
         self.assertEqual(_translate_fragment(client,'owned','French','line 1',source,lambda:False,pairs=()),got)
         self.assertEqual(len(client.calls),4)
 
@@ -184,7 +184,7 @@ class Translation(TestCase):
             def chat(self,tag,prompt,**kw):
                 self.calls.append(kw['triad_role'])
                 if prompt.startswith(NAME_PREFIX):return '{"names":["Lleva"]}'
-                if kw['triad_role']=='receptionist':
+                if 'name-disagreement' in tag:
                     return json.dumps({'status':'draft','draft':correct,'note':self.reason})
                 return json.dumps({'status':'draft','draft':wrong if tag.endswith('-1') else correct,'note':''})
         for reason,expected in [('Lleva = ordinary imperative : Bring',correct),('Lleva is not an ordinary noun.',wrong),('Lleva = ordinary verb : Deliver',wrong),('Correct translation.',wrong)]:
@@ -192,7 +192,7 @@ class Translation(TestCase):
                 client=Client(reason)
                 got=_translate_fragment(client,'test','English','line',source,lambda:False,pairs=())
                 self.assertEqual(got[:2],('draft' if expected==correct else 'uncertain',expected))
-                self.assertEqual(client.calls,['janus','janus','janus','receptionist'])
+                self.assertEqual(client.calls,['receptionist']*4)
 
     def test_cancel_and_resume_reuses_identical_finished_passes(self):
         model = Model()

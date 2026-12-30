@@ -4157,12 +4157,14 @@ class DeepThorTDesktop(tk.Tk):
                    book_intent(prompt,self.attachments))
         if mode=='chat' and prompt.casefold().strip(' .!') in (
                 'stop reading','stop book analysis','cancel book analysis','stop book translation','cancel book translation'):
-            running=self.conversations.get(self.active_conversation) if self.active_conversation else None
+            translation_id=getattr(self,'_translation_lane_id',None)
+            running=self.conversations.get(translation_id) if translation_id else (self.conversations.get(self.active_conversation) if self.active_conversation else None)
             if (running and running['chat_id']==self.current_chat and running['mode']=='chat' and
                 book_intent(running['prompt'],json.loads(running.get('attachments') or '[]')) and
                 self.conversations.change(running['id'],'cancelled','Book work stopped from chat',allowed=('running',))):
-                self.active_conversation=None
-                self.reply_stage=''
+                if self.active_conversation==running['id']:
+                    self.active_conversation=None
+                    self.reply_stage=''
                 self._direct_chat_notice(prompt,'Book work stopped. Indexed books and completed model passes are kept.')
                 return
         if self.imported_spec_source:
@@ -8618,8 +8620,46 @@ class DeepThorTDesktop(tk.Tk):
         self._queued_prompt_preparation_thread=threading.Thread(target=work,name='Queued-prompt-preparation',daemon=True)
         self._queued_prompt_preparation_thread.start()
 
+    def _translation_lane_tick(self):
+        """Dispatch translators without taking the foreground project worker."""
+        if (self._quitting or self.queue_paused or self._explicit_model_stop
+                or not self.node_ready or not self.node or self.node.poll() is not None
+                or getattr(self,'_translation_lane_id',None) is not None
+                or self.install_process or (self._latest_test_thread and self._latest_test_thread.is_alive())):
+            return False
+        request=self.delegations.next_translation(priority=self._queue_view())
+        if not request or not self._storage_ready(request['project']):return False
+        ident=request['id']
+        if not DeepThorTDesktop._mobile_attachment_authorized(self,request):
+            self.conversations.change(ident,'cancelled','Mobile attachment authorization expired',allowed=('pending',))
+            return False
+        if not self.conversations.change(ident,'running','Dedicated translation started; project work may continue',allowed=('pending',)):
+            return False
+        self._translation_lane_id=ident
+        def cancelled():
+            row=self.conversations.get(ident)
+            return (self._quitting or self._explicit_model_stop or not row or row['state']!='running'
+                    or not DeepThorTDesktop._mobile_attachment_authorized(self,request))
+        def work():
+            try:
+                from deepthort_local.book_library import run_turn
+                client=LocalModelClient(STATE/'sessions.sqlite3',role='receptionist')
+                answer=run_turn(STATE/'book-library.sqlite3',client,request['chat_id'],request['prompt'],
+                    json.loads(request.get('attachments') or '[]'),cancelled,
+                    lambda stage:self.conversations.change(ident,'running',stage,allowed=('running',)))
+                if not cancelled():
+                    self.events.put(('translation_lane_reply',ident,answer,True))
+                else:self.events.put(('translation_lane_reply',ident,'Translation stopped; completed local passes retained.',False))
+            except Exception as exc:
+                self.events.put(('translation_lane_reply',ident,'Translation did not finish: '+str(exc),False))
+        threading.Thread(target=work,name=f'Translation-lane-{ident}',daemon=True).start()
+        self._reload_chat()
+        return True
+
     def _scheduler_once(self):
         if not self._storage_ready():return
+        # Translation has its own worker lane and does not reserve the project queue.
+        self._translation_lane_tick()
         # Foreground chat is separate from source review and team admissions.
         self._interactive_chat_tick(self._queue_view())
         if self._reviewed_git_pending():return
@@ -12859,6 +12899,18 @@ class DeepThorTDesktop(tk.Tk):
                         f'Receptionist subject review: {scanned} historical conversations scanned; {batches} model batches reviewed.',
                         allowed=('running',))
                     self._reload_chat()
+            elif kind=='translation_lane_reply':
+                ident,answer,ok=event[1:]
+                if getattr(self,'_translation_lane_id',None)==ident:self._translation_lane_id=None
+                req=self.conversations.get(ident)
+                if req and not DeepThorTDesktop._mobile_attachment_authorized(self,req):
+                    self.conversations.change(ident,'cancelled','Mobile attachment authorization expired',allowed=('running',))
+                elif self._explicit_model_stop:
+                    self.conversations.hold_for_restart(ident)
+                else:
+                    self.conversations.change(ident,'responded' if ok else 'failed',
+                        'Dedicated translation finished' if ok else answer,response=answer if ok else None,allowed=('running',))
+                self._reload_chat()
             elif kind=='interactive_chat_reply':
                 ident,answer,ok=event[1:]
                 if getattr(self,'_interactive_reply_id',None)==ident:self._interactive_reply_id=None
@@ -13504,6 +13556,8 @@ class DeepThorTDesktop(tk.Tk):
         record(STATE,'desktop','desktop_shutdown',active_job=self.active_job,active_conversation=self.active_conversation)
         if self.active_conversation is not None:
             self.conversations.hold_for_restart(self.active_conversation)
+        if getattr(self,'_translation_lane_id',None) is not None:
+            self.conversations.hold_for_restart(self._translation_lane_id)
         if self.active_job is not None:
             self.jobs.change(self.active_job,'paused','Application closed before reply; resume to retry',allowed=('running',))
         if self._gui_test_active is not None:

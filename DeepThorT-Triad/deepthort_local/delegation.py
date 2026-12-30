@@ -120,6 +120,32 @@ class DelegationStore:
             for row in rows:
                 if row['chat_id']!=exclude_chat and eligible(row):return dict(row)
             return None
+    @staticmethod
+    def translation_turn(row):
+        """Only explicit local document/book translations; not discussion or analysis."""
+        from .book_translation import requested
+        from .book_library import intent
+        if row['mode']!='chat' or row.get('discussion_chat') or not requested(row['prompt']):
+            return False
+        return intent(row['prompt'],json.loads(row.get('attachments') or '[]'))
+
+    def next_translation(self,*,priority=None):
+        """Dedicated translation work may run beside independent project jobs."""
+        with self.db() as db:
+            rows=db.execute("""SELECT c.*,EXISTS(SELECT 1 FROM discussion_chat_requests d
+                WHERE d.request_id=c.id) AS discussion_chat FROM conversation_requests c
+                WHERE c.state='pending' AND c.mode='chat'
+                AND c.resource_retry_at<=CAST(strftime('%s','now') AS INTEGER)
+                AND NOT EXISTS(SELECT 1 FROM semantic_owner_requests owner WHERE owner.request_id=c.id)
+                AND NOT EXISTS(SELECT 1 FROM conversation_requests old
+                    WHERE old.chat_id=c.chat_id AND old.project=c.project
+                    AND old.id<c.id AND old.state IN ('pending','running','waiting_sources'))
+                ORDER BY c.id LIMIT 512""").fetchall()
+        rows=[dict(r) for r in rows]
+        if priority is not None:
+            rows=sorted((r for r in rows if priority.allowed(r)),key=priority.key)
+        return next((r for r in rows if self.translation_turn(r)),None)
+
     def next_foreground(self,*,priority=None):
         """First noncreative thread head, except dedicated subject review."""
         from .subject_recall import intent as subject_intent,evidence_intent
@@ -136,7 +162,7 @@ class DelegationStore:
                 # A busy receptionist must never cause explicit recall to
                 # fall through to the Planner's ordinary shallow chat route.
                 if row['mode']=='chat' and (subject_intent(row['prompt']) or evidence_intent(row['prompt'])):continue
-                if not eligible(row):return dict(row)
+                if not eligible(row) and not self.translation_turn(dict(row)):return dict(row)
             return None
 
     def next_subject(self,*,priority):
@@ -176,6 +202,7 @@ class DelegationStore:
             for row in rows:
                 row=dict(row)
                 if not dedicated and not priority.allowed(row):return None
+                if self.translation_turn(row):continue
                 attachments=json.loads(row['attachments'])
                 if attachments:
                     if dedicated and bounded_interactive_attachment(row['prompt'],attachments):return row

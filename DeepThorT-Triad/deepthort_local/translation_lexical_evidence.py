@@ -168,6 +168,10 @@ def lexical_conflicts(source,target,language,receipt,*,context=None):
             contradiction(r'\b(?:kaka|makaka)\b',r'\bsisters?\b',
                           'kaka denotes a male sibling or male form of address',
                           except_source=r'\b(?:dada|madada|ndugu|shemeji)\b')
+            contradiction(r'\b(?:kitabu|vitabu)\b',r'\bbaskets?\b',
+                          'book is not a basket',except_source=r'\b(?:kikapu|vikapu)\b',except_context=False)
+            contradiction(r'\b(?:dada|madada)\b',r'\baunts?\b',
+                          'female sibling or address is not aunt',except_source=r'\b(?:shangazi|mama mdogo|mama mkubwa)\b')
             # Only flag the explicit two/three contrast for a single
             # unambiguous numeral; the full sentence remains the evidence.
             contradiction(r'\b(?:vitatu|watatu|mitatu|matatu|tatu)\b',

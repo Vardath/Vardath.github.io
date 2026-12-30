@@ -149,14 +149,19 @@ class IndependentTranslationReview(unittest.TestCase):
         with patch.object(b,'_protected_names',return_value=['Ana']),patch.object(b,'_independent_specialist_draft',return_value=self.raw):
             result=b._review_specialist_draft(self.client,'session','French',self.source,self.receipt,lambda:False)
         self.assertEqual(result[:2],('draft',self.raw))
-        self.assertEqual([c.kwargs['triad_role'] for c in self.client.chat.call_args_list],['receptionist','janus','receptionist'])
-        reviewer_calls=[c for c in self.client.chat.call_args_list if c.kwargs['triad_role']=='receptionist']
+        self.assertEqual([c.kwargs['triad_role'] for c in self.client.chat.call_args_list],['receptionist']*3)
+        reviewer_calls=[self.client.chat.call_args_list[i] for i in (0,2)]
         for idx,call in enumerate(reviewer_calls):
             payload=json.JSONDecoder().raw_decode(call.args[1].split('TRANSLATION INPUT:\n',1)[1])[0]
             self.assertEqual(payload['source'],b._aligned_sentences(self.source)[idx])
             self.assertEqual(payload['parent_source'],self.source)
             self.assertEqual(payload['sentence_index'],idx)
         self.assertIn('source-aligned',result[2])
+    def test_swahili_possessed_kinship_and_clock_are_not_names(self):
+        source='Dada yangu anaishi mjini. Kesho kabla ya jioni nitarudi.'
+        draft='My sister lives in town. Tomorrow before evening I will return.'
+        self.assertEqual(b._source_grammar_name_filter(source,draft,['Dada','Kesho'],{'source_language':'sw'}),[])
+
     def test_source_alignment_handles_indic_and_urdu_full_stops(self):
         for source in ('पहला वाक्य। दूसरा वाक्य।','پہلا جملہ۔ دوسرا جملہ۔'):
             self.assertEqual(len(b._aligned_sentences(source)),2)
@@ -210,7 +215,7 @@ class IndependentTranslationReview(unittest.TestCase):
         self.client.chat.return_value=json.dumps({'status':'draft','draft':raw,'note':'Do not open is a prohibition, not a past report.'})
         status,draft,note=b._adjudicate_edit(self.client,'a','French',source,raw,degraded,None,['Ana'],lambda:False)
         self.assertEqual((status,draft),('draft',raw))
-        self.assertEqual(self.client.chat.call_args.kwargs['triad_role'],'janus')
+        self.assertEqual(self.client.chat.call_args.kwargs['triad_role'],'receptionist')
 
     def test_uncorroborated_candidate_cannot_invent_third_translation(self):
         source="Ana returned the blue cup."

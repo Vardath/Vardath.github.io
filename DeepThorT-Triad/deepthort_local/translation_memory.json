@@ -652,6 +652,14 @@
       {
         "pattern": "(?<!\\w)(?:dada|madada|kaka|makaka|ndugu)(?!\\w)",
         "cue": "Dada is a female sibling or female form of address, kaka a male sibling or male form of address; ndugu can denote sibling or relative without specifying sex. Do not infer the possessor’s gender from possessive concord. Reference: University of Kansas Kiswahili Lesson 10."
+      },
+      {
+        "pattern": "\\b(?:kitabu|vitabu)\\b",
+        "cue": "Kitabu/vitabu denotes book/books, distinct from kikapu/vikapu (basket/baskets). Verify noun-class numerals and object identity against the source."
+      },
+      {
+        "pattern": "\\b(?:kabla ya|baada ya)\\s+saa\\b",
+        "cue": "Swahili traditional clock is counted from sunrise/sunset. In explicit clock phrases with a daypart, calculate actual clock values using the source temporal evidence. Kabla ya means before and baada ya after. University of Kansas Kiswahili Lesson 17."
       }
     ],
     "ka": [

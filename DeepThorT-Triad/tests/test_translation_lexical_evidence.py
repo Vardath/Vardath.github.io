@@ -29,6 +29,13 @@ class LexicalEvidenceTests(unittest.TestCase):
         self.assertTrue(lexical_conflicts('Buy bananas.', 'Nunua machungwa.', 'Swahili',en))
         self.assertFalse(lexical_conflicts('Buy bananas.', 'Nunua ndizi.', 'Swahili',en))
 
+    def test_swahili_book_and_kinship_contrasts(self):
+        sw={'pair':'sw-en'}
+        self.assertTrue(lexical_conflicts('Kaka yangu anasoma kitabu.', 'My brother is reading a basket.', 'English', sw))
+        self.assertTrue(lexical_conflicts('Dada yangu amefika.', 'My aunt arrived.', 'English', sw))
+        self.assertFalse(lexical_conflicts('Dada na shangazi walifika.', 'My sister and aunt arrived.', 'English', sw))
+        self.assertFalse(lexical_conflicts('Vitabu viko katika vikapu.', 'Books are in the baskets.', 'English', sw))
+
     def test_swahili_explicit_sibling_and_burmese_daypart(self):
         sw={'source_language':'sw'}
         en={'source_language':'en'}
@@ -218,7 +225,7 @@ class LexicalEvidenceTests(unittest.TestCase):
                                   calendar_receipt={'source_language':'ko'})
         self.assertEqual(result[:2],('draft',raw))
         self.assertIn('lend to another',c.chat.call_args.args[1])
-        self.assertEqual(c.chat.call_args.kwargs['triad_role'],'janus')
+        self.assertEqual(c.chat.call_args.kwargs['triad_role'],'receptionist')
 
     def test_reviewer_unchanged_conflict_retries_without_hardcoded_translation(self):
         c=Mock()
@@ -304,7 +311,7 @@ class LexicalEvidenceTests(unittest.TestCase):
         self.assertEqual(got[:2],('uncertain',raw))
         self.assertIn('Unresolved same-language',got[2])
         self.assertIn('source_noun_anchors_to_recheck',c.chat.call_args.args[1])
-        self.assertEqual(c.chat.call_args.kwargs['triad_role'],'janus')
+        self.assertEqual(c.chat.call_args.kwargs['triad_role'],'receptionist')
         self.assertIn('chisel',c.chat.call_args.args[1])
         # A verbatim candidate is required even if a model tries to rewrite.
         c.chat.return_value=json.dumps({'status':'draft','draft':'Unrelated candidate.','note':'Equivalent.'})

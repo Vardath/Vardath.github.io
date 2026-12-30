@@ -56,6 +56,47 @@ class DelegationTests(unittest.TestCase):
         self.assertEqual(self.store.summary(self.req)['state'],'complete')
         self.assertEqual(self.store.next_foreground()['id'],same)
         with self.assertRaises(DelegationError):self.store.verify_and_deliver(check)
+    def test_translation_lane_does_not_reserve_project_worker(self):
+        from queue import Queue
+        from types import SimpleNamespace
+        from unittest.mock import MagicMock,patch
+        import threading
+        from desktop_app import DeepThorTDesktop
+        self.conversations.change(self.req,'cancelled','Fixture',allowed=('pending',))
+        active=self.conversations.submit('chat-b','project-b','chat','Build my software.')
+        self.conversations.change(active,'running','Existing project',allowed=('pending',))
+        req=self.conversations.submit('chat-a','project-a','chat','Translate this book into French')
+        ordinary=self.conversations.submit('chat-c','project-c','chat','Explain economics.')
+        self.assertEqual(self.store.next_translation()['id'],req)
+        self.assertEqual(self.store.next_foreground()['id'],ordinary)
+        view=SimpleNamespace(allowed=lambda r:True,key=lambda r:r['id'])
+        ui=SimpleNamespace(_quitting=False,queue_paused=False,_explicit_model_stop=False,
+            node_ready=True,node=SimpleNamespace(poll=lambda:None),install_process=None,
+            _latest_test_thread=None,active_conversation=active,active_job=42,
+            conversations=self.conversations,delegations=self.store,_queue_view=lambda:view,
+            _storage_ready=lambda *a:True,_reload_chat=MagicMock(),events=Queue())
+        started=threading.Event();release=threading.Event()
+        def translate(*args):
+            self.assertEqual(args[3],'Translate this book into French')
+            self.assertFalse(args[5]())
+            started.set()
+            release.wait(3)
+            return 'French draft'
+        with patch('desktop_app.LocalModelClient') as client,patch('deepthort_local.book_library.run_turn',side_effect=translate):
+            self.assertTrue(DeepThorTDesktop._translation_lane_tick(ui))
+            try:
+                self.assertTrue(started.wait(3))
+                self.assertFalse(DeepThorTDesktop._translation_lane_tick(ui))
+                self.assertEqual(self.conversations.get(req)['state'],'running')
+                self.assertEqual(self.conversations.get(active)['state'],'running')
+                self.assertEqual(ui.active_job,42)
+                self.assertEqual(ui.active_conversation,active)
+                self.assertEqual(self.store.next_foreground()['id'],ordinary)
+                client.assert_called_once()
+                self.assertEqual(client.call_args.kwargs['role'],'receptionist')
+            finally:release.set()
+            self.assertEqual(ui.events.get(timeout=3),('translation_lane_reply',req,'French draft',True))
+
     def test_ordinary_numeric_note_list_is_forwarded_unchanged(self):
         self.conversations.change(self.req,'cancelled','Cancelled',allowed=('pending',))
         prompt='Produce MIDI at 100 BPM with quarter notes: pitches 60, 62, 64, and 65 in this order.'

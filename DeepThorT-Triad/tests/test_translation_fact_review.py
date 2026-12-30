@@ -119,6 +119,21 @@ class AlternateSpecialist(unittest.TestCase):
         self.assertEqual(actual,self.correct)
         self.assertTrue(neural.call_args.kwargs['raw_only'])
         self.assertTrue(multi.call_args.kwargs['raw_only'])
+    def test_strong_independent_agreement_avoids_general_model(self):
+        self.primary.update(draft='Nunua machungwa matatu.',roundtrip=self.source,
+                            manifest_sha256='a'*64,model_sha256='c'*64)
+        self.correct.update(model_sha256='d'*64,manifest_sha256='b'*64)
+        with patch('deepthort_local.translation_modern_morphology.evidence_for_specialist',return_value=None),patch.object(b,'_alternate_local_specialist',return_value=self.correct):
+            result=b._review_specialist_draft(self.client,'s','Swahili',self.source,self.primary,lambda:False)
+        self.assertEqual(result[:2],('draft',self.correct['draft']))
+        self.assertIn('not human-verified',result[2])
+        self.client.chat.assert_not_called()
+        self.correct['model_sha256']=self.primary['model_sha256']
+        self.assertFalse(b._specialists_exact_agreement(self.source,'Swahili',self.primary,self.correct))
+        self.correct['model_sha256']='d'*64
+        self.correct['roundtrip']='Buy two oranges.'
+        self.assertFalse(b._specialists_exact_agreement(self.source,'Swahili',self.primary,self.correct))
+
     def test_no_alternate_on_invalid_source_identity(self):
         with patch.object(b,'_neural_receipt') as neural,patch.object(b,'_multilingual_receipt') as multi:
             self.primary['source_sha256']='wrong'

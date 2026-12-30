@@ -264,10 +264,36 @@ def _thai_clock_relations(text):
                         'clock_modulo_12':f'{h%12 or 12}:{minute:02d}','clock_24h':f'{h:02d}:{minute:02d}'})
     return results
 
+# University of Kansas Kiswahili, Lesson 17, gives the conventional
+# sunrise/sunset-relative clock, with explicit hour/daypart combinations.
+# https://kiswahili.ku.edu/sites/kiswahili/files/documents/lessons/lesson_17.pdf
+_SW_HOURS={word:i for i,word in enumerate(
+    ("moja","mbili","tatu","nne","tano","sita","saba","nane","tisa","kumi","kumi na moja","kumi na mbili"),1)}
+_SW_DAYPART={"asubuhi":range(1,6),"mchana":range(6,10),"jioni":range(10,13),
+             "usiku":range(1,10),"alfajiri":range(10,13)}
+def _swahili_clock_relations(text):
+    hours="|".join(sorted(_SW_HOURS,key=len,reverse=True))
+    pattern=(r"(?<!\w)(?:(?P<rel>kabla ya|baada ya|hadi|mpaka)\s+)?saa\s+"
+             r"(?P<h>"+hours+r")(?:\s+kamili|\s+na\s+(?P<half>nusu))?"
+             r"\s+(?P<period>"+"|".join(_SW_DAYPART)+r")(?!\w)")
+    results=[]
+    for match in re.finditer(pattern,_normalize(text)):
+        h=_SW_HOURS[match["h"]];period=match["period"]
+        if h not in _SW_DAYPART[period]:continue
+        hour=(h+6)%12
+        if period in ("mchana","jioni") or period=="usiku" and h<6:hour+=12
+        minute=30 if match["half"] else 0
+        relation={None:"at","kabla ya":"before","baada ya":"after","hadi":"until","mpaka":"until"}[match["rel"]]
+        results.append({"form":match.group(),"relation":relation,
+                        "clock_modulo_12":f"{hour%12 or 12}:{minute:02d}",
+                        "clock_24h":f"{hour:02d}:{minute:02d}"})
+    return results
+
 def clock_relation_mentions(text,code):
     """Decode explicit whole clock phrases without assuming a daypart."""
     if not isinstance(text,str) or len(text)>2600:return []
     if code=='th':return _thai_clock_relations(text)
+    if code=='sw':return _swahili_clock_relations(text)
     table={'af':_AF_CLOCK_WORDS,'is':_IS_CLOCK_WORDS,'lt':_LT_CLOCK_WORDS,'en':_EN_CLOCK_WORDS}.get(code)
     if table is None:return []
     hours=r'(?:'+ '|'.join(map(re.escape,sorted(table,key=len,reverse=True)))+r'|[0-9]{1,2})'
@@ -312,7 +338,7 @@ def clock_relation_mentions(text,code):
 def clock_relation_conflicts(source,draft,language,receipt):
     """Reject explicit contradictory clock values/relations, not paraphrases."""
     code=source_code(receipt)
-    if code not in ('af','is','th','lt') or language.casefold()!='english':return []
+    if code not in ('af','is','th','lt','sw') or language.casefold()!='english':return []
     a,b=clock_relation_mentions(source,code),clock_relation_mentions(draft,'en')
     if not a or len(a)!=len(b) or len(a)>8:return []
     # Match by source relation and clock value rather than sentence position:
@@ -481,7 +507,7 @@ def calendar_evidence(source,language,receipt):
     if not code or not target:return None
     hits=mentions(source,code)
     clocks=clock_mentions(source,code)
-    clock_relations=clock_relation_mentions(source,code) if code in ('af','is','th','lt') else []
+    clock_relations=clock_relation_mentions(source,code) if code in ('af','is','th','lt','sw') else []
     full_clocks=[{k:x[k] for k in ('form','clock_24h')} for x in explicit_english_clocks(source)] if code=='en' else []
     restrictive=bool(code in _TEMPORAL_RESTRICT and re.search(_TEMPORAL_RESTRICT[code],_normalize(source)))
     deictic_period=bool(code in _DEICTIC_PERIOD and re.search(_DEICTIC_PERIOD[code],_normalize(source)))

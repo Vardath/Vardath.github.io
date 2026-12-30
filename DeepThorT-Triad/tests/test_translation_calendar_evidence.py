@@ -1,6 +1,17 @@
 import unittest
 from deepthort_local.translation_calendar_evidence import clock_mentions,conflict,review_hint
 class CalendarEvidenceTests(unittest.TestCase):
+    def test_swahili_sunrise_relative_clock(self):
+        from deepthort_local.translation_calendar_evidence import clock_relation_mentions
+        for phrase,want in [('saa mbili asubuhi','08:00'),('saa saba mchana','13:00'),('saa kumi na mbili jioni','18:00'),('saa tano usiku','23:00'),('saa sita usiku','00:00'),('saa kumi na moja alfajiri','05:00'),('saa tatu na nusu asubuhi','09:30')]:
+            with self.subTest(phrase=phrase):
+                self.assertEqual(clock_relation_mentions(phrase,'sw')[0]['clock_24h'],want)
+        self.assertEqual(clock_relation_mentions('nilikaa saa sita','sw'),[])
+        receipt={'pair':'sw-en'}
+        self.assertTrue(conflict('Rudi kabla ya saa sita mchana.','Return before six in the afternoon.','English',receipt))
+        self.assertFalse(conflict('Rudi kabla ya saa sita mchana.','Return before noon.','English',receipt))
+        self.assertIn('13:00',review_hint('Fika baada ya saa saba mchana.','English',receipt))
+
     def test_half_before(self):
         for source,code,want in [('um halb neun','de','8:30'),('klokken halv fem','nb','4:30'),('klokken halv syv','da','6:30'),('klockan halv tio','sv','9:30')]:
             with self.subTest(source=source):self.assertEqual(clock_mentions(source,code)[0]['clock_modulo_12'],want)
