@@ -544,5 +544,105 @@
     "counts": {
       "files/dictionary.xml": 35052
     }
+  },
+  "aes-egyptian-context": {
+    "repo": "simondschweitzer/aes",
+    "revision": "35276d2527cca1a055e31ed5f6683e777717170f",
+    "language": "egy",
+    "format": "aes-context",
+    "license": "CC-BY-SA-4.0",
+    "citation": "Ancient Egyptian Sentences (AES), Simon D. Schweitzer and source editors; https://github.com/simondschweitzer/aes",
+    "files": {
+      "files/aes/_aes_bbawamarna.json": {
+        "bytes": 14683204,
+        "sha256": "c32d2ee56eddbb9816ed35a3e72484997d9a367bad8484e8048156f1e0ade7b7"
+      },
+      "files/aes/_aes_bbawarchive.json": {
+        "bytes": 5855067,
+        "sha256": "10dd9721b1d32bd0bef559839f2ad43ff0d64bfc7c501505d59e8648aaa45b45"
+      },
+      "files/aes/_aes_bbawbriefe.json": {
+        "bytes": 19946763,
+        "sha256": "97929b4fb89f8336bbd5c87f98b1ae781e406d1b27b38475d0375760d91a75b0"
+      },
+      "files/aes/_aes_bbawfelsinschriften.json": {
+        "bytes": 1076646,
+        "sha256": "d10af1f7b4a1055beeba4dc3d7f754f985a05b74e3a65bc0487f5a6857878bce"
+      },
+      "files/aes/_aes_bbawgrabinschriften.json": {
+        "bytes": 47804157,
+        "sha256": "eb5b4a2e63d3bca7502bd0b3c56ffae8c4e937f3f52e2220a3c30b3f6d36c7db"
+      },
+      "files/aes/_aes_bbawgraeberspzt.json": {
+        "bytes": 1717622,
+        "sha256": "9b80027f9b30a53f75976021cd909f0bf0f843274ebbbac133791525a073eb1e"
+      },
+      "files/aes/_aes_bbawhistbiospzt.json": {
+        "bytes": 6279800,
+        "sha256": "0c276429b48316294a093994c8eb0b732ad4f2334187672a3d4c393794735397"
+      },
+      "files/aes/_aes_bbawpyramidentexte.json": {
+        "bytes": 47602658,
+        "sha256": "c82b275a2f5b70cb50b919d68f2113ef1d2c5cc1d50602718aa7931fa5f6ccf0"
+      },
+      "files/aes/_aes_bbawramessiden.json": {
+        "bytes": 18120088,
+        "sha256": "acef9ecaa13f9aa6589b4c59241c0c9aec3f16918cbf177b71914553e17a583f"
+      },
+      "files/aes/_aes_bbawtempelbib.json": {
+        "bytes": 9679845,
+        "sha256": "4308cb1af531ab13098b4cda19e64747b17f0bf95e4a24d0227af6a45dc6375c"
+      },
+      "files/aes/_aes_bbawtotenlit.json": {
+        "bytes": 20565872,
+        "sha256": "86bc7980c0f4e869d2f1bbb138bc0ed2cbe6b55a4a30e0d0507822277ca61f4a"
+      },
+      "files/aes/_aes_sawlit.json": {
+        "bytes": 90848753,
+        "sha256": "b3d5eb695584be976b9981392eb4e149d13f447f677cf445b5a954898bc82ef4"
+      },
+      "files/aes/_aes_sawmedizin.json": {
+        "bytes": 30727725,
+        "sha256": "ce94fd4e33d070c70f0a128258e04b3dab10261bbac2e39a52b53b5c92353306"
+      },
+      "files/aes/_aes_smaek.json": {
+        "bytes": 246015,
+        "sha256": "2549cb017f9c78601233b8a2b6ecfcd6ff16e7240c2131dd1167ad98d3f98d30"
+      },
+      "files/aes/_aes_tb.json": {
+        "bytes": 42857966,
+        "sha256": "4ec0b282a911d22d6bf9f0c51e0f9da9df30273ddd89bbec70d038de2227b2d5"
+      },
+      "files/aes/_aes_tuebingerstelen.json": {
+        "bytes": 843641,
+        "sha256": "01fc74baa5837c17f1d7f313926f92c063a6b2da4743d0bd5b6f254a5c22e2c5"
+      },
+      "files/aes/aesschema.json": {
+        "bytes": 6688,
+        "sha256": "6578ab01bd20a76f52564047d3eefcb004503816f111b827c1e2b675187ed67f"
+      },
+      "README.md": {
+        "bytes": 3763,
+        "sha256": "1e163e9d86877f584fccfd0699688356fc816aaaa6d36c3641584f3c8f20fd35"
+      }
+    },
+    "counts": {
+      "files/aes/_aes_bbawamarna.json": 2634,
+      "files/aes/_aes_bbawarchive.json": 3081,
+      "files/aes/_aes_bbawbriefe.json": 3860,
+      "files/aes/_aes_bbawfelsinschriften.json": 445,
+      "files/aes/_aes_bbawgrabinschriften.json": 18255,
+      "files/aes/_aes_bbawgraeberspzt.json": 426,
+      "files/aes/_aes_bbawhistbiospzt.json": 1110,
+      "files/aes/_aes_bbawpyramidentexte.json": 14016,
+      "files/aes/_aes_bbawramessiden.json": 4061,
+      "files/aes/_aes_bbawtempelbib.json": 1879,
+      "files/aes/_aes_bbawtotenlit.json": 4358,
+      "files/aes/_aes_sawlit.json": 23505,
+      "files/aes/_aes_sawmedizin.json": 8255,
+      "files/aes/_aes_smaek.json": 38,
+      "files/aes/_aes_tb.json": 15626,
+      "files/aes/_aes_tuebingerstelen.json": 247
+    }
   }
 }

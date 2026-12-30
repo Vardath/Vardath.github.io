@@ -93,6 +93,29 @@ class ClassicalReferenceTests(unittest.TestCase):
         self.assertEqual(language("Translate ancient Egyptian into English"),"ancient egyptian")
         self.assertIsNone(language("Translate English into Ancient Egyptian"))
         self.assertEqual(evidence("Translate Ancient Egyptian",[],self.root,download=False),[])
+    def test_egyptian_context_preserves_original_annotation_and_case(self):
+        import json
+        from deepthort_local import translation_reference_egyptian_context as aes
+        data={
+            "s1":{"text":"T1","owner":"Editor","date":"NK","sentence_translation":"Veröffentlicht",
+                  "token":[{"_id":"w1","written_form":"ꜣ","mdc":"A","lemmaID":"100","cotext_translation":"Vogel","hiero_unicode":"&#x13000;","hiero":"A1","pos":"noun"},
+                           {"_id":"w2","written_form":"[...]", "hiero_inventar":"B1"}]},
+            "s2":{"text":"T2","owner":"Other","sentence_translation":"Anderes",
+                  "token":[{"_id":"w3","written_form":"ꜥ","mdc":"a", "lemmaID":"200", "cotext_translation":"Arm"}]}
+        }
+        self.make(aes.NAME,"egy","aes-context",json.dumps(data,ensure_ascii=False),2)
+        self.assertEqual(c.build(aes.NAME,self.root,0)["entries"],2)
+        self.assertEqual(aes.lookup("A",self.root)[0]["sentence_id"],"s1")
+        self.assertEqual(aes.lookup("a",self.root)[0]["sentence_id"],"s2")
+        self.assertEqual(aes.lookup("𓀀",self.root)[0]["record"],data["s1"])
+        self.assertEqual(aes.lookup("100",self.root)[0]["matched_tokens"][0]["cotext_translation"],"Vogel")
+        self.assertFalse(aes.lookup("B1",self.root)) # inventory isn't a complete reading
+        self.assertFalse(c.lookup("egy","ꜣ",self.root)) # contextual witness isn't a dictionary
+        self.assertFalse(aes.hint("egy","ꜣ [...]",self.root,1500)) # not an unseen example
+        self.assertIn("editor_translation_excerpt",aes.hint("egy","ꜣ",self.root,1500))
+        self.assertFalse(aes.hint("French","ꜣ",self.root,1500))
+        self.assertEqual(c.verify(aes.NAME,self.root)["entries"],2)
+
     def test_corrupt_source_refused(self):
         path=c._dir("greek",self.root)/"data";path.write_bytes(path.read_bytes()+b"corrupt")
         with self.assertRaises(ValueError):c.build("greek",self.root,0)

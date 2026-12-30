@@ -712,6 +712,12 @@ def interactive_attachment_packet(original, attachments, *, budget=6500, records
     if any(row['candidates'] for item in lex for row in item['terms']):
         import json
         lex_reserved=min(1200,350+len(json.dumps(lex,ensure_ascii=False)))
+    if attachment_advice_output_budget(original)>256 and lexical_language(original)=="ancient egyptian":
+        from .translation_reference_egyptian_context import hint as egyptian_context
+        for record in source_records:
+            available=min(1250,budget-len(head)-len(source)-len(tail)-lex_reserved-2)
+            support=egyptian_context("egy",record.get("content",""),scholarly_root if reference_root is None else reference_root,max_chars=available)
+            if support:source+="\n\n"+support
     # Explicit ancient-language translation uses reviewed public reference
     # material. Only fixed immutable public URLs are requested; no user input
     # is transmitted. Ordinary advice never downloads reference files.

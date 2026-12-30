@@ -732,6 +732,9 @@ def reference_question(question, root=ROOT, max_chars=4500):
     from .translation_reference_classical import hint as classical_hint
     if category in {"senses","etymology_text","forms","synonyms"}:
         wd+=classical_hint(language,term,root,max_chars=max(0,min(1500,max_chars//2-len(wd))),category=category)
+    if category in {"senses","forms"}:
+        from .translation_reference_egyptian_context import hint as egyptian_context
+        wd+=egyptian_context(language,term,root,max_chars=max(0,min(1500,max_chars//2-len(wd))))
     rows=lookup(language,term,root,5,category=category)
     if not rows and (morphology or wd):return script+morphology+wd
     if not rows:return script+" Local reference lookup: no installed matching record for this language and form. The library does not establish an answer; distinguish any model knowledge from sourced evidence."

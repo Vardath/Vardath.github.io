@@ -99,6 +99,9 @@ def _pali_grammar_entries(path):
 def _entries(path,fmt,lang):
     if fmt=="pali-grammar":
         yield from _pali_grammar_entries(path)
+    elif fmt=="aes-context":
+        from .translation_reference_egyptian_context import entries
+        yield from entries(path)
     elif fmt=="aed-lexicon":
         for _,e in ET.iterparse(path,events=["end"]):
             if _tag(e)!="entry":continue
@@ -311,7 +314,7 @@ def lookup(language,term,root=ROOT,limit=6):
         except ValueError:return []
     cap=max(1,min(20,limit));by_source=[]
     for name,spec in sources().items():
-        if spec["format"]=="pali-grammar":continue # explicit grammatical evidence only
+        if spec["format"] in {"pali-grammar","aes-context"}:continue # separate contextual/grammatical evidence
         if code!=spec["language"] and not (spec["language"]=="he-arc" and code in {"he","arc"}):continue
         db=_open(name,root)
         if db is None:continue

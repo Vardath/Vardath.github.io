@@ -343,3 +343,23 @@ contextual example budget is reserved before other reference material
 can consume it. These examples are fallible community translations of
 different sentences, not automatically correct translations of the
 owner's sentence.
+
+### Complete Ancient Egyptian contextual sentence archive
+
+The published [Ancient Egyptian Sentences (AES)](https://github.com/simondschweitzer/aes)
+corpus is pinned to revision `35276d2527cca1a055e31ed5f6683e777717170f`,
+CC BY-SA 4.0, with the source editor credits and schema retained. All 16
+published JSON corpus files are included, not a subset of examples. The
+development import verified 101,796 sentences (100,633 with an editor's
+translation), 815,026 annotated tokens, 241,414 tokens with complete
+publisher-encoded hieroglyphic writing, and 4,121,005 exact lookup links.
+The 358,866,273-byte original source collection remains intact; the compressed
+SQLite index was 302,174,208 bytes. The second relANNIS encoding duplicates
+the same corpus and is not downloaded. Each source has pinned byte length
+and SHA-256. Exact Egyptian surface forms, lemmas, lemma/token/sentence IDs,
+case-sensitive MdC, and complete publisher sign strings are independently
+searchable. Unordered sign inventories are retained but not treated as complete
+spellings. Contextual examples separately label editor translations (not
+presumed to be English), text/date/editor metadata, and grammatical
+annotations. Decipherment, damaged signs and meanings in unfamiliar sentences
+remain uncertain. No evidence from evaluation answer files is imported.

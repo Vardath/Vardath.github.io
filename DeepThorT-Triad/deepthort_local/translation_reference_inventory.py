@@ -64,12 +64,19 @@ def coverage(root=ROOT):
     result['classical']={}
     for name,spec in classical.sources().items():
         item=_query(classical._open,(name,root),'SELECT file,COUNT(*) FROM entries GROUP BY file ORDER BY file',('file','records'))
-        category={'pali-grammar':'grammar','slp1-thesaurus':'synonym-group source verse'}.get(spec['format'],'lexical article')
+        category={'pali-grammar':'grammar','slp1-thesaurus':'synonym-group source verse','aes-context':'editor-annotated sentence'}.get(spec['format'],'lexical article')
         for row in item['rows']:row.update(language=spec['language'],category=category)
         item.update(language=spec['language'],category=category)
         if spec["format"]=="aed-lexicon":
             item["gloss_languages"]=_query(classical._open,(name,root),
                 "SELECT substr(term,5,instr(substr(term,5),':')-1),COUNT(*) FROM mentions WHERE term LIKE 'aed:%' GROUP BY 1",
                 ("definition_language","reverse_gloss_links"))["rows"]
+        if spec["format"]=="aes-context":
+            item["annotations"]=_query(classical._open,(name,root),
+                """SELECT SUM(json_extract(gloss,'$.token_count')),
+                    SUM(json_extract(gloss,'$.complete_hieroglyph_tokens')),
+                    SUM(json_extract(gloss,'$.has_editor_translation')) FROM entries""",
+                ("tokens","complete_hieroglyph_tokens","editor_translated_sentences"))["rows"]
+            item["lookup_links"]=_query(classical._open,(name,root),"SELECT COUNT(*) FROM mentions",("links",))["rows"]
         result['classical'][name]=item
     return result
