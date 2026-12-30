@@ -1,0 +1,37 @@
+{
+  "revision": "878e5a55627048c6ed414a7b23739fe2385bd723",
+  "files": {
+    "CITATION.bib": {
+      "bytes": 1569,
+      "sha256": "f89d4b31df90adf554919d88808c7ea5beb4f6b9170dc483f3635b2a16e2f2af"
+    },
+    "DATA_LICENSE": {
+      "bytes": 20131,
+      "sha256": "7abe19ec9bb73b36141b999b861d24ad855e808bafe0f81e84cce28556f6c297"
+    },
+    "DATA_STATEMENT.md": {
+      "bytes": 2183,
+      "sha256": "78c2735654668221316745076ddbced4a13866cf32aeabd41e674de3d0b5982a"
+    },
+    "README.md": {
+      "bytes": 3391,
+      "sha256": "f5c0c418c1b21cf9c77042c0212f667f03c644428510edf97aae6665c3d8fb11"
+    },
+    "data/split_etymdb/etymdb_links_index.csv": {
+      "bytes": 1685116,
+      "sha256": "eb8276477487a4134911aa65fff1742544d14659db84d5c0e664098d3f442f3d"
+    },
+    "data/split_etymdb/etymdb_links_info.csv": {
+      "bytes": 13580595,
+      "sha256": "d7c91df0e4fdc549ad26208ea99a7c881603dcd9cbc6b80d6200b0fed9363c10"
+    },
+    "data/split_etymdb/etymdb_not_links_index.csv": {
+      "bytes": 71903996,
+      "sha256": "ccf44d29adfe20a75c7028dc2596476687f64dc7412b5d6167f88801066c6a9e"
+    },
+    "data/split_etymdb/etymdb_values.csv": {
+      "bytes": 58323401,
+      "sha256": "cad152fb7d903d2b23a3c462416d7a5177ca1aa337c5f4725bf4ca0538829f54"
+    }
+  }
+}

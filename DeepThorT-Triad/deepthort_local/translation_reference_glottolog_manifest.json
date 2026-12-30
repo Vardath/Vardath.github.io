@@ -1,0 +1,65 @@
+{
+  "revision": "072ca0d0410039fb8b779be8fc165bac575d2cda",
+  "files": {
+    "LICENSE": {
+      "sha256": "945fbcb37deca05bccd7c3ca0e261679f1f5373515504fdbad68f6f3cf6f49b9",
+      "bytes": 18652
+    },
+    "README.md": {
+      "sha256": "78ee2a66468569161715dcd471615f44c7797c100998d37f9f9c39c4532b7c52",
+      "bytes": 3073
+    },
+    "cldf/.gitattributes": {
+      "sha256": "9ebfe081d56a414fc1008021d455e31c22068e671f88938c3c3f90fbbe80227b",
+      "bytes": 19
+    },
+    "cldf/README.md": {
+      "sha256": "37da211a5123b2fca589eb2e45a1075e6e2673d4adff93b6ab5486728a1b47c2",
+      "bytes": 12163
+    },
+    "cldf/classification.nex": {
+      "sha256": "edd0c316f1e9e898f5e7cd4f9ce940116eec529f7397dde22aeca59011a4f131",
+      "bytes": 157445
+    },
+    "cldf/cldf-metadata.json": {
+      "sha256": "32f6f8f3b09e1e29491293c7575283d15ec52c3e617368f9fefab564deb42649",
+      "bytes": 26765
+    },
+    "cldf/codes.csv": {
+      "sha256": "cc0712ee71d5f7e6a51cec0da687b7fb9bc09d96d6b71ed1d938a9de3cf7ca4d",
+      "bytes": 1901
+    },
+    "cldf/languages.csv": {
+      "sha256": "0a386d9dd97018eb08a227caa4b6a9a7a1bea4b6cc9a0c0c5745174b1db5e12f",
+      "bytes": 2504195
+    },
+    "cldf/media.csv": {
+      "sha256": "9e1b8e53179b01345b9f1bcbab39cb9aed9ada58b5ee9ee46532c13fa9e52ecb",
+      "bytes": 106
+    },
+    "cldf/names.csv": {
+      "sha256": "5b7a414352daabaa2bbf72cce59c497c471cc1c258633fc98f250440653fb877",
+      "bytes": 4457904
+    },
+    "cldf/parameters.csv": {
+      "sha256": "53182a53f575b994d080d89569953defc3fda966627e7128d2ab1c3b467761db",
+      "bytes": 2431
+    },
+    "cldf/requirements.txt": {
+      "sha256": "690e41bbe548ff2bf30b1d55dede1aa4b29259b618cb6cea64e7d39de3a30227",
+      "bytes": 1212
+    },
+    "cldf/sources.bib.zip": {
+      "sha256": "9c068510119e095fd9119f6df765fc14203822f521021483ae50fad1bdb2aed2",
+      "bytes": 41502556
+    },
+    "cldf/trees.csv": {
+      "sha256": "6f8a52481e6d6dac7d2e02a3e299d5db9bac77f8abe866e0defcb8fa917c1bd5",
+      "bytes": 25855
+    },
+    "cldf/values.csv": {
+      "sha256": "b36311bf43abb73e86921f3fa96a08c64008a854152e3e26a259dffb2da689e6",
+      "bytes": 21592441
+    }
+  }
+}

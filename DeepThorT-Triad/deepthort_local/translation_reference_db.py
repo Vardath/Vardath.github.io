@@ -293,6 +293,9 @@ def lookup(code, form, root=ROOT, limit=8, *, category=None):
     if category=="sounds":
         from .translation_reference_wikipron import lookup as pronunciation_lookup
         result.extend(pronunciation_lookup(code if re.fullmatch(r"[a-z]{2,3}",code) else target_reference_code(code),form,root,limit))
+    if category=="etymology_text":
+        from .translation_reference_etymdb import lookup as etymdb_lookup
+        result.extend(etymdb_lookup(code,form,root,limit))
     if category in ("senses","synonyms","antonyms","etymology_text","forms") or (category is None and len(result)<limit):
         from .translation_reference_conceptnet import lookup as conceptnet_lookup
         result.extend(conceptnet_lookup(code,form,root,limit if category else limit-len(result)))
@@ -311,7 +314,7 @@ def lookup(code, form, root=ROOT, limit=8, *, category=None):
     if category:
         def score(row):
             d=row["data"]
-            present=bool(d.get(category)) or any(isinstance(x,dict) and x.get(category) for x in d.get("senses",[]))
+            present=bool(d.get(category)) or (category=="etymology_text" and bool(d.get("etymology_links"))) or any(isinstance(x,dict) and x.get(category) for x in d.get("senses",[]))
             return (int(present),int(key(row["head"])==key(form)) if category=="senses" else 0,int(bool(d.get("senses"))),sum(bool(d.get(k)) for k in ("forms","sounds","etymology_text","synonyms","antonyms","related","translations")))
         result.sort(key=score,reverse=True)
     return result[:limit]
@@ -624,6 +627,10 @@ def reference_question(question, root=ROOT, max_chars=4500):
     Quoted word/phrase is required to avoid interpreting arbitrary chat as a
     lookup. Unknown/missing data is reported rather than silently fabricated.
     """
+    from .translation_reference_glottolog import question as catalogue_question
+    try:catalogue=catalogue_question(question,root,max_chars)
+    except (sqlite3.Error,ValueError,OSError,TypeError,KeyError):catalogue=""
+    if catalogue:return catalogue
     from .translation_reference_phonology import question as phonology_question
     try:phonology=phonology_question(question,root,max_chars)
     except (sqlite3.Error,ValueError,OSError,TypeError,KeyError):phonology=""
@@ -710,6 +717,9 @@ def reference_question(question, root=ROOT, max_chars=4500):
     from .translation_reference_cldf import hint as comparative_hint
     if category in {"senses","etymology_text","sounds"}:
         wd+=comparative_hint(language,term,root,max_chars=max(0,min(1000,max_chars//2-len(wd))))
+    if category=="etymology_text":
+        from .translation_reference_etymdb import hint as etymdb_hint
+        wd+=etymdb_hint(language,term,root,max_chars=max(0,min(1800,max_chars//2-len(wd))))
     from .translation_reference_classical import hint as classical_hint
     if category in {"senses","etymology_text","forms"}:
         wd+=classical_hint(language,term,root,max_chars=max(0,min(1500,max_chars//2-len(wd))),category=category)
@@ -835,10 +845,12 @@ def install_receipt(downloaded):
     from .translation_reference_thesaurus import SOURCE as thesaurus_source
     from .translation_reference_conceptnet import SOURCE as conceptnet_source
     from .translation_reference_wikipron import SOURCE as wikipron_source
+    from .translation_reference_etymdb import SOURCE as etymdb_source
+    from .translation_reference_glottolog import SOURCE as glottolog_source
     from .translation_reference_dictionaria import sources as dictionaria_sources
     from .translation_reference_scripts import FILES as script_sources
     from .translation_reference_phonology import FILES as phonology_sources
-    return {"pair":PACK,"manifest_sha256":MANIFEST_SHA256,"packs":len(packs()),"grammar_revision":grammar_revision,"grambank_revision":grambank_revision,"cldf_revisions":{k:v["revision"] for k,v in cldf_sources().items()},"classical_revisions":{k:v["revision"] for k,v in classical_sources().items()},"freedict_revisions":{k:v["sha256"] for k,v in freedict_sources().items()},"cldr_sources":{k:v["sha256"] for k,v in cldr_sources.items()},"apertium_sources":{k:v["sha256"] for k,v in apertium_sources().items()},"giella_sources":{k:v["sha256"] for k,v in giella_sources().items()},"syntax_sources":{k:v["sha256"] for k,v in syntax_sources.items()},"parallel_sources":{k:v["sha256"] for k,v in parallel_sources.items()},"thesaurus_sha256":thesaurus_source["sha256"],"conceptnet_sha256":conceptnet_source["sha256"],"wikipron_sha256":wikipron_source["sha256"],"dictionaria_revisions":{k:v["revision"] for k,v in dictionaria_sources().items()},"unihan_sha256":script_sources["Unihan.zip"][1],"phoible_sha256":phonology_sources["phoible.csv"][1],"downloaded":downloaded}
+    return {"pair":PACK,"manifest_sha256":MANIFEST_SHA256,"packs":len(packs()),"grammar_revision":grammar_revision,"grambank_revision":grambank_revision,"cldf_revisions":{k:v["revision"] for k,v in cldf_sources().items()},"classical_revisions":{k:v["revision"] for k,v in classical_sources().items()},"freedict_revisions":{k:v["sha256"] for k,v in freedict_sources().items()},"cldr_sources":{k:v["sha256"] for k,v in cldr_sources.items()},"apertium_sources":{k:v["sha256"] for k,v in apertium_sources().items()},"giella_sources":{k:v["sha256"] for k,v in giella_sources().items()},"syntax_sources":{k:v["sha256"] for k,v in syntax_sources.items()},"parallel_sources":{k:v["sha256"] for k,v in parallel_sources.items()},"thesaurus_sha256":thesaurus_source["sha256"],"conceptnet_sha256":conceptnet_source["sha256"],"wikipron_sha256":wikipron_source["sha256"],"etymdb_revision":etymdb_source["revision"],"glottolog_revision":glottolog_source["revision"],"dictionaria_revisions":{k:v["revision"] for k,v in dictionaria_sources().items()},"unihan_sha256":script_sources["Unihan.zip"][1],"phoible_sha256":phonology_sources["phoible.csv"][1],"downloaded":downloaded}
 
 
 def main():
@@ -903,6 +915,10 @@ def setup_components(app_root):
     starter=starter and wikipron.ready(root)
     from . import translation_reference_dictionaria as dictionaria
     starter=starter and dictionaria.ready(root)
+    from . import translation_reference_etymdb as etymdb
+    starter=starter and etymdb.ready(root)
+    from . import translation_reference_glottolog as glottolog
+    starter=starter and glottolog.ready(root)
     from . import translation_reference_phonology as phonology
     db=phonology._open(root)
     if db is None or not all(present(root/"phonology-phoible"/n) for n in phonology.FILES):starter=False

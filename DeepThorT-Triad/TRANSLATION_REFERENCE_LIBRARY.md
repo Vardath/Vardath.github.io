@@ -256,3 +256,25 @@ The media files themselves are not part of this lexical index; their IDs are
 retained. Definition language is separately recorded; no Spanish sense is
 treated as an English translation. Exact reverse English glosses are advisory
 candidates, not automatic sentence translations.
+
+### EtymDB 2.1 historical lexical relationships
+
+The full [EtymDB 2.1 data](https://almanach.inria.fr/software_and_resources/EtymDB-en.html)
+(CC BY-SA 4.0) is pinned to the publisher's repository revision
+`878e5a55627048c6ed414a7b23739fe2385bd723`. The verified development
+index contains 1,885,106 lexical records in 2,536 language codes,
+724,906 explicitly typed relationships, and 79,711 multi-parent groups.
+Five malformed/empty headword records and one empty parent group remain in
+the source but are not promoted as lookup evidence. Distinct glosses,
+original sense identifiers and multi-parent groupings are preserved.
+EtymDB is automatically extracted from Wiktionary, not a guarantee that an
+asserted historical relationship is correct. Queries show candidate
+inheritance, borrowing, cognacy and derivation evidence with provenance;
+they do not use phonetic resemblance as proof of linguistic origin.
+The original data, source statement, licensing and citation remain present
+in the local installation. Cite Fourrier and Sagot (2020),
+https://aclanthology.org/2020.lrec-1.392, and original Wiktionary contributors.
+
+### Glottolog 5.3
+
+The complete published CLDF snapshot (CC BY 4.0, DOI 10.5281/zenodo.18840967) includes 27,177 languoids (8,618 language-level, 13,706 dialect-level and 4,853 family-level records), 120,216 alternative names, 144,887 catalogue observations, original bibliography and classification files. The offline catalogue identifies language names, aliases and varieties; it is **not** evidence of translation coverage. The installed coverage audit exposes these identifiers separately from actual lexical records.
