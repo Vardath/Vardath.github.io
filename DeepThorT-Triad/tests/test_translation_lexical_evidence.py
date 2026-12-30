@@ -23,11 +23,13 @@ class LexicalEvidenceTests(unittest.TestCase):
              'We must collect the crates from the warehouse.',
              'We must unload the crates at the warehouse.'),
             ('Sy sal die pakkie by die kantoor aflaai.',
-             'She will pick up the package from the office.',
+             'She will pick up the package at the office.',
              'She will drop off the package at the office.'),
         ]:
             self.assertTrue(lexical_conflicts(source,wrong,'English',af))
             self.assertFalse(lexical_conflicts(source,right,'English',af))
+        self.assertFalse(lexical_conflicts('Ons moet die kratte by die pakhuis afhaal.',
+            'We must pick up the crates at the warehouse.','English',af))
         self.assertFalse(lexical_conflicts('Ons moet die kratte by die pakhuis oplaai.',
             'We must pick up the crates from the warehouse.','English',af))
         self.assertFalse(lexical_conflicts('Sy moet die pakkie by die kantoor aflaai en die brief afhaal.',

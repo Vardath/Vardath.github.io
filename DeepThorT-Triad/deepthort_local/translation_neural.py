@@ -157,8 +157,26 @@ def available(base,pack,language,source,*,source_context=None):
     if len(evidence)>1 and dst in evidence:return None
     src=normalize(pack,evidence[0])
     return src if src in codes(pack) and src!=dst else None
-def _infer_hymt(model,tokenizer,src,dst,text):
-    prompt=f'Translate the following {NAMES.get(src,src)} text into {NAMES.get(dst,dst)}. Preserve every fact, name, relationship, number, negation, and sentence meaning. Return only the translation.\n{text}'
+def specialist_terminology(source,src,dst):
+    # Contextual lexical sense only, not a complete sentence translation.
+    # S.J. du Toit, Patriot woordeboek (1902), entry Aflaai: unload.
+    # https://www.dbnl.org/tekst/toit001patr01_01/toit001patr01_01_0004.php
+    # Western Cape Agricultural Dictionary, third edition, entry aflaai:
+    # offload. Avoid digital downloads, quotations and mixed pickup verbs.
+    if src!='af' or dst!='en' or len(source)>2600:return ()
+    if re.search(r'[“”«»"`]|\b(?:aanhaling|woord|betekenis|lêer|lêers|internet|webwerf|aanlyn|rekenaar|afhaal|oplaai|ophaal|opraap|gehaal|laai op|haal af|haal op)\b',source,re.I):
+        return ()
+    if re.search(r'\b(?:kratte?|bokse?|pakk(?:ie|ies|ette?)|goedere|vrag|houers?|sakke?|kiste?|tasse?|palette?)\b',source,re.I) and re.search(r'\bby\s+[^.!?;]{1,65}\baflaai\b',source,re.I):
+        return (('aflaai','unload / drop off'),)
+    return ()
+
+def terminology_identity(terms):
+    return hashlib.sha256(json.dumps(terms,ensure_ascii=True,separators=(',',':')).encode()).hexdigest()
+
+def _infer_hymt(model,tokenizer,src,dst,text,*,terms=()):
+    # Hy-MT3 model card's native terminology-conditioning format.
+    prefix=('Reference the following translations:\n'+''.join(f'{a} translates to {b}\n' for a,b in terms)+'\n') if terms else ''
+    prompt=prefix+f'Translate the following {NAMES.get(src,src)} text into {NAMES.get(dst,dst)}. Preserve every fact, name, relationship, number, negation, and sentence meaning. Return only the translation.\n{text}'
     messages=[{'role':'user','content':prompt}]
     inputs=tokenizer.apply_chat_template(messages,tokenize=True,add_generation_prompt=True,return_tensors='pt',return_dict=True)
     result=model.generate(**inputs,max_new_tokens=768,do_sample=False)
@@ -180,6 +198,7 @@ def translate_local(base,pack,language,source,*,source_context=None):
     from deepthort_local.translation_calendar_evidence import normalize_specialist_source,normalized_source_identity
     normalized=normalize_specialist_source(source,src,dst) if len(evidence)==1 else source
     normalization=normalized_source_identity(source,src,dst) if normalized!=source else {}
+    terms=specialist_terminology(source,src,dst) if pack=='hymt3' and len(evidence)==1 else ()
     _set_stage("model_load")
     import torch
     with torch.inference_mode():
@@ -188,7 +207,7 @@ def translate_local(base,pack,language,source,*,source_context=None):
             tokenizer=AutoTokenizer.from_pretrained(path,local_files_only=True,trust_remote_code=False)
             model=AutoModelForCausalLM.from_pretrained(path,local_files_only=True,trust_remote_code=False,use_safetensors=True,dtype=torch.bfloat16,device_map='cpu').eval()
             _set_stage("forward")
-            draft=_infer_hymt(model,tokenizer,src,dst,normalized)
+            draft=_infer_hymt(model,tokenizer,src,dst,normalized,**({"terms":terms} if terms else {}))
             _set_stage("reverse")
             back=_infer_hymt(model,tokenizer,dst,src,draft)
         else:
@@ -203,7 +222,7 @@ def translate_local(base,pack,language,source,*,source_context=None):
     _set_stage('receipt')
     receipt=install_receipt(pack,False);receipt.pop('downloaded')
     receipt.update(draft=draft,roundtrip=back,source_sha256=hashlib.sha256(source.encode()).hexdigest(),
-        **normalization,source_language=src,source_language_candidates=[src,*evidence[1:]],**({'source_context_sha256':context_hash} if context_hash else {}),target_language=language,backend=pack+' offline Transformers CPU',human_reviewed=False)
+        **normalization,**({"terminology_sha256":terminology_identity(terms)} if terms else {}),source_language=src,source_language_candidates=[src,*evidence[1:]],**({'source_context_sha256':context_hash} if context_hash else {}),target_language=language,backend=pack+' offline Transformers CPU',human_reviewed=False)
     return checked(pack,receipt,language,source,source_context=source_context)
 def checked(pack,row,language,source,*,source_context=None):
     base=install_receipt(pack,False);base.pop('downloaded')
@@ -213,6 +232,11 @@ def checked(pack,row,language,source,*,source_context=None):
         required.add('normalized_source_sha256')
         if len(row.get('source_language_candidates') or [])!=1 or normalized_source_identity(source,row.get('source_language'),target(pack,language))!={'normalized_source_sha256':row['normalized_source_sha256']}:
             raise ValueError('Normalized inference source receipt mismatch')
+    if isinstance(row,dict) and 'terminology_sha256' in row:
+        required.add('terminology_sha256')
+        terms=specialist_terminology(source,row.get('source_language'),target(pack,language))
+        if pack!='hymt3' or len(row.get('source_language_candidates') or [])!=1 or not terms or terminology_identity(terms)!=row['terminology_sha256']:
+            raise ValueError('Terminology inference receipt mismatch')
     if isinstance(row,dict) and 'source_context_sha256' in row:
         required.add('source_context_sha256')
         if not isinstance(source_context,str) or not 1<=len(source_context)<=420 or source not in source_context or row['source_context_sha256']!=hashlib.sha256(source_context.encode('utf8')).hexdigest():raise ValueError('Contextual language evidence mismatch')

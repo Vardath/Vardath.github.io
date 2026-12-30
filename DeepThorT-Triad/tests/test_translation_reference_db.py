@@ -1,4 +1,5 @@
 """Reference index unit tests; these do not count as translation acceptance."""
+from contextlib import closing
 import hashlib
 import sqlite3
 import os
@@ -355,7 +356,9 @@ class RetaggedReferenceTests(TestCase):
                 self.assertEqual(ref.reverse_lookup("Proto-Indo-European","horse",root)[0]["target_form"],"*h₁éḱwos")
                 self.assertIn("Reconstructed forms",ref.reverse_lookup("proto-indo-european","horse",root)[0]["source_scope"])
                 self.assertEqual(ref.reverse_lookup("ine","horse",root),[])
-                with sqlite3.connect(root/"fixture.sqlite") as db:
+                # SQLite context transactions do not close their file handle.
+                # Windows must release it before the atomic index replacement.
+                with closing(sqlite3.connect(root/"fixture.sqlite")) as db, db:
                     db.execute("DELETE FROM metadata WHERE k='name_reverse_index'")
                     db.execute("DELETE FROM reverse_gloss")
                 with patch.object(ref,"acquire",side_effect=AssertionError("No re-download")):

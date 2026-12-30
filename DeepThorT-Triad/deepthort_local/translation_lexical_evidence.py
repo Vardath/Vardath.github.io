@@ -111,9 +111,9 @@ def lexical_conflicts(source,target,language,receipt,*,context=None):
             # entry aflaai), while oplaai can denote picking up (FreeDict
             # afr-eng 0.2.2, pinned source archive). Only flag a reversal
             # when a local place is marked by and no other pickup verb
-            # licenses the target's from-direction in the same span.
+            # licenses the target's pickup direction in the same span.
             if find(r'\bby\s+[^.!?;]{1,65}\baflaai\b',source):
-                contradiction(r'\baflaai\b',r'\b(?:pick(?:s|ed|ing)?\s+up|collect(?:s|ed|ing)?|fetch(?:es|ed|ing)?)\b[^.!?;]{0,70}\bfrom\b',
+                contradiction(r'\baflaai\b',r'\b(?:pick(?:s|ed|ing)?\s+up|collect(?:s|ed|ing)?|fetch(?:es|ed|ing)?)\b[^.!?;]{0,70}\b(?:at|from)\b',
                               'unloading at a place is not picking up from that place',
                               except_source=r'\b(?:oplaai|opgelaai|afhaal|afgehaal|ophaal|opgehaal|gaan haal|gehaal|laai op|haal af|haal op)\b',except_context=False)
         elif code=='is':

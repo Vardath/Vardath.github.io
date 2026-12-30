@@ -1488,6 +1488,8 @@ def _review_specialist_draft(client,session,language,source,result,cancelled,*,s
                     +result['archive_sha256']+'); original draft SHA-256 '+raw_hash+'. ')
     if result.get('normalized_source_sha256'):
         provenance+='Unambiguous clock normalization for inference only; original source retained, normalized input SHA-256 '+result['normalized_source_sha256']+'. '
+    if result.get('terminology_sha256'):
+        provenance+='Source-conditioned dictionary terminology for specialist inference; evidence SHA-256 '+result['terminology_sha256']+'. '
     if result.get('source_context_sha256'):
         provenance+='Source language is a contextual candidate, not certain; same-document evidence SHA-256 '+result['source_context_sha256']+'. '
     from .translation_modern_morphology import evidence_for_specialist,review_hint as grammar_review_hint

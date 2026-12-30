@@ -119,6 +119,43 @@ else:
         self.assertEqual(receipt['source_sha256'],hashlib.sha256(source.encode()).hexdigest())
         self.assertEqual(receipt['normalized_source_sha256'],hashlib.sha256(b'Leave at 20:25.').hexdigest())
 
+    def test_contextual_terminology_is_source_grounded_not_answer_text(self):
+        source='Die afleweringsman moet die sakke by die skool aflaai.'
+        terms=n.specialist_terminology(source,'af','en')
+        self.assertEqual(terms,(('aflaai','unload / drop off'),))
+        for ambiguous in ('Laai die lêer by die webwerf aflaai.',
+                          'Sy moet die sakke by die skool aflaai en haar brief afhaal.',
+                          'Wat beteken die woord "aflaai"?',
+                          'Ons moet die sakke by die skool afhaal.'):
+            self.assertFalse(n.specialist_terminology(ambiguous,'af','en'))
+        self.assertFalse(n.specialist_terminology(source,'af','de'))
+        row=n.install_receipt('hymt3',False);row.pop('downloaded')
+        row.update(draft='The delivery driver must unload the bags at the school.',
+                   roundtrip=source,source_sha256=hashlib.sha256(source.encode()).hexdigest(),
+                   source_language='af',source_language_candidates=['af'],target_language='English',
+                   backend='hymt3 offline Transformers CPU',human_reviewed=False,
+                   terminology_sha256=n.terminology_identity(terms))
+        self.assertEqual(n.checked('hymt3',row,'English',source),row)
+        with self.assertRaises(ValueError):
+            n.checked('hymt3',dict(row,terminology_sha256='wrong'),'English',source)
+
+    def test_native_backend_receives_terminology_only_in_forward_pass(self):
+        import types,sys
+        from contextlib import nullcontext
+        source='Die vragmotor moet die bokse by die hawe aflaai.'
+        fake_torch=types.SimpleNamespace(inference_mode=nullcontext,bfloat16=object())
+        model=Mock();model.eval.return_value=model
+        fake_transformers=types.SimpleNamespace(AutoTokenizer=Mock(),AutoModelForCausalLM=Mock())
+        fake_transformers.AutoModelForCausalLM.from_pretrained.return_value=model
+        with patch.dict(sys.modules,{'torch':fake_torch,'transformers':fake_transformers}), \
+             patch.object(n,'available',return_value='af'),patch.object(n,'verify',return_value='local'), \
+             patch.object(n,'_runtime'),patch.object(n.broad,'contextual_source_evidence',return_value=(('af',),None)), \
+             patch.object(n,'_infer_hymt',side_effect=['native draft',source]) as infer:
+            receipt=n.translate_local('.', 'hymt3','English',source)
+        self.assertEqual(infer.call_args_list[0].kwargs,{'terms':(('aflaai','unload / drop off'),)})
+        self.assertEqual(infer.call_args_list[1].kwargs,{})
+        self.assertEqual(receipt['terminology_sha256'],n.terminology_identity((('aflaai','unload / drop off'),)))
+
     def test_native_failure_diagnostic_does_not_expose_input(self):
         with patch.object(n, "_STAGE","forward"):
             marker=n._error_marker(ValueError("private source text"))
