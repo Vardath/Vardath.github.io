@@ -246,6 +246,15 @@ class CalendarEvidenceTests(unittest.TestCase):
                 self.assertIn(clock,review_hint(source,'English',r))
         self.assertFalse(clock_relation_mentions('ตีสามครั้ง','th'))
 
+    def test_explicit_daypart_cannot_be_removed_by_hyphenated_clock(self):
+        r={'pair':'hymt3','source_language_candidates':['th']}
+        source='พบกันหลังสองทุ่มครึ่ง'
+        self.assertFalse(conflict(source,'Meet after half-past eight in the evening.','English',r))
+        self.assertFalse(conflict(source,'Meet after 20:30.','English',r))
+        self.assertTrue(conflict(source,'Meet after half-past eight.','English',r))
+        self.assertTrue(conflict(source,'Meet after 8:30 a.m.','English',r))
+        self.assertFalse(conflict('พบกันก่อนเจ็ดโมงเช้า','Meet before 07:00.','English',r))
+
     def test_multiple_explicit_clock_constraints(self):
         r={'pair':'hymt3','source_language_candidates':['th']}
         source='พบกันก่อนเก้าโมงเช้า โทรหาฉันหลังสามทุ่มครึ่ง'

@@ -21,7 +21,9 @@ STAGES=(('compose','multimedia',()),('verify','host',('compose',)))
 def eligible(row):
     if not row or ('discussion_chat' in row.keys() and row['discussion_chat']) or row['mode']!='chat' or not (is_midi_request(row['prompt']) or is_team_request(row['prompt'])):
         return False
-    try:return len(row['prompt'])<=1400 and json.loads(row['attachments'])==[]
+    try:
+        from .book_translation import inline_request
+        return len(row['prompt'])<=1400 and json.loads(row['attachments'])==[] and inline_request(row['prompt']) is None
     except (ValueError,TypeError,KeyError):return False
 
 def binding(row):
@@ -123,11 +125,14 @@ class DelegationStore:
     @staticmethod
     def translation_turn(row):
         """Only explicit local document/book translations; not discussion or analysis."""
-        from .book_translation import requested
+        from .book_translation import requested,inline_request
         from .book_library import intent
-        if row['mode']!='chat' or row.get('discussion_chat') or not requested(row['prompt']):
+        if row['mode']!='chat' or not requested(row['prompt']):
             return False
-        return intent(row['prompt'],json.loads(row.get('attachments') or '[]'))
+        attachments=json.loads(row.get('attachments') or '[]')
+        if not attachments and inline_request(row['prompt']):
+            return True
+        return not row.get('discussion_chat') and intent(row['prompt'],attachments)
 
     def next_translation(self,*,priority=None):
         """Dedicated translation work may run beside independent project jobs."""

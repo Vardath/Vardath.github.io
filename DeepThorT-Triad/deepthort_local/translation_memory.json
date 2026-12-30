@@ -720,6 +720,14 @@
       {
         "pattern": "(?<!\\w)(?:przed|po|do|od|w|we)\\s+(?:poniedziałk\\w*|wtork\\w*|środ[ąyaęz]\\w*|czwartk\\w*|piątk\\w*|sobot\\w*|niedziel\\w*)(?!\\w)",
         "cue": "Polish weekday nouns take grammatical cases after prepositions. Identify the underlying weekday and retain the temporal relation, rather than translating the inflected form as a different common object. Verified using the Polish Academy of Sciences WSJP weekday entries."
+      },
+      {
+        "pattern": "(?<!\\w)(?:oddaj\\w*|odda(?:ć|ł\\w*|m|sz|ją)|oddawa\\w*)(?!\\w)",
+        "cue": "Polish oddać/oddawać may mean giving back previously held property or delivering an intended object. In a return-of-property context preserve the return sense, not a generic gift. Reference: https://wsjp.pl/haslo/podglad/4124/oddac/5148500/pozyczke"
+      },
+      {
+        "pattern": "(?<!\\w)rachun(?:ek|k\\w*)(?!\\w)",
+        "cue": "Polish rachunek is polysemous: a bill for payment, a written statement/account, or a calculation. Use context and preserve ambiguity when the sense cannot be established. Reference: https://wsjp.pl/haslo/podglad/21388/rachunek/4552790/naleznosc-do-zaplacenia"
       }
     ],
     "my": [
@@ -737,11 +745,17 @@
       },
       {
         "pattern": "ထီး",
-        "cue": "In ordinary object contexts ထီး is an umbrella; check compounds and classifiers rather than equating it with bedding. Reference: Myanmar Language Commission, Myanmar-English Dictionary (1993), headword ထီး."
+        "cue": "In ordinary object contexts ထီး is an umbrella or parasol; check compounds and classifiers rather than replacing it with bedding, clothing or unrelated handheld implements. Reference: Myanmar Language Commission, Myanmar-English Dictionary (1993), headword ထီး."
       },
       {
         "pattern": "စောင်",
         "cue": "In bedding contexts စောင် denotes a blanket; it also has unrelated contextual uses. Check compounds and classifiers before choosing a sense. Reference: Myanmar Language Commission, Myanmar-English Dictionary (1993), headword စောင်."
+      }
+    ],
+    "ga": [
+      {
+        "pattern": "(?<!\\w)c[h]?ófra(?:í|ch)?(?!\\w)",
+        "cue": "Irish cófra and its lenited form chófra refer to an enclosed chest, coffer or cupboard; choose the sense from context, rather than replacing it with an open rack based on the object being stored. Reference: https://www.teanglann.ie/en/fgb/c%C3%B3fra"
       }
     ]
   },
@@ -814,7 +828,8 @@
       "When no trustworthy source language can be selected, consult the written language evidence, declared source language if supplied, and available specialist coverage; do not guess the language or invent new nouns.",
       "On interrupted long-document translation, retain source hash, passage index, target and model identity with each completed exchange; reuse the exact completed item on resume rather than re-executing it, and verify source and the saved native output before continuing.",
       "When writing an indexed side-by-side report, preserve exact source line boundaries and characters, including on Windows. In multi-sentence review each candidate must address the same source span, not an adjacent sentence.",
-      "Treat a numeric-normalized inference input as a separate derived source, never overwrite the original. Preserve clock hours, minutes and AM/PM, distinguish elapsed durations and deadlines, and retain source-to-candidate provenance. A fluent reverse does not establish target-language readability."
+      "Treat a numeric-normalized inference input as a separate derived source, never overwrite the original. Preserve clock hours, minutes and AM/PM, distinguish elapsed durations and deadlines, and retain source-to-candidate provenance. A fluent reverse does not establish target-language readability.",
+      "If accumulated reference evidence exhausts a local review window, retry the same exact source and candidates with compact source-matched lexical cues and direct dictionary entries. Never truncate quoted source or target text, or relax semantic guards to fit the context."
     ],
     "target.indonesian": [
       "Use established natural Indonesian occupational terms and concrete plumbing vocabulary. Do not translate a leak as a quality of fatness or replace a professional title with a generic person.",
@@ -1028,7 +1043,11 @@
       "Dailidė is singular nominative, dailidės is plural nominative or singular genitive; do not approve dailidės as a singular direct subject. Bread rolls are bandelės, not sausainiai (cookies); a tray is padėklas, not lėkštė (plate). A single completed past action is not the habitual past in -davo."
     ],
     "modern.ga-english": [
-      "Irish initial mutation and grammatical name inflection can alter the written form of a person’s name. Recover the source nominative when attested rather than anglicizing it without request. Capitalized greetings, weekday words and sentence-initial verbs are not automatically personal names."
+      "Irish initial mutation and grammatical name inflection can alter the written form of a person’s name. Recover the source nominative when attested rather than anglicizing it without request. Capitalized greetings, weekday words and sentence-initial verbs are not automatically personal names.",
+      "Preserve Irish personal-name diacritics where the base name can be established; grammatical lenition does not authorize stripping the fada or Anglicising an attested original name."
+    ],
+    "modern.th-english": [
+      "Thai clock words and explicit periods carry exact daypart information. Preserve the period in English or give an unambiguous 24-hour time; do not render an explicit evening hour with an unqualified twelve-hour clock. Hyphenation of half-past must not hide a missing AM/PM distinction."
     ],
     "modern.lt-english": [
       "Distinguish an envelope (vokas, inflected voko etc.) from a box (dėžė). Preserve explicit negation, deadline and preposition, and interpret half-hour expressions relative to the next hour, not as that exact hour."

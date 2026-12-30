@@ -77,6 +77,16 @@ class TranslationHandlingTests(unittest.TestCase):
         self.assertIn("spaces do not reliably",hint)
         self.assertNotIn("noon/midday",book._lexical_review_hint("မွန်းတည့်ချိန်မှာ ထီးကိုယူပါ။", {"source_language":"th"}, target="English"))
 
+    def test_new_storage_and_return_senses_are_source_bound(self):
+        self.assertIn("enclosed chest",book._lexical_review_hint(
+            "Tá an cófra lán.",{"source_language":"ga"},target="English"))
+        self.assertIn("giving back",book._lexical_review_hint(
+            "Oddaj rower właścicielowi.",{"source_language":"pl"},target="English"))
+        self.assertIn("bill for payment",book._lexical_review_hint(
+            "Zapłaciłem za rachunek.",{"source_language":"pl"},target="English"))
+        self.assertNotIn("enclosed chest",book._lexical_review_hint(
+            "Tá an cófra lán.",{"source_language":"en"},target="English"))
+
     def test_burmese_bilingual_evidence_has_independent_budget(self):
         with patch("deepthort_local.translation_reference_classical.translation_hint",return_value="native evidence "*350),patch("deepthort_local.translation_reference_db.translation_hint",return_value=" Local reference evidence ") as lookup:
             hint=book._lexical_review_hint("စာအုပ်", {"source_language":"my"}, target="English")

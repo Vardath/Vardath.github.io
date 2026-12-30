@@ -275,6 +275,53 @@ def target_language(prompt):
     return language
 
 
+def inline_request(prompt):
+    """Recognize explicit, delimited text translation without treating chat as a command."""
+    request=TRANSLATE.match(prompt)
+    if not request:return None
+    remainder=prompt[request.end():].strip()
+    # Colon/newline separates language from the source; text before/after that
+    # boundary is never interpreted as a tool instruction.
+    match=re.fullmatch(r"(?:this\s+|the following(?:\s+text)?\s+)?(?:into|to)\s+([^:\n]+?)\s*[:\n]\s*(.+)",remainder,re.I|re.S)
+    if match:
+        language=LANGUAGES.get(" ".join(match[1].casefold().split()))
+        if language and match[2].strip():return language,match[2]
+    for opening,closing in (('"','"'),('“','”'),("‘","’"),("'","'")):
+        if not remainder.startswith(opening):continue
+        match=re.fullmatch(re.escape(opening)+r"(.+)"+re.escape(closing)+r"\s+(?:into|to)\s+(.+?)[.!?]?\s*",remainder,re.I|re.S)
+        if match:
+            language=LANGUAGES.get(" ".join(match[2].casefold().split()))
+            if language and match[1].strip():return language,match[1]
+        return None
+    # One unquoted word can also be direct text. Ambiguous works, file
+    # names and multiword references remain in the normal conversation path.
+    if match:=re.fullmatch(r"([^\W\d_]+)\s+(?:into|to)\s+(.+?)[.!?]?\s*",remainder,re.I|re.S):
+        language=LANGUAGES.get(" ".join(match[2].casefold().split()))
+        source=match[1]
+        if language and source.casefold() not in {"this","that","it","these","those","everything","bible","quran","koran","torah","rigveda","vedas","dhammapada","epub","pdf"}:
+            return language,source
+    return None
+
+
+def translate_inline(client,session,request,cancelled,stage=lambda _:None):
+    """Use the same specialist/reference path as documents, without project files."""
+    language,source=request
+    from .translation_specialist import available_for_app
+    pairs=available_for_app(language)
+    results=[]
+    for start,end,text in _fragments(source):
+        _check(cancelled)
+        stage(f'Translating chat text: characters {start+1}–{end}')
+        results.append(_translate_fragment(client,f'{session}-{start}',language,
+            f'Chat source characters {start+1}–{end}',text,cancelled,pairs=pairs))
+    _check(cancelled)
+    draft=' '.join(text if text else '⟨untranslated fragment⟩' for _,text,_ in results)
+    if all(status=='draft' for status,_,_ in results):
+        return draft+'\n\nLocal machine translation; not independently human-verified.'
+    notes='\n'.join(f'Fragment {index+1}: {note}' for index,(status,_,note) in enumerate(results) if status!='draft')
+    return 'Translation incomplete or uncertain:\n'+draft+'\n\n'+notes
+
+
 def _check(cancelled):
     if cancelled():
         raise InterruptedError('Book translation stopped; completed model passes are kept locally')
@@ -478,6 +525,51 @@ def _check_source_copy(source,draft,language,receipt=None):
 # A source model may still need context to distinguish a kinship use from
 # an honorific or to resolve a referent. Never infer sex from a person's name.
 from .translation_memory import reviewed_cues, handling_cues
+def _compact_review_evidence(source,receipt,target):
+    """Source-scoped fallback for an exhausted receptionist context."""
+    from .translation_lexical_evidence import _source_code
+    from .translation_reference_db import translation_hint,target_reference_code
+    from .translation_reference_freedict import translation_hint as direct_hint
+    code=_source_code(receipt)
+    hits=[]
+    if code:
+        for pattern,cue in reviewed_cues(code):
+            for match in re.finditer(pattern,source,re.I):
+                item=(match.group(),cue)
+                if item not in hits:hits.append(item)
+    evidence='Source-language lexical cues (context-dependent): '+json.dumps(hits,ensure_ascii=False)+'. ' if hits else ''
+    pair=' '.join(handling_cues('modern.'+str(code)+'-'+target))
+    target_cues=' '.join(handling_cues('target.'+target))
+    if pair and len(evidence)+len(pair)<=1800:evidence+='Reviewed language-pair handling: '+pair+' '
+    if target_cues and len(evidence)+len(target_cues)<=1800:evidence+='Reviewed target-language handling: '+target_cues+' '
+    if code:
+        evidence+=direct_hint(code,target_reference_code(target),source,max_chars=450)
+        evidence+=translation_hint(code,source,max_chars=600)
+    return evidence
+
+
+def _review_request(client,lookup,tag,request,*,max_tokens,cancelled,source,receipt,language,optional_evidence):
+    """Retry only context admission; leave quoted input and validation intact."""
+    def send(call_tag,packet):
+        result=lookup(call_tag,packet) if callable(lookup) else None
+        return result if result is not None else client.chat(call_tag,packet,max_tokens=max_tokens,
+            triad_role='receptionist',cancelled=cancelled,history_rows=[])
+    try:
+        return send(tag,request)
+    except ValueError as exc:
+        if 'use indexed planning' not in str(exc):raise
+        before,separator,quoted=request.partition('TRANSLATION INPUT:\n')
+        if not separator:raise
+        changed=False
+        for evidence in optional_evidence:
+            if evidence and evidence in before:
+                before=before.replace(evidence,'',1);changed=True
+        if not changed:raise
+        compact=_compact_review_evidence(source,receipt,language)
+        _check(cancelled)
+        return send(tag+'-compact-evidence',before+compact+separator+quoted)
+
+
 def _lexical_review_hint(source,receipt,*,target=None):
     target=target or (receipt.get('target_language') if isinstance(receipt,dict) else None)
     target_scope='target.'+str(target)
@@ -862,8 +954,8 @@ def _adjudicate_edit(client,session,language,source,raw,proposed,independent,
             'Keep the note concise (one or two sentences) and close the single JSON object. ') 
         tag=session if not attempt else session+'-source-citation-retry'
         try:
-            answer=lookup(tag,request) if callable(lookup) else None
-            if answer is None:answer=client.chat(tag,request,max_tokens=600,triad_role='receptionist',cancelled=cancelled,history_rows=[])
+            answer=_review_request(client,lookup,tag,request,max_tokens=600,cancelled=cancelled,
+                source=source,receipt=calendar_receipt,language=language,optional_evidence=(grammar_hint,extra_lexical))
             _check(cancelled)
             status,draft,note=_selected_existing_candidate(answer,raw,proposed)
             _check_names(source,draft,names or [])
@@ -990,8 +1082,8 @@ def _sentence_postedits(client,session,language,source,raw,independent,names,can
             request=base if not attempt else base+'\nPrior sentence invalid: '+feedback[:240]
             tag=session+'-specialist-sentence-v4-'+str(index)+'-'+str(attempt)
             try:
-                answer=lookup(tag,request) if callable(lookup) else None
-                if answer is None:answer=client.chat(tag,request,max_tokens=320,triad_role='receptionist',cancelled=cancelled,history_rows=[])
+                answer=_review_request(client,lookup,tag,request,max_tokens=320,cancelled=cancelled,
+                    source=original,receipt=local_receipt,language=language,optional_evidence=(local_grammar,))
                 _check(cancelled)
                 status,draft,note=_parse_postedit(answer,mt,other)
                 if status=='untranslated' or len(_target_unit_segments(draft,language))!=1:
@@ -1371,9 +1463,8 @@ def _review_specialist_draft(client,session,language,source,result,cancelled,*,s
         request=packet if not attempt else packet+'\nRe-examine only the prior review concern: '+feedback[:240]+'. Resolve it directly from source grammar if possible. If meaningful ambiguity genuinely remains, retain uncertain status; do not assert certainty.'
         tag=session+'-specialist-postedit-v7-'+str(attempt)
         try:
-            answer=lookup(tag,request) if callable(lookup) else None
-            if answer is None:
-                answer=client.chat(tag,request,max_tokens=900,triad_role='receptionist',cancelled=cancelled,history_rows=[])
+            answer=_review_request(client,lookup,tag,request,max_tokens=900,cancelled=cancelled,
+                source=source,receipt=result,language=language,optional_evidence=(grammar_hint,lexical_hint))
             _check(cancelled)
             status,draft,note=_parse_postedit(answer,raw,independent)
             if status=='untranslated':raise ValueError('Reviewer did not produce a translation')

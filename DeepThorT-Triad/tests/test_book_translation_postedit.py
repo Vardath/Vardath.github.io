@@ -26,6 +26,37 @@ def answer(draft,status='draft',note=''):
     return json.dumps({'status':status,'draft':draft,'note':note})
 
 class PosteditTests(unittest.TestCase):
+    def test_context_admission_retries_with_source_bound_compact_evidence(self):
+        class Capped:
+            def __init__(self):self.calls=[]
+            def chat(self,tag,prompt,**kwargs):
+                self.calls.append((tag,prompt,kwargs))
+                if len(self.calls)==1:
+                    raise ValueError('Active input fills native context; use indexed planning')
+                return answer('KEEP_A')
+        c=Capped()
+        source='ထီးကို ယူလာပါ။'
+        evidence='Long irrelevant dictionary observations. '*400
+        data=json.dumps({'target':'English','source':source,'machine_draft':'Bring the umbrella.',
+            'independent_draft':'Bring the parasol.','parent_source':'မိုးရွာနေသည်။ '+source},ensure_ascii=False)
+        packet=bt.TRANSLATION_PREFIX+'Keep all facts, names, and negation. '+evidence+'TRANSLATION INPUT:\n'+data
+        self.assertEqual(bt._review_request(c,None,'review',packet,max_tokens=320,cancelled=lambda:False,
+            source=source,receipt={'source_language':'my'},language='English',optional_evidence=(evidence,)),answer('KEEP_A'))
+        self.assertEqual(len(c.calls),2)
+        tag,compact,kw=c.calls[-1]
+        self.assertTrue(tag.endswith('-compact-evidence'))
+        self.assertEqual(compact.split('TRANSLATION INPUT:\n',1)[1],data)
+        self.assertIn('Keep all facts, names, and negation.',compact)
+        self.assertIn('umbrella',compact.split('TRANSLATION INPUT:',1)[0])
+        self.assertNotIn(evidence,compact)
+        self.assertEqual(kw['triad_role'],'receptionist')
+        self.assertLess(len(compact),len(packet))
+        class Broken:
+            def chat(self,*args,**kw):raise ValueError('Model data corruption')
+        with self.assertRaisesRegex(ValueError,'Model data corruption'):
+            bt._review_request(Broken(),None,'review',packet,max_tokens=320,cancelled=lambda:False,
+                source=source,receipt={'source_language':'my'},language='English',optional_evidence=(evidence,))
+
     def test_review_and_resume_preserve_raw(self):
         client=Client(['{"names":["Nora"]}',answer(FIXED,note='green bottles; keeps'),answer(FIXED,note='green bottles; keeps')])
         before=dict(RAW)

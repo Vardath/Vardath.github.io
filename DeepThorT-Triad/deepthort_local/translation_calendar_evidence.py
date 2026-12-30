@@ -310,7 +310,7 @@ def clock_relation_mentions(text,code):
         # A standalone "klukkan þrjú" is at three; "klukkan er þrjú" is
         # a clock reading, not a temporal argument. The latter won't match.
     else:
-        pattern=r'(?P<rel>no later than|no earlier than|before|after|at|by|until)\s+(?:(?P<special>midnight|noon)|half\s+(?:(?P<halfrel>past|to)\s+)?(?P<half>'+hours+r')|(?P<n>[0-9]{1,2}):(?P<m>[0-9]{2})|(?P<h>'+hours+r')\s+o[’\']clock|(?P<bare>'+hours+r')(?=\s*(?:[.!?,;]|$|a\.?m\.?|p\.?m\.?|in the (?:morning|afternoon|evening))))(?:\s+(?P<period>a\.?m\.?|p\.?m\.?|in the (?:morning|afternoon|evening)))?'
+        pattern=r'(?P<rel>no later than|no earlier than|before|after|at|by|until)\s+(?:(?P<special>midnight|noon)|half(?:\s+|[-‑])(?:(?P<halfrel>past|to)(?:\s+|[-‑]))?(?P<half>'+hours+r')|(?P<n>[0-9]{1,2}):(?P<m>[0-9]{2})|(?P<h>'+hours+r')\s+o[’\']clock|(?P<bare>'+hours+r')(?=\s*(?:[.!?,;]|$|a\.?m\.?|p\.?m\.?|in the (?:morning|afternoon|evening))))(?:\s+(?P<period>a\.?m\.?|p\.?m\.?|in the (?:morning|afternoon|evening)))?'
     results=[]
     for m in re.finditer(r'(?<!\w)'+pattern+r'(?![\w:]|\s+(?:og|en)\s+)',_normalize(text)):
         g=m.groupdict()
@@ -328,6 +328,7 @@ def clock_relation_mentions(text,code):
         period=(g.get('period') or '').replace('.','')
         hour24=None
         if special or h==0 or h>12:hour24=h%24
+        elif code=='en' and g.get('n') and len(g['n'])==2 and g['n'].startswith('0') and not period:hour24=h
         elif period in ('am','pm') or (period.startswith('in the') and h!=12):
             hour24=(h%12)+(12 if period in ('pm','in the afternoon','in the evening') else 0)
         results.append({'form':m.group(),'relation':_CLOCK_REL[code][g.get('rel')],
@@ -347,7 +348,7 @@ def clock_relation_conflicts(source,draft,language,receipt):
     incompatible={'before':{'at','after'},'after':{'at','before'},'at':{'before','after'}}
     def equivalent(x,y):
         return (x['clock_modulo_12']==y['clock_modulo_12'] and
-                not (x['clock_24h'] and y['clock_24h'] and x['clock_24h']!=y['clock_24h']) and
+                not (x['clock_24h'] and x['clock_24h']!=y['clock_24h'] and (y['clock_24h'] or code in ('th','sw'))) and
                 y['relation'] not in incompatible.get(x['relation'],set()))
     def match(i,remaining):
         if i==len(a):return True

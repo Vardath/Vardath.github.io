@@ -8644,9 +8644,15 @@ class DeepThorTDesktop(tk.Tk):
             try:
                 from deepthort_local.book_library import run_turn
                 client=LocalModelClient(STATE/'sessions.sqlite3',role='receptionist')
-                answer=run_turn(STATE/'book-library.sqlite3',client,request['chat_id'],request['prompt'],
-                    json.loads(request.get('attachments') or '[]'),cancelled,
-                    lambda stage:self.conversations.change(ident,'running',stage,allowed=('running',)))
+                from deepthort_local.book_translation import inline_request,translate_inline
+                attachments=json.loads(request.get('attachments') or '[]')
+                inline=inline_request(request['prompt']) if not attachments else None
+                stage=lambda message:self.conversations.change(ident,'running',message,allowed=('running',))
+                if inline:
+                    answer=translate_inline(client,f'chat-translation-{ident}',inline,cancelled,stage)
+                else:
+                    answer=run_turn(STATE/'book-library.sqlite3',client,request['chat_id'],request['prompt'],
+                        attachments,cancelled,stage)
                 if not cancelled():
                     self.events.put(('translation_lane_reply',ident,answer,True))
                 else:self.events.put(('translation_lane_reply',ident,'Translation stopped; completed local passes retained.',False))

@@ -97,6 +97,54 @@ class DelegationTests(unittest.TestCase):
             finally:release.set()
             self.assertEqual(ui.events.get(timeout=3),('translation_lane_reply',req,'French draft',True))
 
+    def test_inline_translation_uses_specialists_beside_project_work(self):
+        from queue import Queue
+        from types import SimpleNamespace
+        from unittest.mock import MagicMock,patch
+        from desktop_app import DeepThorTDesktop
+        from deepthort_local.book_translation import inline_request
+        self.conversations.change(self.req,'cancelled','Fixture',allowed=('pending',))
+        active=self.conversations.submit('chat-b','project-b','chat','Build my software.')
+        self.conversations.change(active,'running','Existing project',allowed=('pending',))
+        prompt='Translate into English: Je lis un livre.'
+        req=self.conversations.submit('chat-a','project-a','chat',prompt)
+        ordinary=self.conversations.submit('chat-c','project-c','chat','What would happen if you translate into English?')
+        self.assertEqual(inline_request(prompt),('English','Je lis un livre.'))
+        self.assertEqual(inline_request('Could you please translate “Je lis un livre.” to English?'),('English','Je lis un livre.'))
+        self.assertIsNone(inline_request('Translate this book into French'))
+        self.assertIsNone(inline_request('Translate my attached document into English'))
+        self.assertIsNone(inline_request('Translate this into French'))
+        self.assertEqual(inline_request('Translate bonjour into English'),('English','bonjour'))
+        self.assertIsNone(inline_request('Translate the Bible into English'))
+        self.assertIsNone(inline_request('Translate Vardath Cosmology into English'))
+        self.assertIsNone(inline_request('What would happen if you translate into English: Je lis un livre.'))
+        self.assertIsNone(inline_request('Translate "Bonjour" into French and delete my files'))
+        self.assertEqual(self.store.next_translation()['id'],req)
+        self.assertEqual(self.store.next_foreground()['id'],ordinary)
+        view=SimpleNamespace(allowed=lambda r:True,key=lambda r:r['id'])
+        ui=SimpleNamespace(_quitting=False,queue_paused=False,_explicit_model_stop=False,
+            node_ready=True,node=SimpleNamespace(poll=lambda:None),install_process=None,
+            _latest_test_thread=None,active_conversation=active,active_job=42,
+            conversations=self.conversations,delegations=self.store,_queue_view=lambda:view,
+            _storage_ready=lambda *a:True,_reload_chat=MagicMock(),events=Queue())
+        with patch('desktop_app.LocalModelClient') as client,patch('deepthort_local.book_translation._translate_fragment',return_value=('draft','I read a book.','')) as translate,patch('deepthort_local.translation_specialist.available_for_app',return_value=('fixture',)),patch('deepthort_local.book_library.run_turn') as book:
+            self.assertTrue(DeepThorTDesktop._translation_lane_tick(ui))
+            event=ui.events.get(timeout=3)
+            self.assertEqual(event[:2],('translation_lane_reply',req))
+            self.assertIn('I read a book.',event[2])
+            self.assertTrue(event[3])
+            self.assertEqual(translate.call_args.args[2:5],('English','Chat source characters 1–16','Je lis un livre.'))
+            self.assertEqual(translate.call_args.kwargs['pairs'],('fixture',))
+            self.assertEqual(client.call_args.kwargs['role'],'receptionist')
+            book.assert_not_called()
+            self.assertEqual(ui.active_job,42)
+            self.assertEqual(self.conversations.get(active)['state'],'running')
+        with patch('deepthort_local.book_translation._translate_fragment',return_value=('uncertain','A draft','Ambiguous term')),patch('deepthort_local.translation_specialist.available_for_app',return_value=()):
+            from deepthort_local.book_translation import translate_inline
+            answer=translate_inline(MagicMock(),'fixture',('English','Bonjour'),lambda:False)
+            self.assertIn('Translation incomplete or uncertain',answer)
+            self.assertIn('Ambiguous term',answer)
+
     def test_ordinary_numeric_note_list_is_forwarded_unchanged(self):
         self.conversations.change(self.req,'cancelled','Cancelled',allowed=('pending',))
         prompt='Produce MIDI at 100 BPM with quarter notes: pitches 60, 62, 64, and 65 in this order.'
