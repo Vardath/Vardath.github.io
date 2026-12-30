@@ -29,7 +29,7 @@ def acquire(name,root=ROOT,reserve_bytes=1024**3):
         stage=path.with_name(path.name+".download")
         if linked(stage):raise ValueError("Linked classical download")
         if shutil.disk_usage(base).free<reserve_bytes+info["bytes"]:raise ValueError("Insufficient classical reference storage")
-        url=(info["url"] if spec["format"]=="sadilar-morph" and re.fullmatch(r"https://repo\.sadilar\.org/server/api/core/bitstreams/[0-9a-f-]{36}/content",info.get("url","")) else info["url"] if spec["format"]=="alt-parallel" and info.get("url")=="https://www2.nict.go.jp/astrec-att/member/mutiyama/ALT/ALT-Parallel-Corpus-20191206.zip" else info["url"] if spec["format"]=="african-wordnet" and info.get("url")=="https://repo.sadilar.org/server/api/core/bitstreams/e2c5e475-b76a-4263-839e-cbb7691cc8f0/content" else info["url"] if spec["format"]=="historical-muller" and info.get("url")=="https://www.gutenberg.org/cache/epub/2017/pg2017.txt" else "https://codeload.github.com/"+spec["repo"]+"/tar.gz/"+spec["revision"]
+        url=(info["url"] if spec["format"]=="historical-ocr" and re.fullmatch(r"https://dn720705\.ca\.archive\.org/0/items/swahilienglishdi00madauoft/swahilienglishdi00madauoft_djvu\.(?:xml|txt)",info.get("url","")) else info["url"] if spec["format"]=="sadilar-morph" and re.fullmatch(r"https://repo\.sadilar\.org/server/api/core/bitstreams/[0-9a-f-]{36}/content",info.get("url","")) else info["url"] if spec["format"]=="alt-parallel" and info.get("url")=="https://www2.nict.go.jp/astrec-att/member/mutiyama/ALT/ALT-Parallel-Corpus-20191206.zip" else info["url"] if spec["format"]=="african-wordnet" and info.get("url")=="https://repo.sadilar.org/server/api/core/bitstreams/e2c5e475-b76a-4263-839e-cbb7691cc8f0/content" else info["url"] if spec["format"]=="historical-muller" and info.get("url")=="https://www.gutenberg.org/cache/epub/2017/pg2017.txt" else "https://codeload.github.com/"+spec["repo"]+"/tar.gz/"+spec["revision"]
              if spec["format"]=="mtaac-archive" and rel=="source.tar.gz"
              else "https://codeload.github.com/"+spec["repo"]+"/zip/"+spec["revision"]
              if (spec["format"]=="oshb-context" and rel=="morphhb.zip") or (spec["format"]=="talpco" and rel=="TALPCo-eb47462.zip")
@@ -105,6 +105,9 @@ def _entries(path,fmt,lang):
         yield from _pali_grammar_entries(path)
     elif fmt=="sadilar-morph":
         from .translation_reference_sadilar_morph import entries
+        yield from entries(path)
+    elif fmt=="historical-ocr":
+        from .translation_reference_historical_ocr import entries
         yield from entries(path)
     elif fmt=="mow-semantic":
         from .translation_reference_mow import entries
@@ -317,6 +320,9 @@ def verify(name,root=ROOT):
         if spec["format"] in {"alt-parallel","talpco"}:
             result["usable_rows"]=dict(db.execute("SELECT json_extract(gloss,'$.language'),SUM(json_extract(gloss,'$.usable')) FROM entries GROUP BY 1"))
             if spec.get("expected_usable_rows",result["usable_rows"])!=result["usable_rows"]:raise ValueError("Parallel usable source row count mismatch")
+        if spec["format"]=="historical-ocr":
+            result["word_count"]=db.execute("SELECT SUM(json_extract(gloss,'$.word_count')) FROM entries").fetchone()[0]
+            if result["word_count"]!=spec["expected_word_count"]:raise ValueError("Historical OCR word count mismatch")
         if spec["format"]=="mow-semantic":
             result["source_rows"]=db.execute("SELECT SUM(json_extract(gloss,'$.source_rows')) FROM entries").fetchone()[0]
             if result["source_rows"]!=spec["expected_source_rows"]:raise ValueError("MOW source row count mismatch")
@@ -408,7 +414,7 @@ def lookup(language,term,root=ROOT,limit=6):
         except ValueError:return []
     cap=max(1,min(20,limit));by_source=[]
     for name,spec in sources().items():
-        if spec["format"] in {"pali-grammar","aes-context","mtaac-archive","vedaweb-context","oshb-context","oshb-lexicon","hellwig-rigveda","historical-asv","historical-griffith","historical-muller","pali-dhammapada-root","cedict","canto","canto-readings","african-wordnet","alt-parallel","talpco","sadilar-morph","salt-parallel","mow-semantic"}:continue # separate contextual/grammatical evidence
+        if spec["format"] in {"pali-grammar","aes-context","mtaac-archive","vedaweb-context","oshb-context","oshb-lexicon","hellwig-rigveda","historical-asv","historical-griffith","historical-muller","pali-dhammapada-root","cedict","canto","canto-readings","african-wordnet","alt-parallel","talpco","sadilar-morph","salt-parallel","mow-semantic","historical-ocr"}:continue # separate contextual/grammatical evidence
         if code!=spec["language"] and not (spec["language"]=="he-arc" and code in {"he","arc"}):continue
         db=_open(name,root)
         if db is None:continue

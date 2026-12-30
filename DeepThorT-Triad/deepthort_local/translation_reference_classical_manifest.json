@@ -1750,5 +1750,30 @@
     "repo": "myanmaropenwordnet/mow",
     "revision": "0c5e2d3cce95ba370a031f3a4c759de34c31478a",
     "expected_source_rows": 1476
+  },
+  "madan-swahili-1903": {
+    "attribution": "Arthur Cornwallis Madan, Swahili-English dictionary, Clarendon Press, 1903; University of Toronto scan, Internet Archive OCR",
+    "counts": {
+      "swahilienglishdi00madauoft_djvu.xml": 486
+    },
+    "files": {
+      "swahilienglishdi00madauoft_djvu.xml": {
+        "bytes": 20314053,
+        "sha256": "56db75c2b104df080a4eb79624f76acf07669f6cf87778cf9e08de17e01ed08b",
+        "url": "https://dn720705.ca.archive.org/0/items/swahilienglishdi00madauoft/swahilienglishdi00madauoft_djvu.xml"
+      },
+      "swahilienglishdi00madauoft_djvu.txt": {
+        "bytes": 1734348,
+        "sha256": "c350e97ddce9463115ca25444298d047e86c65c37199b96ff799bcaad1a4400c",
+        "url": "https://dn720705.ca.archive.org/0/items/swahilienglishdi00madauoft/swahilienglishdi00madauoft_djvu.txt"
+      }
+    },
+    "documentation": "https://archive.org/details/swahilienglishdi00madauoft",
+    "format": "historical-ocr",
+    "language": "sw",
+    "license": "Public domain (1903 original; unverified OCR)",
+    "repo": "Internet Archive",
+    "revision": "swahilienglishdi00madauoft (1903)",
+    "expected_word_count": 248290
   }
 }

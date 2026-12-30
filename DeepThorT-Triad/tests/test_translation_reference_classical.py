@@ -458,4 +458,17 @@ class ClassicalReferenceTests(unittest.TestCase):
         self.assertIn("substring candidate",mow.hint("my","လူများ",self.root,substring=True))
         self.assertEqual(c.lookup("my","လူ",self.root),[]) # not bilingual lexical glosses
 
+    def test_historical_ocr_page_and_exact_headword_candidate(self):
+        from deepthort_local import translation_reference_historical_ocr as ocr
+        raw='<DjVuXML><BODY><OBJECT usemap="swahilienglishdi00madauoft_0001.djvu"><HIDDENTEXT><LINE><WORD>Angalia,</WORD><WORD>v.</WORD><WORD>observe.</WORD></LINE><LINE><WORD>Additional</WORD><WORD>example.</WORD></LINE><LINE><WORD>Anguka,</WORD><WORD>v.</WORD><WORD>fall.</WORD></LINE></HIDDENTEXT></OBJECT><OBJECT usemap="swahilienglishdi00madauoft_0002.djvu"><HIDDENTEXT/></OBJECT></BODY></DjVuXML>'
+        self.make(ocr.NAME,"sw","historical-ocr",raw,2)
+        self.spec[ocr.NAME]["expected_word_count"]=8
+        result=c.build(ocr.NAME,self.root,0)
+        self.assertEqual((result["entries"],result["word_count"]),(2,8))
+        rows=ocr.lookup("sw","angalia",self.root)
+        self.assertTrue(rows[0]["ocr_unverified"])
+        self.assertEqual((rows[0]["ocr_line"],rows[0]["excerpt"]),(1,"Angalia, v. observe. Additional example."))
+        self.assertEqual(ocr.lookup("sw","observe",self.root),[])
+        self.assertEqual(c.lookup("sw","angalia",self.root),[])
+
 if __name__=="__main__":unittest.main()
