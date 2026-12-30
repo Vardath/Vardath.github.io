@@ -1,5 +1,6 @@
 import bz2,hashlib,importlib.util,json,sqlite3,unittest
 from pathlib import Path
+from contextlib import closing
 from tempfile import TemporaryDirectory
 from unittest.mock import patch
 from deepthort_local import translation_reference_dbnary as d
@@ -111,7 +112,7 @@ class DBnaryTests(unittest.TestCase):
         with patch.object(d,'_parse',side_effect=interrupted):
             with self.assertRaises(InterruptedError):c.build(NAME,self.root,0)
         partial=self.base/'reference.sqlite.part'
-        with sqlite3.connect(partial) as db:
+        with closing(sqlite3.connect(partial)) as db:
             self.assertEqual(db.execute('SELECT file FROM file_audit').fetchall(),[('ga_dbnary_morphology_20260601.ttl.bz2',)])
             self.assertEqual(db.execute('SELECT name FROM source_file').fetchall(),[('ga_dbnary_morphology_20260601.ttl.bz2',)])
         repaired=c.build(NAME,self.root,0)
