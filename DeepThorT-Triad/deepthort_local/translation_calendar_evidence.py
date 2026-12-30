@@ -343,7 +343,10 @@ def clock_relation_mentions(text,code):
     if code=='af':
         # Afrikaans half N is thirty minutes before N (Unicode CLDR af;
         # South African Department of Basic Education 2012 SAL P1, 1.21).
-        pattern=r'(?P<rel>voor|ná|na|om)\s+(?:half[ -]?(?P<half>'+hours+r')|(?P<h>'+hours+r')-?uur|(?P<n>[0-9]{1,2}):(?P<m>[0-9]{2}))'
+        # Quarter-hour forms follow the same source-bound clock grammar.
+        # South African Department of Basic Education, Grade 3 Mathematics
+        # Afrikaans Test (2013), Q5; Grade 2 learner workbook p.35.
+        pattern=r'(?P<rel>voor|ná|na|om)\s+(?:half[ -]?(?P<half>'+hours+r')|kwart\s+(?P<quarterrel>oor|voor)\s+(?P<quarter>'+hours+r')|(?P<h>'+hours+r')-?uur|(?P<n>[0-9]{1,2}):(?P<m>[0-9]{2}))'
     elif code=='lt':
         # Explicit half-hour constructions govern a genitive clock numeral.
         # Keep the narrow directional pattern separate from generic fractions.
@@ -353,11 +356,11 @@ def clock_relation_mentions(text,code):
         # A standalone "klukkan þrjú" is at three; "klukkan er þrjú" is
         # a clock reading, not a temporal argument. The latter won't match.
     else:
-        pattern=r'(?P<rel>no later than|no earlier than|before|after|at|by|until)\s+(?:(?P<special>midnight|noon)|half(?:\s+|[-‑])(?:(?P<halfrel>past|to)(?:\s+|[-‑]))?(?P<half>'+hours+r')|(?P<n>[0-9]{1,2}):(?P<m>[0-9]{2})|(?P<h>'+hours+r')\s+o[’\']clock|(?P<bare>'+hours+r')(?=\s*(?:[.!?,;]|$|a\.?m\.?|p\.?m\.?|in the (?:morning|afternoon|evening))))(?:\s+(?P<period>a\.?m\.?|p\.?m\.?|in the (?:morning|afternoon|evening)))?'
+        pattern=r'(?P<rel>no later than|no earlier than|before|after|at|by|until)\s+(?:(?P<special>midnight|noon)|half(?:\s+|[-‑])(?:(?P<halfrel>past|to)(?:\s+|[-‑]))?(?P<half>'+hours+r')|(?:a\s+)?quarter\s+(?P<quarterrel>past|to)\s+(?P<quarter>'+hours+r')|(?P<n>[0-9]{1,2}):(?P<m>[0-9]{2})|(?P<h>'+hours+r')\s+o[’\']clock|(?P<bare>'+hours+r')(?=\s*(?:[.!?,;]|$|a\.?m\.?|p\.?m\.?|in the (?:morning|afternoon|evening))))(?:\s+(?P<period>a\.?m\.?|p\.?m\.?|in the (?:morning|afternoon|evening)))?'
     results=[]
     for m in re.finditer(r'(?<!\w)'+pattern+r'(?![\w:]|\s+(?:og|en)\s+)',_normalize(text)):
         g=m.groupdict()
-        token=g.get('h') or g.get('n') or g.get('bare') or g.get('half')
+        token=g.get('h') or g.get('n') or g.get('bare') or g.get('half') or g.get('quarter')
         special=g.get('special')
         h=(0 if special=='midnight' else 12) if special else int(token) if token.isdigit() else table[token]
         minute=int(g.get('m') or 0)
@@ -365,6 +368,13 @@ def clock_relation_mentions(text,code):
             if not 1<=h<=12:continue
             if code in ('af','lt') or g.get('halfrel')=='to':h=(h-1)%12 or 12
             minute=30
+        if g.get('quarter'):
+            if not 1<=h<=12:continue
+            if g.get('quarterrel') in ('voor','to'):
+                h=(h-1)%12 or 12
+                minute=45
+            else:
+                minute=15
         if not 0<=h<=24 or not 0<=minute<=59 or (h==24 and minute):continue
         # English at/before eight can also refer to age; only compare when
         # the other language explicitly marks a clock phrase.
@@ -400,7 +410,7 @@ def _normalize_relative_clocks(source,code):
     replacements=[]
     for hit in clock_relation_mentions(source,code):
         form=hit['form']
-        if code=='af' and not re.search(r'\bhalf|uur$',form):continue
+        if code=='af' and not re.search(r'\b(?:half|kwart)|uur$',form):continue
         if code=='lt' and not re.search(r'\bpus[ęės]',form):continue
         if code=='sw' and not hit['clock_24h']:continue
         matches=list(re.finditer(r'(?<!\w)'+re.escape(form)+r'(?!\w)',source,re.I))

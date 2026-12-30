@@ -208,7 +208,14 @@ def named_language(name,root=ROOT):
 
 def lookup(language,term,root=ROOT,limit=8,category="form"):
     out=[];cap=max(1,min(limit,24))
-    for name in ("wold","ids","lsi","lexibank","clics","asjp"):
+    # A qualified historical source/variety lookup is available without
+    # accidentally treating a historical variety ID as a modern ISO code.
+    if isinstance(language,str) and language.startswith("polyglottaafricana:"):
+        language=language.split(":",1)[1]
+        ordered=("polyglottaafricana",)
+    else:
+        ordered=("wold","ids","lsi","lexibank","clics","asjp","polyglottaafricana")
+    for name in ordered:
         spec=sources().get(name)
         if not spec:continue
         start=len(out);source_cap=min(cap,start+max(1,(cap+5)//6))
@@ -226,6 +233,9 @@ def lookup(language,term,root=ROOT,limit=8,category="form"):
                     r=_unblob(blob)
                     evidence={"dataset":name,"variety":variety,"iso":iso,"glottocode":glotto,"form":r["Form"],"original":r.get("original_script") or r.get("Value",""),"segments":r.get("Segments",""),"concept":gloss,"concepticon":cid,"id":id,"source_reference":r.get("Source",""),"source":spec["citation"],"license":spec["license"]}
                     if name=="lsi":evidence["historical_scope"]="1928 comparative vocabulary; historical forms, not current usage"
+                    if name=="polyglottaafricana":
+                        original_variety=_unblob(db.execute("SELECT data FROM languages WHERE id=?",(ident,)).fetchone()[0])
+                        evidence.update(historical_scope="1854 comparative vocabulary; historical forms, not current usage", historical_variety=original_variety.get("Name"), historical_variety_id=ident, scan_reference=r.get("Scan"), reflex_id=r.get("RefLex_ID"), original_source="Koelle 1854 (RefLex digitisation)")
                     if name=="asjp":evidence["transcription_system"]="ASJP; not ordinary spelling"
                     if name=="wold":
                         evidence["etymology"]={k:r[k] for k in ("Borrowed","etymological_note","loan_history","Age","reference") if r.get(k)}

@@ -211,6 +211,10 @@ def lexical_conflicts(source,target,language,receipt,*,context=None):
                 ):
                     if find(r'\b'+loc+r'\b',source) and not find(acceptable,target):
                         hits.append(f'Explicit Swahili place {loc!r} is missing; retain the location/endpoint with the appropriate preposition.')
+            # TUKI kijiko (KI/VI class): spoon, not cup. Allow both
+            # where the actual source mentions both utensil types.
+            contradiction(r'\b(?:kijiko|vijiko)\b',r'\bcups?\b',
+                          'a spoon is not a cup',except_source=r'\b(?:kikombe|vikombe)\b',except_context=False)
             # Number contrast when only one form occurs, unless the target
             # uses an alternative term. Do not infer clause alignment for
             # text which mentions singular and plural keys together.

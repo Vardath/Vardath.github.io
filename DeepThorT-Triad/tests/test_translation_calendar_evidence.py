@@ -334,3 +334,25 @@ class CalendarEvidenceTests(unittest.TestCase):
             self.assertTrue(conflict(source,bad,'English',r))
             self.assertIn('source_clock_relations',review_hint(source,'English',r))
         self.assertFalse(conflict('Palikite pusę obuolio.','Leave half an apple.','English',r))
+
+
+class AfrikaansQuarterClockTests(unittest.TestCase):
+    def test_quarter_clock_relations_and_source_only_normalization(self):
+        from deepthort_local.translation_calendar_evidence import clock_relation_mentions, normalize_specialist_source
+        for text,relation,time in [('om kwart oor twee','at','2:15'),('voor kwart voor ses','before','5:45'),('ná kwart voor een','after','12:45'),('om kwart oor twaalf','at','12:15')]:
+            with self.subTest(text=text):
+                hit=clock_relation_mentions(text,'af')[0]
+                self.assertEqual((hit['relation'],hit['clock_modulo_12'],hit['clock_24h']),(relation,time,None))
+                self.assertIn(time,normalize_specialist_source(text,'af','en'))
+        for text,want in [('before a quarter to six','5:45'),('at quarter past two','2:15')]:
+            self.assertEqual(clock_relation_mentions(text,'en')[0]['clock_modulo_12'],want)
+        self.assertFalse(clock_relation_mentions('een kwart van die koek','af'))
+        quoted='Die uitdrukking "voor kwart voor ses" is ongewoon.'
+        self.assertEqual(normalize_specialist_source(quoted,'af','en'),quoted)
+    def test_quarter_hour_mandatory_deadline_keeps_strict_boundary(self):
+        from deepthort_local.translation_calendar_evidence import clock_relation_conflicts
+        receipt={'pair':'hymt3','source_language_candidates':['af']}
+        source='Ons moet voor kwart voor ses vertrek.'
+        self.assertFalse(clock_relation_conflicts(source,'We must leave before a quarter to six.','English',receipt))
+        self.assertTrue(clock_relation_conflicts(source,'We must leave by 5:45.','English',receipt))
+        self.assertTrue(clock_relation_conflicts(source,'We must leave before 6:15.','English',receipt))

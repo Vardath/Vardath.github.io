@@ -369,6 +369,87 @@
     "repo": "lexibank/lsi",
     "revision": "133bcfcc416933d686ab0d111b693f7e47c7a7fa"
   },
+  "polyglottaafricana": {
+    "citation": "Koelle, Sigismund W. (1854), Polyglotta Africana. London: Church Missionary House. CLDF dataset based on RefLex, release v2.0: https://doi.org/10.5281/zenodo.8405204",
+    "counts": {
+      "forms": 57593,
+      "languages": 200,
+      "parameters": 319
+    },
+    "files": {
+      "CHANGELOG.md": {
+        "bytes": 913,
+        "sha256": "ec870871e0c2860a393f9421d9f3a3c824bc26d17b0417b806fb304462f8a625"
+      },
+      "CONTRIBUTORS.md": {
+        "bytes": 358,
+        "sha256": "f7c31eba744c085fc073a5601a8552aaacf29de26a541201a5042ab4961bdc14"
+      },
+      "LICENSE": {
+        "bytes": 18652,
+        "sha256": "945fbcb37deca05bccd7c3ca0e261679f1f5373515504fdbad68f6f3cf6f49b9"
+      },
+      "NOTES.md": {
+        "bytes": 1287,
+        "sha256": "185150d3e9760d56f72dfb9eda80070b8b54087e33be7beacef82b0a384afe97"
+      },
+      "README.md": {
+        "bytes": 3666,
+        "sha256": "bfc9eb290d1adb3e080fd621783cb6bb9d9d68899c69483590223829932356a7"
+      },
+      "TRANSCRIPTION.md": {
+        "bytes": 2850,
+        "sha256": "b68916819caea68bdf2d2fdd219bf76be57db2d927aa45268088c99a2cfafcb2"
+      },
+      "cldf/.gitattributes": {
+        "bytes": 19,
+        "sha256": "9ebfe081d56a414fc1008021d455e31c22068e671f88938c3c3f90fbbe80227b"
+      },
+      "cldf/.transcription-report.json": {
+        "bytes": 1715993,
+        "sha256": "d030be03c53e885be5a877d9d3ddf1e67918381f98228b11855fa304a84f9b47"
+      },
+      "cldf/README.md": {
+        "bytes": 6344,
+        "sha256": "53b0a13fad5ec9de11bc76a86e6e5a24ad42e02ec8ab6f9be7fade552a9e12eb"
+      },
+      "cldf/cldf-metadata.json": {
+        "bytes": 14457,
+        "sha256": "eb2325b27ec4fc47ae677ca86e2aee1b9f98d4ac5aa43ce037c7fe7afb7d21ab"
+      },
+      "cldf/forms.csv": {
+        "bytes": 8016464,
+        "sha256": "7fb1443b4322de5e83fd2437d7679b99f56c8ac483ba78d08c183a37bb3da85c"
+      },
+      "cldf/languages.csv": {
+        "bytes": 137267,
+        "sha256": "1cec0bc6539311a31d690ee8e86ce1bef770dd8bfdccc7d4e81bb1e7b6b29bb7"
+      },
+      "cldf/lingpy-rcParams.json": {
+        "bytes": 7637,
+        "sha256": "5b700f37830b881ed9b69ca6fd5fc02d3d4037568032ca3ce8635319d97a6a78"
+      },
+      "cldf/media.csv": {
+        "bytes": 30519,
+        "sha256": "81e27ba3aa99b21174ea158f32d3a87683bcbfc3a9257fd7eeb9a5dd6e7e4fe5"
+      },
+      "cldf/parameters.csv": {
+        "bytes": 11554,
+        "sha256": "d7991a3aff4d1e7032337fd2aa82e958f7a4d9b0ccfbf0c977520eec06c6ccda"
+      },
+      "cldf/requirements.txt": {
+        "bytes": 1259,
+        "sha256": "0fd84a081e39193de4b8b50d33eab4a6d0b6a24e88bae748078972ceab04c3ee"
+      },
+      "cldf/sources.bib": {
+        "bytes": 624,
+        "sha256": "b965404478c33471dfeca45216d0449b012250be543a59334d75e9b289030b72"
+      }
+    },
+    "license": "CC BY 4.0",
+    "repo": "lexibank/polyglottaafricana",
+    "revision": "dea800ed573fccfef0da4c5bacff6e283184104b"
+  },
   "wold": {
     "citation": "https://doi.org/10.5281/zenodo.21415389",
     "counts": {

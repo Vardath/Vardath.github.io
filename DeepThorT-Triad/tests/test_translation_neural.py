@@ -241,6 +241,13 @@ else:
         self.assertEqual(n.specialist_terminology('Alisoma jana asubuhi.','sw','en'),(('jana asubuhi','yesterday morning'),))
         self.assertFalse(n.specialist_terminology('Neno "jana jioni" lina maana gani?','sw','en'))
 
+    def test_swahili_numeral_component_and_utensil_cues(self):
+        terms=dict(n.specialist_terminology('Osha vijiko vinne na viti ishirini na viwili.','sw','en'))
+        self.assertEqual(terms['vijiko'],'spoons')
+        self.assertTrue(terms['vinne'].startswith('four '))
+        self.assertTrue(terms['viwili'].startswith('two '))
+        self.assertFalse(n.specialist_terminology('Neno "vinne" lina maana gani?','sw','en'))
+
     def test_native_failure_diagnostic_does_not_expose_input(self):
         with patch.object(n, "_STAGE","forward"):
             marker=n._error_marker(ValueError("private source text"))

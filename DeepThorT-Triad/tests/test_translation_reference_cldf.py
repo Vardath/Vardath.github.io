@@ -41,15 +41,20 @@ class ComparativeReferenceTests(unittest.TestCase):
         # Use the same source-shaped synthetic fixture to prove newly added
         # catalogs are actually queried, not merely acquired.
         from shutil import copytree
-        for name in ("ids","lsi"):
+        for name in ("ids","lsi","polyglottaafricana"):
             self.spec[name]={**self.spec["wold"],
                             "citation":"https://example.org/"+name}
             copytree(self.base,c._dir(name,self.root))
             c.build(name,self.root,0)
         hits=c.lookup("sw","dunia",self.root)
-        self.assertEqual({hit["dataset"] for hit in hits},{"ids","lsi"})
+        self.assertEqual({hit["dataset"] for hit in hits},{"ids","lsi","polyglottaafricana"})
         historical=next(hit for hit in hits if hit["dataset"]=="lsi")
         self.assertIn("historical",historical["historical_scope"])
+        qualified=c.lookup("polyglottaafricana:A","dunia",self.root)
+        self.assertEqual(len(qualified),1)
+        self.assertEqual(qualified[0]["dataset"],"polyglottaafricana")
+        self.assertEqual(qualified[0]["historical_variety_id"],"A")
+        self.assertIn("1854",qualified[0]["historical_scope"])
         self.assertEqual(c.lookup("en","world",self.root,category="concept")[0]["form"],"world")
         self.assertIn("not current usage",c.hint("sw","dunia",self.root,max_chars=2000))
         self.assertEqual(c.named_language("Swahili",self.root),("Swahili","swh"))

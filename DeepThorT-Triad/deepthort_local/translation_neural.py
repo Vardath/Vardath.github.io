@@ -170,8 +170,10 @@ def specialist_terminology(source,src,dst):
         # Ordinary, figurative and technical keys share this noun; avoid
         # conditioning a quotation or a metalinguistic discussion.
         if re.search(r'[“”«»"`]|\b(?:neno|maneno|maana|nukuu|tafsiri)\b',source,re.I):return ()
-        return tuple((word,gloss) for word,gloss in (
+        terms = [(word,gloss) for word,gloss in (
                          ('ufunguo','key'),('funguo','keys'),
+                         # TUKI entry kijiko; KI/VI noun class.
+                         ('kijiko','spoon'),('vijiko','spoons'),
                          # TUKI entries jana and jioni establish relative
                          # date and daypart; conditioning is lexical only.
                          ('jana jioni','yesterday evening'),
@@ -183,7 +185,19 @@ def specialist_terminology(source,src,dst):
                          ('mezani','table (location)'),
                          ('jikoni','kitchen (location)'),
                          ('shuleni','school (location)'))
-                     if re.search(r'\b'+word+r'\b',source,re.I))
+                     if re.search(r'\b'+word+r'\b',source,re.I)]
+        # University of Kansas Kiswahili Lesson 14: concord changes the
+        # prefix, not the numeric value. These are component meanings,
+        # not whole-number replacements (e.g. ishirini na vitatu = 23).
+        for word in dict.fromkeys(re.findall(r'\b(?:kimoja|mmoja|moja|(?:vi|wa|mi|ma|pa)wili|mbili|(?:vi|wa|mi|ma|pa)?(?:tatu|nne|tano|nane)|sita|saba|tisa|kumi)\b',source.casefold())):
+            value = next((meaning for suffix,meaning in (
+                ('moja','one'),('wili','two'),('mbili','two'),
+                ('tatu','three'),('nne','four'),('tano','five'),
+                ('sita','six'),('saba','seven'),('nane','eight'),
+                ('tisa','nine'),('kumi','ten')) if word.endswith(suffix)),None)
+            if value:
+                terms.append((word,value+' (numeral component; preserve quantity and compound context)'))
+        return tuple(terms)
     if src!='af':return ()
     if re.search(r'[“”«»"`]|\b(?:aanhaling|woord|betekenis)\b',source,re.I):
         return ()

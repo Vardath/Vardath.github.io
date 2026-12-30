@@ -4,6 +4,10 @@
   "languages": {
     "af": [
       {
+        "pattern": "\\bkwart\\s+(?:oor|voor)\\b",
+        "cue": "Afrikaans clock phrases kwart oor / kwart voor mean quarter past / quarter to the named hour; retain whether a deadline is strictly before the resulting time, not inclusive. Source: South African Department of Basic Education Grade 3 Afrikaans Mathematics Test (2013), question 5. Do not supply AM/PM absent from source."
+      },
+      {
         "pattern": "(?<!\\w)(?:apteker|bibliotekaris|tandarts|argitek|dokter|ingenieur|werktuigkundige|onderwyser|verpleegster|bakker|slagter)(?!\\w)",
         "cue": "Preserve occupational identity and do not infer managerial, supervisory, assistant or trainee rank. FreeDict afr-eng 0.2.2 entries establish apteker as chemist (pharmacist), bibliotekaris as librarian, tandarts as dentist and other occupational nouns; a managerial or assistant title requires separate source evidence."
       },
@@ -621,6 +625,10 @@
       }
     ],
     "sw": [
+      {
+        "pattern": "\\b(?:kijiko|vijiko|viwili|vitatu|vinne|vitano)\\b",
+        "cue": "TUKI (2000): kijiko/vijiko is spoon/spoons, not kikombe/vikombe (cup/cups). University of Kansas Kiswahili Lesson 14: viwili, vitatu, vinne, vitano retain two, three, four, five. Keep compound numbers and each object’s own quantity. Kabati is cupboard; prefer cupboard/cabinet for ordinary utensil storage."
+      },
       {
         "pattern": "\\b(?:kabatini|mezani|jikoni|shuleni)\\b",
         "cue": "Preserve locative nouns as places, not temporal adverbs. Infer to/from/in/on from the verb and syntax. Kabati: cupboard/cabinet; meza: table; jikoni: kitchen; shuleni: school. Keep named recipients’ spelling. Source: University of Dar es Salaam TUKI https://swahili-dictionary.com/swahili-english/kabati_kabati and https://swahili-dictionary.com/swahili-english/weka_weka."

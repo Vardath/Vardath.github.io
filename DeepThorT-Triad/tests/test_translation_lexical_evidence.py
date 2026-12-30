@@ -56,6 +56,12 @@ class LexicalEvidenceTests(unittest.TestCase):
         self.assertTrue(lexical_conflicts('Alifika jana asubuhi.', 'They arrived yesterday evening.','English',sw))
         self.assertFalse(lexical_conflicts('Alifika jana jioni.', 'They arrived last night.','English',sw))
 
+    def test_swahili_utensil_discrepancy(self):
+        sw={'source_language':'sw'}
+        self.assertTrue(lexical_conflicts('Osha vijiko vinne leo.', 'Wash four cups today.','English',sw))
+        self.assertFalse(lexical_conflicts('Osha vijiko vinne leo.', 'Wash four spoons today.','English',sw))
+        self.assertFalse(lexical_conflicts('Osha vijiko na vikombe leo.', 'Wash spoons and cups today.','English',sw))
+
     def test_relative_days_direction_and_meal_identity(self):
         af={'source_language':'af'}
         en={'source_language':'en'}
