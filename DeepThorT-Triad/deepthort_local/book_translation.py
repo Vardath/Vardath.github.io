@@ -544,6 +544,10 @@ def _lexical_review_hint(source,receipt,*,target=None):
     if {code,target_code}=={"is","en"}:
         from .translation_reference_icelandic import hint as icelandic_hint
         suffix+=icelandic_hint(code,source,reference_root,max_chars=1000)
+        if code=="is":
+            from .translation_reference_wordweb import hint as wordweb_hint
+            for word in list(dict.fromkeys(re.findall(r"[^\W\d_]+",source)))[:5]:
+                suffix+=wordweb_hint(code,word,reference_root,max_chars=550,category="forms")
     # Fallible graph relations are a secondary lead, not a replacement for
     # bilingual dictionaries, established semantic IDs, or independent review.
     if not direct:

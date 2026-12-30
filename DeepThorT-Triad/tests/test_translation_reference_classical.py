@@ -564,4 +564,34 @@ class ClassicalReferenceTests(unittest.TestCase):
         self.assertIn("contextual candidates",i.hint("is","Sigurður gaf upp andann",self.root))
         self.assertEqual(c.lookup("is","gefa upp andann",self.root),[])
 
+    def test_wordweb_duplicate_rdf_ids_and_typed_relation(self):
+        from deepthort_local import translation_reference_wordweb as w
+        import io,zipfile
+        rdf='<rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#" xmlns:o="http://www.w3.org/ns/lemon/ontolex#" xmlns:v="http://www.w3.org/ns/lemon/vartrans#" xmlns:s="http://www.w3.org/2004/02/skos/core#" xmlns:r="http://www.w3.org/2000/01/rdf-schema#">'
+        def node(i,t,p):return '<rdf:Description rdf:about="'+i+'"><rdf:type rdf:resource="'+t+'"/>'+p+'</rdf:Description>'
+        def ref(t,i):return '<'+t+' rdf:resource="'+i+'"/>'
+        ns="http://www.w3.org/ns/lemon/ontolex#"
+        for value in ("hundur","hundi"):
+            rdf+=node("f1",ns+"Form",'<o:writtenRep>'+value+'</o:writtenRep>')
+        rdf+=node("f2",ns+"Form","<o:writtenRep>seppi</o:writtenRep>")
+        rdf+=node("entry1",ns+"Word",ref("o:canonicalForm","f1"))
+        rdf+=node("entry2",ns+"Word",ref("o:canonicalForm","f2"))
+        rdf+=node("s1",ns+"LexicalSense",ref("o:isSenseOf","entry1")+ref("o:reference","c1"))
+        rdf+=node("s2",ns+"LexicalSense",ref("o:isSenseOf","entry2")+ref("o:reference","c2"))
+        rdf+=node("c1","http://www.w3.org/2004/02/skos/core#Concept","<r:label>Hundur</r:label>")
+        rdf+=node("rel","http://www.w3.org/ns/lemon/vartrans#SenseRelation",ref("v:source","s1")+ref("v:target","s2")+ref("v:category","http://www.lexinfo.net/ontology/2.0/lexinfo#synonym"))
+        rdf+='</rdf:RDF>'
+        b=io.BytesIO()
+        with zipfile.ZipFile(b,"w") as z:z.writestr("ordanet.rdf",rdf)
+        raw=b.getvalue()
+        self.spec[w.NAME]={"repo":"test","revision":"test","language":"is","format":"is-wordweb","license":"CC BY 4.0","citation":"Synthetic fixture","files":{"wordweb.zip":{"bytes":len(raw),"sha256":hashlib.sha256(raw).hexdigest()}},"counts":{"wordweb.zip":9},"expected_audit":{"types":{"Form":3,"Word":2,"LexicalSense":2,"Concept":1,"SenseRelation":1},"written_representations":3,"grammar_links":0}}
+        d=c._dir(w.NAME,self.root);d.mkdir(parents=True);(d/"wordweb.zip").write_bytes(raw)
+        self.assertEqual(c.build(w.NAME,self.root,0)["entries"],9)
+        hit=w.lookup("is","hundi",self.root,"synonyms")[0]
+        self.assertEqual(set(hit["lemmas"]),{"hundur","hundi"})
+        self.assertEqual(hit["senses"][0]["concept_labels"],["Hundur"])
+        self.assertEqual(hit["senses"][0]["relations"][0]["related_lemmas"],["seppi"])
+        self.assertEqual(w.lookup("is","hundi",self.root,"antonyms"),[])
+        self.assertEqual(c.lookup("is","hundur",self.root),[])
+
 if __name__=="__main__":unittest.main()

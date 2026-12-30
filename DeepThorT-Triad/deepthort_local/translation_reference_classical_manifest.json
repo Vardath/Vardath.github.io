@@ -1906,5 +1906,43 @@
       "sampa_ipa_single.tsv": 58
     },
     "expected_null_ipa": 2
+  },
+  "is-wordweb-2106": {
+    "attribution": "Jón Hilmar Jónsson, Hjalti Daníelsson, Þórður Arnar Árnason, Alec Shaw; Icelandic Wordweb 21.06, CLARIN Iceland",
+    "citation": "Icelandic Wordweb 21.06 (Jónsson, Daníelsson, Árnason, Shaw)",
+    "counts": {
+      "wordweb.zip": 5587609
+    },
+    "files": {
+      "wordweb.zip": {
+        "bytes": 83524695,
+        "sha256": "60c46cb2dd0f320d1f1aea881e61a0d2967e7d4453e57d12cc8f16733da85bdc",
+        "url": "https://repository.clarin.is/repository/xmlui/bitstream/handle/20.500.12537/117/ordanet.zip?isAllowed=y&sequence=1"
+      }
+    },
+    "documentation": "https://repository.clarin.is/repository/xmlui/handle/20.500.12537/117",
+    "format": "is-wordweb",
+    "language": "is",
+    "license": "CC BY 4.0",
+    "repo": "CLARIN Iceland",
+    "revision": "21.06",
+    "expected_audit": {
+      "types": {
+        "Form": 4306460,
+        "SenseRelation": 357744,
+        "Concept": 292087,
+        "LexicalSense": 286594,
+        "Word": 170616,
+        "MultiWordExpression": 100067,
+        "Component": 71977,
+        "Affix": 2059,
+        "ConceptSet": 2,
+        "Ontology": 1,
+        "Lexicon": 1,
+        "untyped": 1
+      },
+      "written_representations": 4306151,
+      "grammar_links": 4033861
+    }
   }
 }
