@@ -247,6 +247,29 @@ def translate_local(base,language,source,*,source_context=None):
     if len(results)!=len(segments) or any(not r.hypotheses for r in results):raise ValueError('Incomplete multilingual translation')
     drafts=[dec(r.hypotheses[0]) for r in results]
     if any(not d for d in drafts):raise ValueError('Empty translated sentence')
+    # The specialist alone supplies alternatives. Compare native n-best
+    # outputs against exact source-sentence diagnostics, not a general
+    # model's edits or approximate reverse-match scores. Only request extra
+    # beams for flagged units; leave already clean output untouched.
+    repair=[]
+    if len(evidence)==1:
+        from deepthort_local.translation_lexical_evidence import lexical_conflicts
+        diagnostic=lambda original,draft:lexical_conflicts(original,draft,language,{'source_language':code},context=source_context or source)
+        for i,(original,current) in enumerate(zip(segments,drafts,strict=True)):
+            before=diagnostic(original,current)
+            if not before:continue
+            alternatives=tr.translate_batch([toks(inference_segments[i],target)],beam_size=8,num_hypotheses=8,max_decoding_length=512)
+            if len(alternatives)!=1:continue
+            best=current;after=before
+            for h in alternatives[0].hypotheses:
+                candidate=dec(h)
+                if not candidate or len(candidate)>2600:continue
+                found=diagnostic(original,candidate)
+                if len(found)<len(after):best,after=candidate,found
+                if not after:break
+            if best!=current:
+                drafts[i]=best
+                repair.append(dict(unit=i,initial_draft=current,initial_issues=before,revised_issues=after))
     draft=' '.join(drafts)
     if len(draft)>2600:raise ValueError('Unbounded translation')
     # A round trip is diagnostic evidence only. It cannot establish semantic
@@ -257,7 +280,7 @@ def translate_local(base,language,source,*,source_context=None):
     return dict(pair=PACK,draft=draft,source_sha256=hashlib.sha256(source.encode()).hexdigest(),
         manifest_sha256=MANIFEST_SHA256,model_sha256=FILES['model.bin'][1],license=LICENSE,
         source_language=code,source_language_candidates=list(evidence),target_language=language,backend='MADLAD-400 CTranslate2 CPU int8',
-        roundtrip=' '.join(backs),**normalization,**({'source_context_sha256':context_hash} if context_hash else {}),aligned_units=[dict(source=s,draft=d,roundtrip=r) for s,d,r in zip(segments,drafts,backs,strict=True)],human_reviewed=False)
+        roundtrip=' '.join(backs),**({'source_evidence_beam_retry':repair} if repair else {}),**normalization,**({'source_context_sha256':context_hash} if context_hash else {}),aligned_units=[dict(source=s,draft=d,roundtrip=r) for s,d,r in zip(segments,drafts,backs,strict=True)],human_reviewed=False)
 
 def _native_failure(returncode, stderr):
     """Expose only a bounded diagnostic category, never translated text or paths."""
@@ -344,7 +367,23 @@ def checked(receipt,language,source,*,source_context=None):
             raise ValueError('Normalized inference source receipt mismatch')
     if 'source_context_sha256' in receipt and (not isinstance(source_context,str) or not 1<=len(source_context)<=420 or source not in source_context or receipt['source_context_sha256']!=hashlib.sha256(source_context.encode('utf8')).hexdigest()):raise ValueError('Contextual language evidence mismatch')
     from .book_translation import _receipt_alignment
-    _receipt_alignment(source,receipt)
+    rows=_receipt_alignment(source,receipt)
+    if 'source_evidence_beam_retry' in receipt:
+        from .translation_lexical_evidence import lexical_conflicts
+        repairs=receipt['source_evidence_beam_retry'];seen=set()
+        if not rows or len(receipt['source_language_candidates'])!=1 or not isinstance(repairs,list) or not repairs:
+            raise ValueError('Invalid specialist beam retry evidence')
+        for repair in repairs:
+            if not isinstance(repair,dict) or set(repair)!={'unit','initial_draft','initial_issues','revised_issues'}:
+                raise ValueError('Invalid specialist beam retry record')
+            unit=repair['unit'];before=repair['initial_draft']
+            if type(unit)!=int or not 0<=unit<len(rows) or unit in seen or not isinstance(before,str) or not 1<=len(before)<=2600:
+                raise ValueError('Invalid specialist beam retry unit')
+            seen.add(unit);row=rows[unit]
+            check=lambda candidate:lexical_conflicts(row['source'],candidate,language,receipt,context=source_context or source)
+            a,b=check(before),check(row['draft'])
+            if not a or a!=repair['initial_issues'] or b!=repair['revised_issues'] or len(b)>=len(a):
+                raise ValueError('Specialist beam retry evidence mismatch')
     return receipt
 
 def invoke(language,source,cancelled=lambda:False,*,source_context=None):

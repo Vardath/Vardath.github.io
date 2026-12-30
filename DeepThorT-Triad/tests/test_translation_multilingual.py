@@ -147,6 +147,31 @@ class BroadTests(unittest.TestCase):
         self.assertEqual(r['normalized_source_sha256'],hashlib.sha256(b'Meet at 19:10. Bring a bag.').hexdigest())
         self.assertEqual(b.checked(r,'Georgian',source),r)
 
+    def test_native_beam_retry_preserves_source_and_records_only_improvement(self):
+        import types,sys
+        source='Osha vikombe vitatu. Hakuacha vikombe pale.'
+        sp=Mock();sp.piece_to_id.return_value=1;sp.unk_id.return_value=0
+        sp.encode.side_effect=lambda value,**kw:[value]
+        sp.decode.side_effect=lambda tokens:' '.join(tokens)
+        tr=Mock()
+        result=lambda *values:types.SimpleNamespace(hypotheses=[[v] for v in values])
+        tr.translate_batch.side_effect=[
+            [result('Wash three cups.'),result('They did not leave the cup.')],
+            [result('They did not leave the cup.','They did not leave the cups there.')],
+            [result('Osha vikombe vitatu.'),result('Hakuacha vikombe pale.')]]
+        fakes={'sentencepiece':types.SimpleNamespace(SentencePieceProcessor=lambda **kw:sp),
+               'ctranslate2':types.SimpleNamespace(Translator=lambda *a,**kw:tr)}
+        with patch.dict(sys.modules,fakes),patch.object(b,'available',return_value='sw'), \
+             patch.object(b,'verify',return_value=Path('.')),patch.object(b,'contextual_source_evidence',return_value=(('sw',),None)):
+            r=b.translate_local('.', 'English',source)
+        self.assertEqual(r['draft'],'Wash three cups. They did not leave the cups there.')
+        self.assertEqual(tr.translate_batch.call_args_list[1].kwargs['num_hypotheses'],8)
+        self.assertEqual(len(tr.translate_batch.call_args_list[1].args[0]),1)
+        self.assertEqual(r['source_evidence_beam_retry'][0]['unit'],1)
+        self.assertEqual(b.checked(r,'English',source),r)
+        wrong=dict(r,source_evidence_beam_retry=[dict(r['source_evidence_beam_retry'][0],revised_issues=['invented'])])
+        with self.assertRaises(ValueError):b.checked(wrong,'English',source)
+
     def test_exact_pair_retains_priority(self):
         with patch.object(book,'_specialist_receipt',return_value=('draft','exact','proof')),patch.object(book,'_multilingual_receipt') as broad:
             self.assertEqual(book._translate_fragment(Mock(),'s','French','x','Source text',lambda:False)[1],'exact')

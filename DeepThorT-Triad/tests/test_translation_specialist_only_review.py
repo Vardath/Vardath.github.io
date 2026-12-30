@@ -111,6 +111,15 @@ class SpecialistOnlyReview(unittest.TestCase):
             self.assertIn('Only candidate',result[2])
             client.chat.assert_not_called()
 
+    def test_generation_loop_in_reverse_is_not_clean_evidence(self):
+        p=self.receipt('hymt3','a',self.valid,' '.join(['word']*20))
+        q=self.receipt('multilingual','b',self.alternate,self.source)
+        result=self.compare(p,{'multilingual':q})
+        self.assertEqual(result[:2],('draft',self.alternate))
+        self.assertIn('generation loop',result[2])
+        self.assertFalse(b._unanchored_generation_loop('why '*12,'why '*12))
+        self.assertFalse(b._unanchored_generation_loop('ordinary source','a b c d e f a b c d e f'))
+
     def test_cancellation_propagates(self):
         p=self.receipt('hymt3','a',self.valid,self.source)
         with self.assertRaises(InterruptedError):self.compare(p,{},lambda:True)

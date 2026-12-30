@@ -722,6 +722,10 @@
       {
         "pattern": "\\b(?:kikombe|vikombe|kijiko|vijiko|bakuli|mabakuli)\\b",
         "cue": "TUKI (2000): kikombe/vikombe = cup(s), also trophy in sports; kijiko/vijiko = spoon(s); bakuli = bowl. In mixed counted utensils, bind each numeral to its own noun, retain the active wash action (osha) and preserve a named subject rather than translating their name as an abstract noun. Use complete lexical chunks, not isolated numbers. https://swahili-dictionary.com/"
+      },
+      {
+        "pattern": "\\b(?:sahani|vijiko|vikombe|vitabu|viti|visu|vikapu|hapa|hapo|pale)\\b",
+        "cue": "TUKI and KU Kiswahili: sahani means plate(s), with count determined by numeral concord; KI/VI distinguishes singular/plural. Preserve plural referents and explicit here/there in each clause. A preceding correct plural cannot justify a later singular replacement."
       }
     ],
     "ka": [
@@ -832,6 +836,16 @@
       {
         "pattern": "(?<!\\w)i\\s+[A-Z][^\\W\\d_]+",
         "cue": "Malagasy i before an individual proper name marks the name; preserve that identity instead of translating an ordinary dictionary meaning. Source: A Concise Grammar of the Malagasy Language, Articles."
+      },
+      {
+        "pattern": "\\b(?:nomeny|nalainy|novidiny|nentiny|hitany|nolazainy|nataony|izy)\\b",
+        "cue": "Third-person agent/possessor -ny and izy do not encode natural gender. Repeat the named participant or use neutral English where no explicit source gender exists. Do not let a fluent but degenerate round-trip override source grammar. Reference: A Concise Grammar of the Malagasy Language, Pronouns."
+      }
+    ],
+    "ceb": [
+      {
+        "pattern": "\\b(?:ugma|kagahapon|karong\\s+adlawa|karon)\\b",
+        "cue": "Wolff Cebuano–Visayan dictionary: ugma is tomorrow, kagahapon yesterday, karon now (or today in temporal context). Preserve explicit relative day and aspect; Cebuano is a separate language, not Tagalog. Verify language identification before routing to a specialist."
       }
     ]
   },
@@ -906,7 +920,8 @@
       "On interrupted long-document translation, retain source hash, passage index, target and model identity with each completed exchange; reuse the exact completed item on resume rather than re-executing it, and verify source and the saved native output before continuing.",
       "When writing an indexed side-by-side report, preserve exact source line boundaries and characters, including on Windows. In multi-sentence review each candidate must address the same source span, not an adjacent sentence.",
       "Treat a numeric-normalized inference input as a separate derived source, never overwrite the original. Preserve clock hours, minutes and AM/PM, distinguish elapsed durations and deadlines, and retain source-to-candidate provenance. A fluent reverse does not establish target-language readability.",
-      "If accumulated reference evidence exhausts a local review window, retry the same exact source and candidates with compact source-matched lexical cues and direct dictionary entries. Never truncate quoted source or target text, or relax semantic guards to fit the context."
+      "If accumulated reference evidence exhausts a local review window, retry the same exact source and candidates with compact source-matched lexical cues and direct dictionary entries. Never truncate quoted source or target text, or relax semantic guards to fit the context.",
+      "Use verified sentence alignment to check repeated referents within each source sentence. Ask the same specialist for alternative hypotheses if source discrepancies remain; retain original evidence. A decoder repetition loop cannot corroborate a draft. No general-model rewrite."
     ],
     "target.indonesian": [
       "Use established natural Indonesian occupational terms and concrete plumbing vocabulary. Do not translate a leak as a quality of fatness or replace a professional title with a generic person.",

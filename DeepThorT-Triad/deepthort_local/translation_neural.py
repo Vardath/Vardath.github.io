@@ -14,7 +14,7 @@ RUNTIME='neural-translation-runtime'
 # Only process-stage and allowlisted exception categories cross the child
 # boundary. Tracebacks/exception messages may contain private source text.
 _STAGE='request'
-_STAGES=frozenset(("request","admission","source","model_load","forward","reverse","receipt"))
+_STAGES=frozenset(("request","admission","source","model_load","forward","source_evidence_retry","reverse","receipt"))
 _ERROR_TYPES=frozenset(("ValueError","RuntimeError","OSError","ImportError","ModuleNotFoundError","MemoryError","TypeError","KeyError","AttributeError","PermissionError","FileNotFoundError","OverflowError","IndexError"))
 def _set_stage(stage):
     global _STAGE

@@ -1377,6 +1377,24 @@ def _alternate_local_specialist(client,session,language,source,primary,cancelled
     return None
 
 
+def _unanchored_generation_loop(source,output):
+    """Detect clear decoder degeneration, not stylistic repetition.
+
+    The reverse is merely diagnostic; a degenerate reverse cannot provide
+    corroboration. Preserve deliberately repeated text found in the source.
+    """
+    if not isinstance(output,str):return False
+    tokens=lambda value:re.findall(r'[^\W_]+',value.casefold(),re.UNICODE)
+    original=tokens(source);words=tokens(output)
+    if len(words)<12:return False
+    for width in (1,2,3):
+        for i in range(len(words)-6*width+1):
+            pattern=words[i:i+width]
+            if words[i:i+6*width]!=pattern*6:continue
+            if not any(original[j:j+6*width]==pattern*6 for j in range(len(original)-6*width+1)):
+                return True
+    return False
+
 def _specialist_only_review(client,session,language,source,primary,cancelled,*,source_context=None):
     """Evaluate exact native translator outputs without a general-model vote.
 
@@ -1408,6 +1426,17 @@ def _specialist_only_review(client,session,language,source,primary,cancelled,*,s
             if rows is None:_check_sentence_coverage(source,draft)
             _check_source_copy(source,draft,language,receipt)
             issues.extend(lexical_conflicts(source,draft,language,receipt,context=source_context))
+            # Whole-passage lexical coverage can hide a local omission if
+            # the same noun or value appeared in another sentence. Use the
+            # model's own verified source/draft alignment when available.
+            if rows and len(rows)>1:
+                for row in rows:
+                    local=lexical_conflicts(row['source'],row['draft'],language,receipt,context=source_context or source)
+                    issues.extend(x for x in local if x not in issues)
+            if _unanchored_generation_loop(source,draft):
+                issues.append('Specialist draft appears to contain an unanchored generation loop')
+            if _unanchored_generation_loop(source,receipt.get('roundtrip')):
+                issues.append('Reverse diagnostic contains a generation loop and cannot corroborate the draft')
             if conflict(source,draft,language,receipt):
                 issues.append('Source-bound or reverse diagnostic discrepancy')
         except (ValueError,TypeError,KeyError,AttributeError) as exc:

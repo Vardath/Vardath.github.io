@@ -18,7 +18,7 @@ def _source_code(receipt):
 # TUKI (University of Dar es Salaam, 2000) entries kijiko, kikombe,
 # bakuli and osha (wash), plus KU Kiswahili number concord. Contextual
 # utensil meanings only: kikombe can also be a trophy.
-_SW_UTENSILS={"kijiko":"spoon","vijiko":"spoons","kikombe":"cup","vikombe":"cups","bakuli":"bowl","mabakuli":"bowls"}
+_SW_UTENSILS={"kijiko":"spoon","vijiko":"spoons","kikombe":"cup","vikombe":"cups","bakuli":"bowl","mabakuli":"bowls","sahani":"plate"}
 _SW_COUNTS={"kimoja":1,"moja":1,"viwili":2,"mawili":2,"mbili":2,"vitatu":3,"matatu":3,"tatu":3,"vinne":4,"manne":4,"nne":4,"vitano":5,"matano":5,"tano":5,"sita":6,"saba":7,"vinane":8,"manane":8,"nane":8,"tisa":9,"kumi":10}
 _EN_COUNTS=("", "one","two","three","four","five","six","seven","eight","nine","ten")
 def swahili_utensil_phrases(source):
@@ -30,7 +30,7 @@ def swahili_utensil_phrases(source):
     for m in re.finditer(r'\b('+nouns+r')\s+('+numbers+r')\b(?!\s+na\s+(?:'+numbers+r'|nusu)\b)',source,re.I):
         noun,num=m[1].casefold(),m[2].casefold()
         count=_SW_COUNTS[num];gloss=_SW_UTENSILS[noun]
-        if noun=="bakuli" and count>1:gloss="bowls"
+        if noun in {"bakuli","sahani"} and count>1:gloss+="s"
         if count==1 and gloss.endswith("s"):continue
         if count>1 and not gloss.endswith("s"):continue
         result.append((m[0].casefold(),count,gloss))
@@ -44,7 +44,7 @@ def swahili_utterance_conflicts(source,target):
         # Match the quantity to its own noun, not any other number in the
         # sentence. Permit common count/noun arrangements and qualifiers.
         noun=gloss.removesuffix("s")
-        variants={"cup":r"(?:cups?|mugs?|teacups?)","spoon":r"(?:spoons?|teaspoons?|tablespoons?)","bowl":r"(?:bowls?|dishes?)"}[noun]
+        variants={"cup":r"(?:cups?|mugs?|teacups?)","spoon":r"(?:spoons?|teaspoons?|tablespoons?)","bowl":r"(?:bowls?|dishes?)","plate":r"(?:plates?|dishes?)"}[noun]
         if not find(r'\b'+variants+r'\b',target):
             hits.append(f'Swahili counted object {phrase!r} is missing ({gloss}); retain its identity and quantity.')
             continue
@@ -56,6 +56,25 @@ def swahili_utterance_conflicts(source,target):
         noun_counts={n for _,n,g in phrases if g.removesuffix("s")==noun}
         if observed and not noun_counts.issubset(observed):
             hits.append(f'Swahili counted object {phrase!r} requires quantity {count}; check the noun-number alignment.')
+    # Compare the source and target of each native aligned sentence, not
+    # merely the presence of one correct plural somewhere in a paragraph.
+    # An established plural may be rendered with a plural noun or pronoun;
+    # reject explicit singular replacement only, avoiding ellipsis guesses.
+    for singular,plural,en_singular,en_plural in (
+        ('kijiko','vijiko','(?:spoon|teaspoon|tablespoon)','(?:spoons|teaspoons|tablespoons)'),
+        ('kikombe','vikombe','(?:cup|mug|teacup)','(?:cups|mugs|teacups)'),
+        ('kitabu','vitabu','book','books'),('kiti','viti','(?:chair|seat)','(?:chairs|seats)'),
+        ('kisu','visu','knife','knives'),('kikapu','vikapu','basket','baskets'),
+    ):
+        if find(r'\b'+plural+r'\b',source) and not find(r'\b'+singular+r'\b',source):
+            if find(r'\b'+en_singular+r'\b',target) and not find(r'\b'+en_plural+r'\b',target):
+                hits.append(f'Swahili noun {plural!r} is plural, not singular; retain the number of the referenced objects.')
+    # h- negative concord and nearby deictic locatives cannot be inferred
+    # from unrelated earlier clauses. Broad variants permit idiomatic leave
+    # behind and there/the same place.
+    if find(r'\b(?:hapa|hapo|pale)\b',source) and find(r'\b(?:ha\w*acha|ha\w*weka|ha\w*baki)\b',source):
+        if not find(r'\b(?:here|there|behind|(?:same|that|this) place|(?:same|that|this) spot)\b',target):
+            hits.append('Source negative clause includes an explicit location/deictic; retain the place or an idiomatic equivalent.')
     if phrases and find(r'\b(?:\w*osha|\w*oshe|\w*oshwa)\b',source) and not find(r'\b(?:wash\w*|clean\w*|rinse\w*|scrub\w*)\b',target):
         hits.append('The source contains a wash/clean verb; retain the action.')
     return hits
@@ -237,6 +256,14 @@ def lexical_conflicts(source,target,language,receipt,*,context=None):
             contradiction(r'\b(?:zanany)\b',r'\b(?:his|her)\s+(?:child|children|son|daughter|offspring)\b',
                           'possessive -ny does not establish the possessor’s sex',
                           except_source=r'\b(?:lahy|vavy|lehilahy|vehivavy|reny|ray|rahavavy|rahalahy)\b')
+            # Malagasy third-person possessive/agent -ny and izy do not
+            # encode natural gender. Only flag explicit English gendered
+            # personal pronouns where those markers actually occur and
+            # the wider source supplies no separate gender description.
+            contradiction(r'\b(?:nomeny|nalainy|nividianany|novidiny|nentiny|hitany|nolazainy|nataony|izy)\b',
+                          r'\b(?:he|she|him|her|his|hers)\b',
+                          'third-person agent/pronoun has no source gender; preserve a neutral referent or repeat the name',
+                          except_source=r'\b(?:lahy|vavy|lehilahy|vehivavy|reny|ray|rahavavy|rahalahy|zanakalahy|zanakavavy|zazalahy|zazavavy)\b')
             if find(r'\btavoahangy\b',source) and not find(r'\b(?:bottles?|flasks?)\b',target):
                 hits.append('Malagasy tavoahangy denotes a bottle; retain the container identity.')
         elif code=='sw':

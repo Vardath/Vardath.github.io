@@ -42,6 +42,9 @@ class LexicalEvidenceTests(unittest.TestCase):
         self.assertFalse(lexical_conflicts('Narary ny zanany lahy.','Their son was ill.','English',mg))
         self.assertTrue(lexical_conflicts('Nividy tavoahangy i Rabe.','Someone bought a pot.','English',mg))
         self.assertFalse(lexical_conflicts('Nividy tavoahangy i Rabe.','Rabe bought a bottle.','English',mg))
+        self.assertTrue(lexical_conflicts('Tsy nomeny ny zanany ny sakafo.', 'She did not give their child food.', 'English',mg))
+        self.assertFalse(lexical_conflicts('Tsy nomeny ny zanany ny sakafo.', 'They did not give their child food.', 'English',mg))
+        self.assertFalse(lexical_conflicts('Tsy nomeny ny zanany lahy ny sakafo.', 'He did not give his son food.', 'English',mg))
 
     def test_swahili_keys_not_functions(self):
         sw={'source_language':'sw'}
@@ -69,6 +72,15 @@ class LexicalEvidenceTests(unittest.TestCase):
         self.assertTrue(lexical_conflicts('Osha vijiko vinne leo.', 'Wash four cups today.','English',sw))
         self.assertFalse(lexical_conflicts('Osha vijiko vinne leo.', 'Wash four spoons today.','English',sw))
         self.assertFalse(lexical_conflicts('Osha vijiko na vikombe leo.', 'Wash spoons and cups today.','English',sw))
+
+    def test_swahili_repeated_objects_require_per_sentence_number_and_location(self):
+        sw={'source_language':'sw'}
+        self.assertTrue(lexical_conflicts('Aliosha sahani nne na vikombe vitatu.', 'They washed four cups and three plates.', 'English',sw))
+        self.assertFalse(lexical_conflicts('Aliosha sahani nne na vikombe vitatu.', 'They washed four plates and three cups.', 'English',sw))
+        self.assertTrue(lexical_conflicts('Hakuacha vikombe pale.', 'They did not leave the cup.', 'English',sw))
+        self.assertFalse(lexical_conflicts('Hakuacha vikombe pale.', 'They did not leave the cups there.', 'English',sw))
+        self.assertFalse(lexical_conflicts('Hakuacha vikombe pale.', 'They did not leave them behind.', 'English',sw))
+        self.assertFalse(lexical_conflicts('Aliweka kikombe na vikombe mezani.', 'They put the cup and cups on the table.', 'English',sw))
 
     def test_relative_days_direction_and_meal_identity(self):
         af={'source_language':'af'}
