@@ -82,10 +82,11 @@ def _source_path(root,name):
     if local.exists() or local.is_symlink() or root!=ROOT:return local
     from .translation_reference_db import ROOT as offline_root
     mapping={"morphhb.zip":("oshb-context","morphhb.zip"),"HebrewStrong.xml":("oshb-lexicon","HebrewStrong.xml"),
-             "rigveda.csv":("hellwig-rigveda","morpho-lexical/rigveda.csv")}
+             "rigveda.csv":("hellwig-rigveda","morpho-lexical/rigveda.csv"),
+             "rigveda-griffith.txt":("griffith-1896","rigveda.txt"),"asv.json":("asv-1901","formats/json/ASV.json")}
     if name in mapping:
         layer,rel=mapping[name];candidate=offline_root/"classical-lexica"/layer/rel
-        if not any(linked(x) for x in (candidate.parent,candidate.parent.parent,candidate.parent.parent.parent)) and validated(candidate,name):return candidate
+        if not any(linked(x) for x in candidate.parents if x==offline_root or offline_root in x.parents) and validated(candidate,name):return candidate
     return local
 
 def prepare(question,root=ROOT):
@@ -94,6 +95,14 @@ def prepare(question,root=ROOT):
     if kind is None:return None
     root=Path(root);root.mkdir(parents=True,exist_ok=True)
     if linked(root) or linked(root.parent):raise ValueError('Linked reference cache refused')
+    if kind=="pali" and root==ROOT:
+        from .translation_reference_db import ROOT as offline_root
+        from .translation_reference_historical import PALI,MULLER,pali_ready
+        if not pali_ready(offline_root):
+            from .translation_reference_classical import acquire,build
+            for name in (PALI,MULLER):
+                acquire(name,offline_root);build(name,offline_root)
+        return root
     names=('rigveda.csv','rigveda-griffith.txt') if kind=='sanskrit' else pali_packs(question) if kind=='pali' else ('morphhb.zip','HebrewStrong.xml','asv.json')
     if kind=='sanskrit' and vedic_requested(question):names+=tuple(VEDIC_PACKS)
     for name in names:
@@ -423,12 +432,20 @@ def aid(question,records,root=ROOT):
     kind=requested(question)
     if not kind:return []
     root=Path(root)
+    if kind=="pali" and root==ROOT:
+        from .translation_reference_db import ROOT as offline_root
+        from .translation_reference_historical import pali_evidence
+        evidence=[]
+        for record in records:
+            result=pali_evidence(record["content"],offline_root,verse_number=pali_locator(question))
+            if result:evidence.append({"filename":record["name"],**result})
+        return evidence
     sources=('rigveda.csv','rigveda-griffith.txt') if kind=='sanskrit' else pali_packs(question) if kind=='pali' else ('morphhb.zip','HebrewStrong.xml')
     if not all(validated(_source_path(root,name),name) for name in sources):return []
     evidence=[]
     for record in records:
         content=record['content']
-        result=sanskrit(content,_source_path(root,'rigveda.csv'),root/'rigveda-griffith.txt') if kind=='sanskrit' else pali(content,root,verse_number=pali_locator(question)) if kind=='pali' else hebrew(content,_source_path(root,'morphhb.zip'),_source_path(root,'HebrewStrong.xml'),root/'asv.json' if validated(root/'asv.json','asv.json') else None,kind)
+        result=sanskrit(content,_source_path(root,'rigveda.csv'),_source_path(root,'rigveda-griffith.txt')) if kind=='sanskrit' else pali(content,root,verse_number=pali_locator(question)) if kind=='pali' else hebrew(content,_source_path(root,'morphhb.zip'),_source_path(root,'HebrewStrong.xml'),_source_path(root,'asv.json') if validated(_source_path(root,'asv.json'),'asv.json') else None,kind)
         if result:evidence.append({'filename':record['name'],**result})
         if kind=='sanskrit' and vedic_requested(question) and all(validated(root/name,name) for name in VEDIC_PACKS):
             dependencies=vedic_dependencies(content,[root/name for name in VEDIC_PACKS])

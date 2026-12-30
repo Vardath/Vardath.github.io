@@ -894,5 +894,222 @@
     },
     "expected_incomplete_rows": 10,
     "index_bytes_estimate": 350000000
+  },
+  "asv-1901": {
+    "repo": "scrollmapper/bible_databases",
+    "revision": "59b18c5af5845728c275d5b7178ad0d024172b1f",
+    "language": "en",
+    "format": "historical-asv",
+    "license": "Public Domain (1901 ASV text); MIT (Scrollmapper code/format)",
+    "citation": "American Standard Version (1901), Scrollmapper digital edition, https://github.com/scrollmapper/bible_databases; public-domain status https://ebible.org/details.php?id=eng-asv",
+    "files": {
+      "formats/json/ASV.json": {
+        "bytes": 8401279,
+        "sha256": "602445e22c280a682ac4c489117ead179271f5ee50a78ee4531b249c71e7ce99"
+      },
+      "LICENSE": {
+        "bytes": 1069,
+        "sha256": "42a0cf00ecd4e8ab92ccdf222a745c213d4e847d05b37ee177a4cb769649592a"
+      }
+    },
+    "counts": {
+      "formats/json/ASV.json": 31102
+    },
+    "index_bytes_estimate": 40000000,
+    "expected_empty_source_placeholders": 16
+  },
+  "griffith-1896": {
+    "repo": "SanonRa/rigveda-text",
+    "revision": "1f39c0e3c6930728e45dfa2271e74c8185696b9b",
+    "language": "en",
+    "format": "historical-griffith",
+    "license": "Public Domain (1896 text); CC BY-SA 3.0 (Wikisource transcription); MIT (Rayudu curation)",
+    "citation": "Ralph T. H. Griffith, The Hymns of the Rigveda (1896); Arishinapally Saketh Rayudu digital curation, https://github.com/SanonRa/rigveda-text",
+    "files": {
+      "rigveda.txt": {
+        "bytes": 1706147,
+        "sha256": "7f26c8fcb10caf9dce6ebdf4f0cf05678724450a11b975ace47c4656e2b17067"
+      },
+      "LICENSE": {
+        "bytes": 1906,
+        "sha256": "64b1e9478ae38d7cdae2e1296766be79a15e780c7b28abfe215ed0fb89b8cb1f"
+      },
+      "SOURCES.md": {
+        "bytes": 1137,
+        "sha256": "e675c8f992cda7241ff519887479f58057f7d092fa7ba7ce86828d89b417c178"
+      },
+      "CITATION.cff": {
+        "bytes": 438,
+        "sha256": "5d5dc3468ac9fc1341b12ec883c9f3cbc3dc038110ce581ac0bfe37a37c9ad84"
+      }
+    },
+    "counts": {
+      "rigveda.txt": 10508
+    },
+    "index_bytes_estimate": 18000000,
+    "expected_ambiguous_source_numbering": 16
+  },
+  "muller-dhammapada": {
+    "repo": "Project Gutenberg 2017",
+    "revision": "Official 2017 text verified 2026-12-30",
+    "language": "en",
+    "format": "historical-muller",
+    "license": "Public Domain (Müller 1881 translation); original Project Gutenberg licence and notices retained",
+    "citation": "F. Max Müller, The Dhammapada, Sacred Books of the East vol. X (1881), Project Gutenberg eBook 2017, https://www.gutenberg.org/ebooks/2017",
+    "files": {
+      "pg2017.txt": {
+        "bytes": 88619,
+        "sha256": "f2d09ebf28af0bf87ae7be7635d485b142e6526cb2cc164ba01c74586ff547bb",
+        "url": "https://www.gutenberg.org/cache/epub/2017/pg2017.txt"
+      }
+    },
+    "counts": {
+      "pg2017.txt": 414
+    },
+    "index_bytes_estimate": 1000000
+  },
+  "dhammapada-pali-root": {
+    "repo": "suttacentral/bilara-data",
+    "revision": "8851e5e80806bf9983f0da10ddb0a9cb2032d8a0",
+    "language": "pi",
+    "format": "pali-dhammapada-root",
+    "license": "Public domain Pali root text; SuttaCentral Bilara digital edition CC0",
+    "citation": "Dhammapada, Mahāsaṅgīti edition, SuttaCentral Bilara Pali root (not modern translation), https://github.com/suttacentral/bilara-data",
+    "files": {
+      "root/pli/ms/sutta/kn/dhp/dhp1-20_root-pli-ms.json": {
+        "bytes": 4616,
+        "sha256": "a7147ce1275b5de1b877956586b55de71e0764112919941a4a6215c9d8aa2cea"
+      },
+      "root/pli/ms/sutta/kn/dhp/dhp100-115_root-pli-ms.json": {
+        "bytes": 3872,
+        "sha256": "3758c891e228c698b6d18cb29df5dd67fb5aef61e7601befee6fd4fd032fe5ed"
+      },
+      "root/pli/ms/sutta/kn/dhp/dhp116-128_root-pli-ms.json": {
+        "bytes": 3268,
+        "sha256": "3fe7f712292d9663310c8b4ac5912401c3c7a6d183d9acbd6702d0c1ba82746c"
+      },
+      "root/pli/ms/sutta/kn/dhp/dhp129-145_root-pli-ms.json": {
+        "bytes": 3899,
+        "sha256": "8990c7bbf6b78287e8d68f7dc3df5bbdb23f661679bc3800b59b64cfbf0c883d"
+      },
+      "root/pli/ms/sutta/kn/dhp/dhp146-156_root-pli-ms.json": {
+        "bytes": 2635,
+        "sha256": "a8f7c411772a9806bccf8935d47ca1479d23e2681c66c3322c14168b15066570"
+      },
+      "root/pli/ms/sutta/kn/dhp/dhp157-166_root-pli-ms.json": {
+        "bytes": 2535,
+        "sha256": "c8dd7bc1c2d4710cb820694950575c9f7bcffbe19833de9e0270e65fed21dbe9"
+      },
+      "root/pli/ms/sutta/kn/dhp/dhp167-178_root-pli-ms.json": {
+        "bytes": 2773,
+        "sha256": "4520313e18ee77239531a09e0f3d4278cbaafa37ac2cf4afde44583ba03d8883"
+      },
+      "root/pli/ms/sutta/kn/dhp/dhp179-196_root-pli-ms.json": {
+        "bytes": 3942,
+        "sha256": "bd4b478b1b65d97165b24532ab64223ce2de3824dbbf1cddc65935757b645cc0"
+      },
+      "root/pli/ms/sutta/kn/dhp/dhp197-208_root-pli-ms.json": {
+        "bytes": 2691,
+        "sha256": "669db9779c8435e115fbd4b2bb349428dac7d990ce4c8e8e1cc9d5ca1e3ca35c"
+      },
+      "root/pli/ms/sutta/kn/dhp/dhp209-220_root-pli-ms.json": {
+        "bytes": 2625,
+        "sha256": "54ef8f0f569167631cf1d78f8332792f9bc408d8f655bd0fb7c945046f450bf6"
+      },
+      "root/pli/ms/sutta/kn/dhp/dhp21-32_root-pli-ms.json": {
+        "bytes": 2684,
+        "sha256": "371ac8e7d2b948a76d7a78cf7397ebee7d22af4d04fb4885c27ac4efb8119f1a"
+      },
+      "root/pli/ms/sutta/kn/dhp/dhp221-234_root-pli-ms.json": {
+        "bytes": 3080,
+        "sha256": "374807ca82b92ef9a1eb4f4641580c4fb6c8de10de9e8ae0744014ece1e4cc01"
+      },
+      "root/pli/ms/sutta/kn/dhp/dhp235-255_root-pli-ms.json": {
+        "bytes": 4614,
+        "sha256": "c01788ebf7926c90be65cfa15aed02667d98b44e92946fe09398d01fa7f3476c"
+      },
+      "root/pli/ms/sutta/kn/dhp/dhp256-272_root-pli-ms.json": {
+        "bytes": 3655,
+        "sha256": "abdfd6d2be8a14fde434ed3172a3883eb15222d34c01bed02387fee216f016e2"
+      },
+      "root/pli/ms/sutta/kn/dhp/dhp273-289_root-pli-ms.json": {
+        "bytes": 3872,
+        "sha256": "e70fc70e9e239aefb4bd90b9c2032c5a2914f3471e939fb75d3d630d30355a0b"
+      },
+      "root/pli/ms/sutta/kn/dhp/dhp290-305_root-pli-ms.json": {
+        "bytes": 3572,
+        "sha256": "34bc8e2d7565e2c25da3ad88847ef367c479d49b0bb2368337355330bec9fbdc"
+      },
+      "root/pli/ms/sutta/kn/dhp/dhp306-319_root-pli-ms.json": {
+        "bytes": 3244,
+        "sha256": "2b0e1e63b5f020835fcbfdb094e4b2f071e32b725a676c832da980a7b1292eee"
+      },
+      "root/pli/ms/sutta/kn/dhp/dhp320-333_root-pli-ms.json": {
+        "bytes": 3211,
+        "sha256": "fef02ac6b3b86e504d4fc720485638f5d3a9b5e72c706116efad107715b7c9b7"
+      },
+      "root/pli/ms/sutta/kn/dhp/dhp33-43_root-pli-ms.json": {
+        "bytes": 2470,
+        "sha256": "ebfb761edc23a0b6b0da9830e940d588f0391f944eb1ed4d58f3ee18ec5a48e4"
+      },
+      "root/pli/ms/sutta/kn/dhp/dhp334-359_root-pli-ms.json": {
+        "bytes": 5758,
+        "sha256": "86f1d979fd7fed3a1b42fdde8b96b64edf9a6397d07a6ded01f8692f851a940b"
+      },
+      "root/pli/ms/sutta/kn/dhp/dhp360-382_root-pli-ms.json": {
+        "bytes": 5028,
+        "sha256": "3a65f5a59610e3d225a201228a00420c2c04c0e55586b734f08b339b1315bf69"
+      },
+      "root/pli/ms/sutta/kn/dhp/dhp383-423_root-pli-ms.json": {
+        "bytes": 12869,
+        "sha256": "df2220b447e24e565523a6800470922229e0d495a5153fd24ca0f9dc4556c23e"
+      },
+      "root/pli/ms/sutta/kn/dhp/dhp44-59_root-pli-ms.json": {
+        "bytes": 3563,
+        "sha256": "e9d21d24286230ab68b9c66e12a046ab4d20ab489ecafe86a510959b34c45de7"
+      },
+      "root/pli/ms/sutta/kn/dhp/dhp60-75_root-pli-ms.json": {
+        "bytes": 3744,
+        "sha256": "d223aa95d15c076b57efe9d20e391b2a12098bd2051774c791cffa3a198606ef"
+      },
+      "root/pli/ms/sutta/kn/dhp/dhp76-89_root-pli-ms.json": {
+        "bytes": 3268,
+        "sha256": "b242e5eefbc3e8d34e40e35ee2d5b759f1f66378aa4f592d7d14cf4dd081556b"
+      },
+      "root/pli/ms/sutta/kn/dhp/dhp90-99_root-pli-ms.json": {
+        "bytes": 2462,
+        "sha256": "4c14683ece1e58442e54e55528b01192658a63cd079449b715f1e9a388043592"
+      }
+    },
+    "counts": {
+      "root/pli/ms/sutta/kn/dhp/dhp1-20_root-pli-ms.json": 20,
+      "root/pli/ms/sutta/kn/dhp/dhp100-115_root-pli-ms.json": 16,
+      "root/pli/ms/sutta/kn/dhp/dhp116-128_root-pli-ms.json": 13,
+      "root/pli/ms/sutta/kn/dhp/dhp129-145_root-pli-ms.json": 17,
+      "root/pli/ms/sutta/kn/dhp/dhp146-156_root-pli-ms.json": 11,
+      "root/pli/ms/sutta/kn/dhp/dhp157-166_root-pli-ms.json": 10,
+      "root/pli/ms/sutta/kn/dhp/dhp167-178_root-pli-ms.json": 12,
+      "root/pli/ms/sutta/kn/dhp/dhp179-196_root-pli-ms.json": 18,
+      "root/pli/ms/sutta/kn/dhp/dhp197-208_root-pli-ms.json": 12,
+      "root/pli/ms/sutta/kn/dhp/dhp209-220_root-pli-ms.json": 12,
+      "root/pli/ms/sutta/kn/dhp/dhp21-32_root-pli-ms.json": 12,
+      "root/pli/ms/sutta/kn/dhp/dhp221-234_root-pli-ms.json": 14,
+      "root/pli/ms/sutta/kn/dhp/dhp235-255_root-pli-ms.json": 21,
+      "root/pli/ms/sutta/kn/dhp/dhp256-272_root-pli-ms.json": 17,
+      "root/pli/ms/sutta/kn/dhp/dhp273-289_root-pli-ms.json": 17,
+      "root/pli/ms/sutta/kn/dhp/dhp290-305_root-pli-ms.json": 16,
+      "root/pli/ms/sutta/kn/dhp/dhp306-319_root-pli-ms.json": 14,
+      "root/pli/ms/sutta/kn/dhp/dhp320-333_root-pli-ms.json": 14,
+      "root/pli/ms/sutta/kn/dhp/dhp33-43_root-pli-ms.json": 11,
+      "root/pli/ms/sutta/kn/dhp/dhp334-359_root-pli-ms.json": 26,
+      "root/pli/ms/sutta/kn/dhp/dhp360-382_root-pli-ms.json": 23,
+      "root/pli/ms/sutta/kn/dhp/dhp383-423_root-pli-ms.json": 41,
+      "root/pli/ms/sutta/kn/dhp/dhp44-59_root-pli-ms.json": 16,
+      "root/pli/ms/sutta/kn/dhp/dhp60-75_root-pli-ms.json": 16,
+      "root/pli/ms/sutta/kn/dhp/dhp76-89_root-pli-ms.json": 14,
+      "root/pli/ms/sutta/kn/dhp/dhp90-99_root-pli-ms.json": 10
+    },
+    "index_bytes_estimate": 1000000,
+    "expected_source_numbering_gaps": 1
   }
 }

@@ -409,3 +409,14 @@ noncommercial terms are not imported.
 ### Independent Rigveda morpho-lexical and verb-argument annotations
 
 Hellwig, Hettrich, Modi and Pinkal (LREC 2018), CC BY 4.0, release pinned by digest. The original 171,107 morpho-lexical rows and all ten published verb-argument XML files are retained along with all ten merged annotation files and source documentation. The merged publisher files each end with one incomplete row; retain these as marked incomplete, do not use them as evidence or reconstruct missing fields. Retain direct, heuristic and later annotation statuses. Record counts are not translations; overlapping editions are separately credited, not counted as unique languages. The original CSV is reused by the existing exact-verse workflow.
+
+### Full historical parallel-text editions installed offline
+
+The normal reference installation also retains the complete pinned source files and provenance for these editions:
+
+- American Standard Version (1901), complete 66-book text, 31,102 numbered records. Sixteen empty verse placeholders in the publisher's source are preserved but not returned as translations.
+- Ralph T. H. Griffith's Rigveda (1896), all ten mandalas and 1,028 hymns, 10,508 numbered stanza records. Eight duplicated stanza-number pairs are retained but not presented as exact alignments.
+- F. Max Müller's Dhammapada (1881), all 423 numbered verses in 26 chapters, published as 414 distinct passage groups. The Project Gutenberg transcription omits the original introduction, notes and index; its notices are retained. A combined two-verse passage is never quoted as the translation of only one verse.
+- Complete 26-file Mahāsaṅgīti Pali Dhammapada root collection, 423 numbered records. Verse 416 contains a source segment-numbering gap, preserved but excluded from exact passage retrieval. Only a unique, complete source verse can receive an exact numbered historical witness. The historical witness is not a word-aligned translation, and neither reference corpus is used as an acceptance-test answer key.
+
+ASV and Griffith are reused from the default offline reference packs by the classical attachment workflow. Default Pali attachment and book translation can consult the same verified offline source material. No modern copyrighted translation is included here. These edition-specific holdings are not a guarantee of translation accuracy on unrelated or previously unseen passages.

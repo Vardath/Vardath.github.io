@@ -261,4 +261,49 @@ class ClassicalReferenceTests(unittest.TestCase):
         self.assertFalse(any(x.get("annotation_layer") for x in c.lookup("Sanskrit","agnim",self.root)))
         self.assertFalse(h.hint("French","agnim",self.root,2000))
 
+
+    def test_historical_source_numbering_does_not_fabricate_passages(self):
+        import json
+        from deepthort_local import translation_reference_historical as h
+        self.make(h.ASV,"en","historical-asv",json.dumps({
+            "translation":"ASV: American Standard Version (1901)","books":[{"name":"Genesis","chapters":[{"chapter":1,"verses":[{"verse":1,"text":"First verse."},{"verse":2,"text":""}]}]}]}),2)
+        self.make(h.GRIFFITH,"en","historical-griffith","MANDALA 1\nHYMN 1\n1. First stanza.\n2. Repeated anchor A.\n2. Repeated anchor B.\n",3)
+        self.assertEqual(c.build(h.ASV,self.root,0)["empty_source_placeholders"],1)
+        self.assertEqual(c.build(h.GRIFFITH,self.root,0)["ambiguous_source_numbering"],2)
+        self.assertEqual(h.passage(h.ASV,"Genesis 1:1",self.root)["published_text"],"First verse.")
+        self.assertIsNone(h.passage(h.ASV,"Genesis 1:2",self.root))
+        self.assertEqual(h.passage(h.GRIFFITH,"1.1.1",self.root)["published_text"],"First stanza.")
+        self.assertIsNone(h.passage(h.GRIFFITH,"1.1.2",self.root))
+        self.assertFalse(c.lookup("en","First",self.root))
+
+    def test_historical_pali_exact_verse_and_uncombined_reference(self):
+        import json
+        from deepthort_local import translation_reference_historical as h
+        numbers=[str(i)+". Witness "+str(i) for i in range(1,424) if i not in (58,59)]
+        numbers.insert(57,"58, 59. Combined witness")
+        self.make(h.MULLER,"en","historical-muller","\nDHAMMAPADA\nChapter I. Example\n"+"\n".join(numbers)+"\n*** END OF",422)
+        raw=json.dumps({"dhp1:1":"Mano pubbaṅgamā dhammā,","dhp1:2":"manoseṭṭhā manomayā.","dhp58:1":"Example verse fifty-eight.","dhp59:1":"Example verse fifty-nine.","dhp60:1":"Gap first.","dhp60:3":"Gap third."})
+        self.make(h.PALI,"pi","pali-dhammapada-root",raw,4)
+        root=c._dir(h.PALI,self.root)
+        filename="dhp1-60_root-pli-ms.json"
+        (root/"data").rename(root/filename)
+        self.spec[h.PALI]["files"][filename]=self.spec[h.PALI]["files"].pop("data")
+        self.spec[h.PALI]["counts"]={filename:4}
+        self.assertEqual(c.build(h.PALI,self.root,0)["source_numbering_gaps"],1)
+        self.assertEqual(c.build(h.MULLER,self.root,0)["entries"],422)
+        self.assertTrue(h.pali_ready(self.root))
+        full="Mano pubbaṅgamā dhammā, manoseṭṭhā manomayā."
+        evidence=h.pali_evidence(full,self.root)
+        self.assertEqual(evidence["published_reference_translation"]["quoted_published_translation"],"Witness 1")
+        self.assertIn("Witness 1",h.pali_hint(full,self.root))
+        self.assertFalse(h.pali_hint(full,self.root,10))
+        self.assertIsNone(h.pali_evidence("Mano pubbaṅgamā dhammā,",self.root))
+        self.assertIsNone(h.pali_evidence(full,self.root,2))
+        self.assertNotIn("published_reference_translation",h.pali_evidence("Example verse fifty-eight.",self.root))
+        self.assertIsNone(h.pali_evidence("Gap first. Gap third.",self.root))
+        self.assertIsNone(h.passage(h.PALI,"60",self.root))
+        (root/filename).write_text("corruption")
+        self.assertFalse(h.pali_ready(self.root))
+        self.assertIsNone(h.pali_evidence(full,self.root))
+
 if __name__=="__main__":unittest.main()

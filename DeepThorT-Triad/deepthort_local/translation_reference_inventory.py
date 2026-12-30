@@ -64,7 +64,7 @@ def coverage(root=ROOT):
     result['classical']={}
     for name,spec in classical.sources().items():
         item=_query(classical._open,(name,root),'SELECT file,COUNT(*) FROM entries GROUP BY file ORDER BY file',('file','records'))
-        category={'pali-grammar':'grammar','slp1-thesaurus':'synonym-group source verse','aes-context':'editor-annotated sentence','mtaac-archive':'attested corpus token','vedaweb-context':'annotated Vedic token','oshb-context':'annotated Biblical token','oshb-lexicon':'historical lexical entry and cross-reference','hellwig-rigveda':'multi-layer Rigveda annotated token/argument'}.get(spec['format'],'lexical article')
+        category={'pali-grammar':'grammar','slp1-thesaurus':'synonym-group source verse','aes-context':'editor-annotated sentence','mtaac-archive':'attested corpus token','vedaweb-context':'annotated Vedic token','oshb-context':'annotated Biblical token','oshb-lexicon':'historical lexical entry and cross-reference','hellwig-rigveda':'multi-layer Rigveda annotated token/argument','historical-asv':'historical published English verse','historical-griffith':'historical published English verse','historical-muller':'historical published English verse group','pali-dhammapada-root':'Pali canonical source verse'}.get(spec['format'],'lexical article')
         for row in item['rows']:row.update(language=spec['language'],category=category)
         item.update(language=spec['language'],category=category)
         if spec["format"]=="aed-lexicon":

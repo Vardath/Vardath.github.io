@@ -29,7 +29,7 @@ def acquire(name,root=ROOT,reserve_bytes=1024**3):
         stage=path.with_name(path.name+".download")
         if linked(stage):raise ValueError("Linked classical download")
         if shutil.disk_usage(base).free<reserve_bytes+info["bytes"]:raise ValueError("Insufficient classical reference storage")
-        url=("https://codeload.github.com/"+spec["repo"]+"/tar.gz/"+spec["revision"]
+        url=(info["url"] if spec["format"]=="historical-muller" and info.get("url")=="https://www.gutenberg.org/cache/epub/2017/pg2017.txt" else "https://codeload.github.com/"+spec["repo"]+"/tar.gz/"+spec["revision"]
              if spec["format"]=="mtaac-archive" and rel=="source.tar.gz"
              else "https://codeload.github.com/"+spec["repo"]+"/zip/"+spec["revision"]
              if spec["format"]=="oshb-context" and rel=="morphhb.zip"
@@ -103,6 +103,9 @@ def _pali_grammar_entries(path):
 def _entries(path,fmt,lang):
     if fmt=="pali-grammar":
         yield from _pali_grammar_entries(path)
+    elif fmt in {"historical-asv","historical-griffith","historical-muller","pali-dhammapada-root"}:
+        from .translation_reference_historical import entries
+        yield from entries(path,fmt)
     elif fmt=="hellwig-rigveda":
         from .translation_reference_hellwig import entries
         yield from entries(path)
@@ -292,6 +295,15 @@ def verify(name,root=ROOT):
             for field in ("lookup_links","annotated_tokens"):
                 expected=spec.get("expected_"+field)
                 if expected is not None and result[field]!=expected:raise ValueError("Sumerian index "+field+" count mismatch")
+        if spec["format"]=="pali-dhammapada-root":
+            result["source_numbering_gaps"]=db.execute("SELECT SUM(json_extract(gloss,'$.source_numbering_gap')) FROM entries").fetchone()[0]
+            if spec.get("expected_source_numbering_gaps",result["source_numbering_gaps"])!=result["source_numbering_gaps"]:raise ValueError("Pali source numbering gap count mismatch")
+        if spec["format"]=="historical-griffith":
+            result["ambiguous_source_numbering"]=db.execute("SELECT SUM(COALESCE(json_extract(gloss,'$.ambiguous_publisher_numbering'),0)) FROM entries").fetchone()[0]
+            if spec.get("expected_ambiguous_source_numbering",result["ambiguous_source_numbering"])!=result["ambiguous_source_numbering"]:raise ValueError("Griffith duplicate source numbering count mismatch")
+        if spec["format"]=="historical-asv":
+            result["empty_source_placeholders"]=db.execute("SELECT SUM(json_extract(gloss,'$.empty_source_placeholder')) FROM entries").fetchone()[0]
+            if spec.get("expected_empty_source_placeholders",result["empty_source_placeholders"])!=result["empty_source_placeholders"]:raise ValueError("ASV empty source placeholder count mismatch")
         if spec["format"]=="hellwig-rigveda":
             result["incomplete_rows"]=db.execute("SELECT SUM(json_extract(gloss,'$.incomplete')) FROM entries").fetchone()[0]
             result["annotation_layers"]=dict(db.execute("SELECT json_extract(gloss,'$.annotation_layer'),COUNT(*) FROM entries GROUP BY 1"))
@@ -356,7 +368,7 @@ def lookup(language,term,root=ROOT,limit=6):
         except ValueError:return []
     cap=max(1,min(20,limit));by_source=[]
     for name,spec in sources().items():
-        if spec["format"] in {"pali-grammar","aes-context","mtaac-archive","vedaweb-context","oshb-context","oshb-lexicon","hellwig-rigveda"}:continue # separate contextual/grammatical evidence
+        if spec["format"] in {"pali-grammar","aes-context","mtaac-archive","vedaweb-context","oshb-context","oshb-lexicon","hellwig-rigveda","historical-asv","historical-griffith","historical-muller","pali-dhammapada-root"}:continue # separate contextual/grammatical evidence
         if code!=spec["language"] and not (spec["language"]=="he-arc" and code in {"he","arc"}):continue
         db=_open(name,root)
         if db is None:continue
