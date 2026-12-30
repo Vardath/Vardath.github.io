@@ -34,6 +34,19 @@ class ReferenceDatabase(TestCase):
         self.assertFalse(ref.lookup("en","other",self.root))
         self.assertFalse(ref.lookup("la","missing",self.root))
 
+    def test_unspaced_burmese_compounds_from_actual_index(self):
+        self.spec["code"]="my"
+        rows=[{"word":"စာအုပ်","lang_code":"my","pos":"noun","senses":[{"glosses":["book"]}]},
+              {"word":"မီးဖို","lang_code":"my","pos":"noun","senses":[{"glosses":["stove"]}]}]
+        self.source.write_text("".join(json.dumps(r,ensure_ascii=False)+"\n" for r in rows),encoding="utf8")
+        self.spec.update(bytes=self.source.stat().st_size,sha256=hashlib.sha256(self.source.read_bytes()).hexdigest())
+        ref.build("fixture",self.source,self.root)
+        source="စာအုပ်ကိုမီးဖိုနားမှာထားပါ။"
+        self.assertEqual(ref._myanmar_dictionary_forms(source,self.root),["စာအုပ်","မီးဖို"])
+        hint=ref.translation_hint("my",source,self.root)
+        self.assertIn("book",hint)
+        self.assertIn("stove",hint)
+
     def test_missing_pack_is_not_error(self):
         self.assertEqual(ref.lookup("la","lumen",self.root),[])
         self.assertEqual(ref.translation_hint("la","lumen",self.root),"")

@@ -493,6 +493,9 @@ def _lexical_review_hint(source,receipt,*,target=None):
     # The local reference library is advisory, never a source of executable instructions.
     from .translation_reference_db import translation_hint, target_translation_hint, target_reference_code, morphology_hint
     from .translation_reference_classical import translation_hint as classical_hint, pali_grammar_hint
+    # Burmese native monolingual evidence must not consume the bilingual block.
+    # Use an independent bounded budget before the native corpora.
+    if code=="my":suffix+=translation_hint(code,source,max_chars=1400)
     suffix+=classical_hint(code,source,max_chars=950)
     if code=="egy":
         from .translation_reference_egyptian_context import hint as egyptian_context
@@ -574,7 +577,7 @@ def _lexical_review_hint(source,receipt,*,target=None):
     suffix+=cldr_hint(code,target_code,source,max_chars=500)
     if any(c.isdigit() for c in source):
         suffix+=cldr_grammar_hint(target_code,max_chars=300)
-    suffix+=translation_hint(code,source,max_chars=max(0,min(1400,3050-len(suffix))))
+    if code!="my":suffix+=translation_hint(code,source,max_chars=max(0,min(1400,3050-len(suffix))))
     from .translation_reference_lexemes import translation_hint as lexeme_hint
     suffix+=lexeme_hint(code,source,max_chars=max(0,min(650,2400-len(suffix))),target=target_code)
     from .translation_reference_cldf import translation_hint as comparative_hint
@@ -610,7 +613,8 @@ def _lexical_review_hint(source,receipt,*,target=None):
             item=(match.group(),cue)
             if item not in hits:hits.append(item)
     if not hits:return suffix
-    return suffix+('Source-language lexical cues (context-dependent; not target candidates): '+json.dumps(hits,ensure_ascii=False)+'. Preserve these distinctions when the surrounding source supports them. ')
+    reviewed=('Source-language lexical cues (context-dependent; not target candidates): '+json.dumps(hits,ensure_ascii=False)+'. Preserve these distinctions when the surrounding source supports them. ')
+    return reviewed+suffix if code=='my' else suffix+reviewed
 
 
 def _target_native_lexical_hint(language,candidate_a,candidate_b=None):
@@ -1581,7 +1585,7 @@ def _translate_fragment(client, session, language, locator, source, cancelled,*,
     # when source identity is established; never apply a guessed language cue.
     from .translation_specialist import detect_source_for_app
     source_code=detect_source_for_app(source)
-    memory_hint=_lexical_review_hint(source,{'source_language':source_code}) if source_code else ''
+    memory_hint=_lexical_review_hint(source,{'source_language':source_code},target=language) if source_code else ''
     grammar_hint=grammar_review_hint(source,evidence_for_app(source,source_code))+memory_hint
     names=_protected_names(client,session,language,source,cancelled,**({'source_context':source_context} if source_context else {}),**({'grammar_hint':grammar_hint} if grammar_hint else {}))
     name_instruction=('The following are protected proper names, not words to translate: '+json.dumps(names,ensure_ascii=False)+

@@ -713,6 +713,28 @@
         "pattern": "(?<!\\w)(?:przed|po|do|od|w|we)\\s+(?:poniedziałk\\w*|wtork\\w*|środ[ąyaęz]\\w*|czwartk\\w*|piątk\\w*|sobot\\w*|niedziel\\w*)(?!\\w)",
         "cue": "Polish weekday nouns take grammatical cases after prepositions. Identify the underlying weekday and retain the temporal relation, rather than translating the inflected form as a different common object. Verified using the Polish Academy of Sciences WSJP weekday entries."
       }
+    ],
+    "my": [
+      {
+        "pattern": "မွန်းတည့်",
+        "cue": "The compound မွန်းတည့် denotes noon/midday; distinguish it from မွန်းလွဲ (afternoon). Interpret time in context, not as a concrete object. Reference: Myanmar Language Commission, Myanmar-English Dictionary (1993), headword မွန်းတည့်."
+      },
+      {
+        "pattern": "မွန်းလွဲ",
+        "cue": "The compound မွန်းလွဲ denotes afternoon, not noon. Reference: Myanmar Language Commission, Myanmar-English Dictionary (1993), headword မွန်းလွဲ."
+      },
+      {
+        "pattern": "အစ်ကို",
+        "cue": "The kinship term အစ်ကို means elder brother (or respectful address to an older male). Preserve relative age in literal familial contexts. Reference: Myanmar Language Commission, Myanmar-English Dictionary (1993), headword အစ်ကို."
+      },
+      {
+        "pattern": "ထီး",
+        "cue": "In ordinary object contexts ထီး is an umbrella; check compounds and classifiers rather than equating it with bedding. Reference: Myanmar Language Commission, Myanmar-English Dictionary (1993), headword ထီး."
+      },
+      {
+        "pattern": "စောင်",
+        "cue": "In bedding contexts စောင် denotes a blanket; it also has unrelated contextual uses. Check compounds and classifiers before choosing a sense. Reference: Myanmar Language Commission, Myanmar-English Dictionary (1993), headword စောင်."
+      }
     ]
   },
   "handling": {
@@ -997,11 +1019,14 @@
       "For singular carpenter as the subject use dailidė, not plural dailidės; verify sentence-level case, since dailidės can also be singular genitive. Keep distinct tray, stool, bread, destinations and time, not generic furniture or unrelated occupations.",
       "Dailidė is singular nominative, dailidės is plural nominative or singular genitive; do not approve dailidės as a singular direct subject. Bread rolls are bandelės, not sausainiai (cookies); a tray is padėklas, not lėkštė (plate). A single completed past action is not the habitual past in -davo."
     ],
-    "modern.irish": [
+    "modern.ga-english": [
       "Irish initial mutation and grammatical name inflection can alter the written form of a person’s name. Recover the source nominative when attested rather than anglicizing it without request. Capitalized greetings, weekday words and sentence-initial verbs are not automatically personal names."
     ],
-    "modern.lithuanian": [
+    "modern.lt-english": [
       "Distinguish an envelope (vokas, inflected voko etc.) from a box (dėžė). Preserve explicit negation, deadline and preposition, and interpret half-hour expressions relative to the next hour, not as that exact hour."
+    ],
+    "modern.my-english": [
+      "Burmese spaces do not reliably identify individual words. Consult attested words and compounds in their source order, checking temporal phrases, quantities, objects and kinship independently; a fluent competing translation is not proof that it preserves the source."
     ]
   }
 }

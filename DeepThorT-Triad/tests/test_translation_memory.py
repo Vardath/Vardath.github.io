@@ -64,3 +64,21 @@ class TranslationHandlingTests(unittest.TestCase):
     def test_korean_magazine_type(self):
         hint = book._lexical_review_hint("잡지를 읽었다.", {"source_language":"ko"}, target="English")
         self.assertIn("magazine", hint)
+
+    def test_pair_scope_uses_actual_iso_source_and_target(self):
+        self.assertIn("initial mutation", book._lexical_review_hint("Labhair mé leis.", {"source_language":"ga"}, target="English"))
+        self.assertIn("envelope", book._lexical_review_hint("Skaitau laišką.", {"source_language":"lt"}, target="English"))
+        self.assertNotIn("initial mutation", book._lexical_review_hint("Labhair mé leis.", {"source_language":"ga"}, target="French"))
+
+    def test_burmese_source_compound_is_not_target_only(self):
+        hint=book._lexical_review_hint("မွန်းတည့်ချိန်မှာ ထီးကိုယူပါ။", {"source_language":"my"}, target="English")
+        self.assertIn("noon/midday",hint)
+        self.assertIn("umbrella",hint)
+        self.assertIn("spaces do not reliably",hint)
+        self.assertNotIn("noon/midday",book._lexical_review_hint("မွန်းတည့်ချိန်မှာ ထီးကိုယူပါ။", {"source_language":"th"}, target="English"))
+
+    def test_burmese_bilingual_evidence_has_independent_budget(self):
+        with patch("deepthort_local.translation_reference_classical.translation_hint",return_value="native evidence "*350),patch("deepthort_local.translation_reference_db.translation_hint",return_value=" Local reference evidence ") as lookup:
+            hint=book._lexical_review_hint("စာအုပ်", {"source_language":"my"}, target="English")
+        lookup.assert_called_once_with("my","စာအုပ်",max_chars=1400)
+        self.assertIn("Local reference evidence",hint)

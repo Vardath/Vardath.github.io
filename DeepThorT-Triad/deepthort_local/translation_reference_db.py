@@ -533,6 +533,53 @@ def morphology_hint(code,source,root=ROOT,max_chars=1600):
     return ""
 
 
+def _myanmar_dictionary_forms(source, root):
+    """Bounded source-order dictionary candidates, not asserted segmentation.
+
+    Burmese orthographic spaces are not word boundaries. Probe the installed
+    English-gloss indexes in batches, rather than opening all reference
+    databases for every possible fragment. Do not split attached vowel marks.
+    """
+    root=Path(root)
+    if not root.is_dir() or linked(root) or linked(root.parent):return []
+    positions={}
+    for run in re.finditer(r"[\u1000-\u109f]+",key(source[:350])):
+        span=run.group()
+        for i,c in enumerate(span):
+            if not unicodedata.category(c).startswith("L"):continue
+            for n in range(1,min(18,len(span)-i)+1):
+                if i+n<len(span) and unicodedata.category(span[i+n]).startswith("M"):continue
+                form=span[i:i+n]
+                positions.setdefault(form,run.start()+i)
+    if not positions:return []
+    found=set()
+    ordered=list(positions)
+    for ident,spec in packs().items():
+        if spec.get("code")!="my" or spec["kind"]=="unimorph":continue
+        path=root/(ident+".sqlite")
+        if linked(path) or not path.is_file():continue
+        try:
+            with closing(sqlite3.connect(path.resolve().as_uri()+"?mode=ro&immutable=1",uri=True)) as db:
+                db.execute("PRAGMA trusted_schema=OFF")
+                meta=dict(db.execute("SELECT k,v FROM metadata"))
+                if meta.get("schema") not in {"1",str(SCHEMA)} or json.loads(meta["source"])!=spec:continue
+                for start in range(0,len(ordered),400):
+                    chunk=ordered[start:start+400]
+                    marks=",".join("?" for _ in chunk)
+                    found.update(row[0] for row in db.execute("SELECT DISTINCT form FROM form WHERE form IN ("+marks+")",chunk))
+        except (sqlite3.Error,ValueError,KeyError,OSError):
+            continue
+    # Keep the longest candidate per source position first. Add other matches
+    # only after distinct positions have had a chance to contribute.
+    ranked=sorted(found,key=lambda form:(positions[form],-len(form),form))
+    first=[];alternates=[];seen=set()
+    for form in ranked:
+        pos=positions[form]
+        if pos in seen:alternates.append(form)
+        else:first.append(form);seen.add(pos)
+    return (first+alternates)[:32]
+
+
 def translation_hint(code, source, root=ROOT,max_chars=3500):
     if max_chars<120:return ""
     # Lexical evidence only for the established source language. Long text,
@@ -556,7 +603,13 @@ def translation_hint(code, source, root=ROOT,max_chars=3500):
                                   if re.fullmatch(r"[\u0e00-\u0e7f]+",t)))[:32]
         phrases=list(dict.fromkeys("".join(group[i:i+n]) for n in (4,3,2)
                                    for group in groups for i in range(max(0,len(group)-n+1))))[:48]
-    elif code in {"zh","cmn","yue","ja","lo","km","my"}:
+    elif code=="my":
+        # Exact bilingual index matches cover later positions and complete
+        # combining-mark compounds, unlike fixed 2–4 codepoint fragments.
+        tokens=list(dict.fromkeys(_myanmar_dictionary_forms(source,root)+tokens))[:32]
+        from .translation_reference_my_wiktionary import lookup as native_lookup
+        fragments=[r["word"] for r in native_lookup(code,source,root,limit=12)]
+    elif code in {"zh","cmn","yue","ja","lo","km"}:
         for token in tokens[:6]:
             if len(token)>3:
                 fragments.extend(token[i:i+n] for n in (4,3,2) for i in range(min(12,max(0,len(token)-n+1))))
