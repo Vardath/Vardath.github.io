@@ -508,11 +508,16 @@ def _lexical_review_hint(source,receipt,*,target=None):
     if not direct:
         from .translation_reference_conceptnet import translation_hint as conceptnet_hint
         suffix+=conceptnet_hint(code,target_code,source,max_chars=350)
+    # Reserve a small contextual-example budget before the general reference
+    # block grows. Otherwise extensive dictionaries can starve the corpus.
+    if target_code and target_code!=code:
+        from .translation_reference_parallel import translation_hint as parallel_hint
+        suffix+=parallel_hint(code,target_code,source,max_chars=650)
     from .translation_reference_cldr import translation_hint as cldr_hint, grammatical_hint as cldr_grammar_hint
     suffix+=cldr_hint(code,target_code,source,max_chars=500)
     if any(c.isdigit() for c in source):
         suffix+=cldr_grammar_hint(target_code,max_chars=300)
-    suffix+=translation_hint(code,source,max_chars=max(0,min(1400,2400-len(suffix))))
+    suffix+=translation_hint(code,source,max_chars=max(0,min(1400,3050-len(suffix))))
     from .translation_reference_lexemes import translation_hint as lexeme_hint
     suffix+=lexeme_hint(code,source,max_chars=max(0,min(650,2400-len(suffix))),target=target_code)
     from .translation_reference_cldf import translation_hint as comparative_hint
@@ -532,8 +537,6 @@ def _lexical_review_hint(source,receipt,*,target=None):
     if target_code and target_code!=code:
         from .translation_reference_geonames import translation_hint as place_hint
         suffix+=place_hint(code,target_code,source,max_chars=max(0,min(700,3800-len(suffix))))
-        from .translation_reference_parallel import translation_hint as parallel_hint
-        suffix+=parallel_hint(code,target_code,source,max_chars=max(0,min(650,3800-len(suffix))))
     # Pair-specific advice is only relevant when its source code is established.
     # Preserve general target-language guidance and avoid supplying unrelated
     # source-language examples to the small local models.

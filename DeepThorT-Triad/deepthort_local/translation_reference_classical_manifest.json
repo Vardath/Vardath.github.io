@@ -503,5 +503,46 @@
       "data/grammar/irregularNumerals.txt": 175,
       "data/grammar/irregularVerbBases.txt": 22
     }
+  },
+  "aed-egyptian": {
+    "repo": "simondschweitzer/aed-tei",
+    "revision": "462c722e0323e05641aea2eee8cdf1e27303d939",
+    "language": "egy",
+    "format": "aed-lexicon",
+    "license": "CC BY-SA 4.0",
+    "citation": "Simon D. Schweitzer (2019), AED-TEI, TLA BBAW January 2018 dataset, DOI:10.5281/zenodo.3580939",
+    "files": {
+      "README.md": {
+        "sha256": "e6076db0f6e2d86956ade680820083001a6550d75bce2c27d35df7bdfcbcd0b0",
+        "bytes": 2552
+      },
+      "CITATION.cff": {
+        "sha256": "11d2d2f47008e9c9eec00ffdf935ca533a801db7f6485a721ebe6676d7653a84",
+        "bytes": 440
+      },
+      "files/dictionary.xml": {
+        "sha256": "faaca47fc4e3c89899a764e56321ca2dc051e58ef6462acedaa6205ea666b730",
+        "bytes": 18708998
+      },
+      "files/thesaurus.xml": {
+        "sha256": "782d1cd88d238723baee032d7fca340cb600af0d74ece4be0a2a3592497fa884",
+        "bytes": 501065
+      },
+      "files/morphologicalFeatures.xml": {
+        "sha256": "fe8a56cb4ea1867ee5d9d040d914a017d9004fe9b929f6cbdfa850cbd502af10",
+        "bytes": 10002
+      },
+      "files/aed_schema.xsd": {
+        "sha256": "15922d64288b87d036589fc517d60087ca1df1c5dfd5f2c8d7149f15b3b04f5f",
+        "bytes": 48424
+      },
+      "concordance_name_text_id.csv": {
+        "sha256": "529755873476ee4fd54ffa10be07c73e5b01252dd1f7358ab14186fa7348538d",
+        "bytes": 973281
+      }
+    },
+    "counts": {
+      "files/dictionary.xml": 35052
+    }
   }
 }

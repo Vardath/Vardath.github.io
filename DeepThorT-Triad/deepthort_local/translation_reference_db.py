@@ -384,6 +384,13 @@ def reverse_lookup_many(code, english_forms, root=ROOT, limit=6):
             for row in rows:
                 if len(results[form])>=limit:break
                 if not any(key(r['target_form'])==key(row['target_form']) and key(r['english_gloss'])==key(row['english_gloss']) for r in results[form]):results[form].append(row)
+    if code=="egy":
+        from .translation_reference_classical import egyptian_reverse
+        for form,rows in egyptian_reverse(forms,"en",root,limit).items():
+            # Give publisher-identified Egyptian lemmas priority over generic
+            # English glosses. Keep other candidates as contextual alternatives.
+            old=results[form]
+            results[form]=rows+[r for r in old if not any(key(r["target_form"])==key(a["target_form"]) for a in rows)]
     return {f:rows[:limit] for f,rows in results.items()}
 
 def reverse_lookup(code,english_form,root=ROOT,limit=6):
@@ -397,7 +404,7 @@ def target_reference_code(target):
     if not any(spec.get("code")==target_code for spec in packs().values()):
         matching={spec["code"] for spec in packs().values() if spec.get("code") and key(spec.get("name",""))==key(target)}
         if len(matching)==1:target_code=matching.pop()
-    return {"fil":"tl","nb":"no","iw":"he","in":"id"}.get(target_code,target_code)
+    return {"fil":"tl","nb":"no","iw":"he","in":"id","ancient egyptian":"egy","middle egyptian":"egy","late egyptian":"egy"}.get(target_code,target_code)
 
 
 def bilingual_translation_hint(source_code,target_code,source,root=ROOT,max_chars=2600):

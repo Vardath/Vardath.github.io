@@ -694,13 +694,16 @@ def interactive_attachment_packet(original, attachments, *, budget=6500, records
             from .classical_lexicon import words as lexical_words
             for record in source_records:
                 grouped={}
-                for term in lexical_words(record.get('content',''))[:30]:
+                terms=lexical_words(record.get('content',''))
+                if lexical_language(original)=='ancient egyptian':
+                    terms=list(dict.fromkeys([x.strip('?!;:()[]') for x in record.get('content','').split()]+terms))
+                for term in terms[:30]:
                     for hit in scholarly_lookup(lexical_language(original),term,scholarly_root if reference_root is None else reference_root):
                         credit=hit['source']+'; '+hit['license']
                         terms=grouped.setdefault(credit,{})
                         row=terms.setdefault(term,{'form':term,'match':hit['match'],'candidates':[]})
                         if len(row['candidates'])<3 and hit.get('glosses'):
-                            row['candidates'].append({'lemma_or_headword':hit['head'],'meaning_options':'; '.join(hit['glosses'][:3])[:220]})
+                            row['candidates'].append({'lemma_or_headword':hit['head'],'meaning_options':'; '.join(hit['glosses'][:3])[:220],'definition_language':hit.get('definition_language','en')})
                 for credit,terms in grouped.items():
                     lex.append({'filename':record['name'],'language':lexical_language(original),'credit':credit,'dictionary_only':True,'terms':list(terms.values())})
     if lex:

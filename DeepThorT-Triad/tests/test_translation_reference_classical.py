@@ -63,6 +63,36 @@ class ClassicalReferenceTests(unittest.TestCase):
         self.assertIn("gaccha",verb)
         self.assertNotIn("future",verb)
 
+
+    def test_egyptian_dictionary_language_and_reverse_evidence(self):
+        self.make("aed-egyptian","egy","aed-lexicon", """<root>
+            <entry xml:id="tla1"><form><orth>ḥw.t-kꜣ</orth></form><gramGrp><term>substantive</term></gramGrp>
+            <sense><cit type="translation" xml:lang="en"><quote>ka-house; chapel</quote></cit>
+            <cit type="translation" xml:lang="de"><quote>Haus des Ka</quote></cit></sense>
+            <xr type="root"><ref target="tla2"/></xr></entry>
+            <entry xml:id="tla2"><form><orth>ꜣ</orth></form><sense>
+            <cit type="translation" xml:lang="de"><quote>Geier</quote></cit></sense></entry></root>""",2)
+        self.assertEqual(c.build("aed-egyptian",self.root,0)["entries"],2)
+        hit=c.lookup("Ancient Egyptian","ḥw.t-kꜣ",self.root)[0]
+        self.assertEqual(hit["lemma_id"],"tla1")
+        self.assertEqual(hit["definition_language"],"en")
+        self.assertEqual(hit["translations_by_language"]["de"],["Haus des Ka"])
+        self.assertEqual(hit["source_relationships"],[{"relation":"root","target":"tla2"}])
+        self.assertEqual(c.lookup("egy","ꜣ",self.root)[0]["definition_language"],"de")
+        self.assertIn("ka-house",c.translation_hint("egy","m ḥw.t-kꜣ",self.root,2000))
+        self.assertEqual(c.egyptian_reverse(["chapel"],"en",self.root)["chapel"][0]["target_form"],"ḥw.t-kꜣ")
+        german=c.egyptian_reverse(["Geier"],"de",self.root)["geier"][0]
+        self.assertEqual(german["source_gloss"],"geier")
+        self.assertNotIn("english_gloss",german)
+        self.assertFalse(c.egyptian_reverse(["Geier"],"en",self.root))
+        self.assertFalse(c.egyptian_reverse(["Haus"],"de",self.root))
+        from deepthort_local.translation_reference_db import reverse_lookup, target_reference_code
+        self.assertEqual(target_reference_code("Ancient Egyptian"),"egy")
+        self.assertEqual(reverse_lookup("egy","chapel",self.root)[0]["target_form"],"ḥw.t-kꜣ")
+        from deepthort_local.classical_lexicon import language,evidence
+        self.assertEqual(language("Translate ancient Egyptian into English"),"ancient egyptian")
+        self.assertIsNone(language("Translate English into Ancient Egyptian"))
+        self.assertEqual(evidence("Translate Ancient Egyptian",[],self.root,download=False),[])
     def test_corrupt_source_refused(self):
         path=c._dir("greek",self.root)/"data";path.write_bytes(path.read_bytes()+b"corrupt")
         with self.assertRaises(ValueError):c.build("greek",self.root,0)

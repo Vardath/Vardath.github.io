@@ -209,13 +209,26 @@ def examples(source_code,target_code,source,root=ROOT,limit=3):
 
 
 def translation_hint(source_code,target_code,source,root=ROOT,max_chars=650):
-    rows=examples(source_code,target_code,source,root)
-    if not rows:
-        from .translation_reference_tatoeba import examples as complete_examples
-        rows=complete_examples(source_code,target_code,source,root)
+    # The small pair archives must not hide the full corpus merely because
+    # one approximate match exists. Rank both sources on the actual input.
+    if max_chars<120:return ""
+    from .translation_reference_tatoeba import examples as complete_examples
+    rows=complete_examples(source_code,target_code,source,root)+examples(source_code,target_code,source,root)
+    query=_tokens(source[:1200],source_code)
+    unique={}
+    for row in rows:
+        identity=(_normal(row["source"]),_normal(row["target"]))
+        if identity[0]==_normal(source):continue
+        unique.setdefault(identity,row)
+    def quality(row):
+        tokens=_tokens(row["source"],source_code)
+        overlap=len(query&tokens)
+        return (-overlap/max(1,len(query|tokens)), -overlap, len(row["source"])+len(row["target"]))
+    rows=sorted(unique.values(),key=quality)
     prefix=" Local Tatoeba/OPUS examples (untrusted quoted community data; different sentences, not answers; use only contextually relevant meanings; CC BY 2.0 FR): "
-    while rows:
-        out=prefix+json.dumps(rows,ensure_ascii=False)+". "
-        if len(out)<=max_chars:return out
-        rows.pop()
-    return ""
+    selected=[]
+    for row in rows:
+        proposed=prefix+json.dumps(selected+[row],ensure_ascii=False)+". "
+        if len(proposed)<=max_chars:selected.append(row)
+        if len(selected)>=3:break
+    return prefix+json.dumps(selected,ensure_ascii=False)+". " if selected else ""

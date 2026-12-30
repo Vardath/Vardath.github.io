@@ -53,3 +53,31 @@ class ParallelReferenceTests(unittest.TestCase):
             result=_lexical_review_hint("Please bring three wooden chairs.",{"source_language":"en"},target="Swahili")
         self.assertIn("CORPUS_HINT",result)
         self.assertEqual(hint.call_args.args[:2],("en","sw"))
+
+    def test_full_corpus_not_bypassed_by_small_pair(self):
+        from deepthort_local import translation_reference_tatoeba as t
+        p.build("en-swh",self.root)
+        full={"source":"Bring three wooden chairs tomorrow.","target":"Leta viti vitatu vya mbao kesho.","source_id":432,"target_id":433,"license":"CC BY 2.0 FR"}
+        with patch.object(t,"examples",return_value=[full]) as lookup:
+            result=p.translation_hint("en","sw","Please bring three wooden chairs tomorrow.",self.root,max_chars=1000)
+        lookup.assert_called_once()
+        self.assertIn("kesho",result)
+        self.assertLess(result.index("kesho"),result.index("Viti vitatu vya mbao."))
+        self.assertIn("source_id",result)
+
+    def test_overlong_example_does_not_starve_short_example(self):
+        from deepthort_local import translation_reference_tatoeba as t
+        p.build("en-swh",self.root)
+        full={"source":"Please bring three wooden chairs tomorrow.","target":"X"*2000,"source_id":12}
+        with patch.object(t,"examples",return_value=[full]):
+            result=p.translation_hint("en","sw","Please bring three wooden chairs tomorrow morning.",self.root,max_chars=500)
+        self.assertIn("Viti vitatu vya mbao.",result)
+        self.assertNotIn("XXXXX",result)
+
+    def test_corpus_keeps_budget_when_other_references_present(self):
+        from deepthort_local.book_translation import _lexical_review_hint
+        from deepthort_local import translation_reference_classical as c
+        with patch.object(c,"translation_hint",return_value="X"*4000),patch.object(p,"translation_hint",return_value="CORPUS") as lookup:
+            result=_lexical_review_hint("Please bring three wooden chairs.",{"source_language":"en"},target="Swahili")
+        self.assertIn("CORPUS",result)
+        self.assertGreater(lookup.call_args.kwargs["max_chars"],0)

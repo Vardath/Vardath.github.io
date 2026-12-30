@@ -15,7 +15,7 @@ from .source_security import linked
 MANIFEST=json.loads(Path(__file__).with_name('lexicon_manifest.json').read_text(encoding='utf8'))
 PACKS=MANIFEST['files']
 ROOT=Path(__file__).resolve().parents[1]/'models'/'classical-lexicon'
-ALIASES={'biblical hebrew':'hebrew','ancient hebrew':'hebrew','biblical aramaic':'aramaic','vedic sanskrit':'sanskrit','rigveda':'sanskrit','ṛgveda':'sanskrit','pāli':'pali','dhammapada':'pali','koine greek':'ancient greek','classical greek':'ancient greek',"ge'ez":'geez','geʽez':'geez','syriac':'classical syriac'}
+ALIASES={'ancient egyptian':'ancient egyptian','middle egyptian':'ancient egyptian','late egyptian':'ancient egyptian','biblical hebrew':'hebrew','ancient hebrew':'hebrew','biblical aramaic':'aramaic','vedic sanskrit':'sanskrit','rigveda':'sanskrit','ṛgveda':'sanskrit','pāli':'pali','dhammapada':'pali','koine greek':'ancient greek','classical greek':'ancient greek',"ge'ez":'geez','geʽez':'geez','syriac':'classical syriac'}
 def language(question):
     if not re.search(r'\b(?:translat(?:e|ion|ing)|literal rendering|word meanings|glosses|transliterate)\b',question,re.I):return None
     if re.search(r'\b(?:what (?:would|will) happen if|what if|if I were to|could I|can I|Voynich|Rongorongo|Rongaronga|undeciphered)\b',question,re.I):return None
@@ -187,7 +187,7 @@ def lookup(source,path,kind,max_words=80):
 
 def evidence(question,records,root=ROOT,*,download=True):
     kind=language(question)
-    if not kind:return []
+    if not kind or kind not in PACKS:return []
     path=acquire(kind,root) if download else Path(root)/(kind.replace(' ','-')+'.tsv')
     if not valid(path,kind):return []
     return [{'filename':r['name'],'language':PACKS[kind]['language'],'credit':MANIFEST['license']+'; '+MANIFEST['source'],

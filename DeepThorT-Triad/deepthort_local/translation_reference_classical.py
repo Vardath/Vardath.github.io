@@ -99,6 +99,34 @@ def _pali_grammar_entries(path):
 def _entries(path,fmt,lang):
     if fmt=="pali-grammar":
         yield from _pali_grammar_entries(path)
+    elif fmt=="aed-lexicon":
+        for _,e in ET.iterparse(path,events=["end"]):
+            if _tag(e)!="entry":continue
+            forms=[_text(x) for f in e if _tag(f)=="form" for x in f if _tag(x)=="orth"]
+            if not forms or not forms[0]:raise ValueError("Missing Egyptian lexical transcription")
+            ident=e.get("{http://www.w3.org/XML/1998/namespace}id","")
+            if not ident:raise ValueError("Missing Egyptian lemma identifier")
+            definitions={}
+            for c in e.iter():
+                if _tag(c)!="cit" or c.get("type")!="translation":continue
+                lang_code=c.get("{http://www.w3.org/XML/1998/namespace}lang","")
+                for quote in c:
+                    if _tag(quote)=="quote" and _text(quote):
+                        definitions.setdefault(lang_code,[]).append(_text(quote))
+            word_lang="en" if definitions.get("en") else "de" if definitions.get("de") else next(iter(definitions),"")
+            grammar=[_text(x) for g in e if _tag(g)=="gramGrp" for x in g if _tag(x)=="term"]
+            refs=[{"relation":x.get("type",""),"target":r.get("target","")} for x in e if _tag(x)=="xr" for r in x if _tag(r)=="ref"]
+            detail={"entry_language":"egy","lemma_id":ident,"glosses":definitions.get(word_lang,[]),"definition_language":word_lang,
+                    "translations_by_language":definitions,"grammar":grammar,"source_relationships":refs,
+                    "bibliography":[_text(x) for x in e.iter() if _tag(x)=="bibl"]}
+            # Only documented gloss alternatives, not arbitrary words inside
+            # a definition, are admissible for a reverse lookup.
+            detail["mentions"]=[("aed:"+lang+":"+key(part.strip()),0)
+                for lang,glosses in definitions.items() for gloss in glosses for part in [gloss,*gloss.split(";")]
+                if part.strip() and len(part.strip())<=240]
+            detail["mentions"]=list(dict.fromkeys(detail["mentions"]))
+            yield forms[0],set(forms),detail,ET.tostring(e,encoding="utf8")
+            e.clear()
     elif fmt=="tei":
         for _,e in ET.iterparse(path,events=["end"]):
             if _tag(e) not in {"entry","entryFree"}:continue
@@ -274,7 +302,7 @@ def build(name,root=ROOT,reserve_bytes=1024**3,progress=None):
 def install_all(root=ROOT,reserve_bytes=1024**3,progress=None):
     return {name:(acquire(name,root,reserve_bytes),build(name,root,reserve_bytes,progress))[1] for name in sources()}
 
-_CODES={"ancient greek":"grc","classical greek":"grc","latin":"la","lat":"la","coptic":"cop","sanskrit":"sa","san":"sa","vedic sanskrit":"sa","pali":"pi","pāli":"pi","pli":"pi","koine greek":"grc","biblical hebrew":"he","hebrew":"he","heb":"he","biblical aramaic":"arc","aramaic":"arc"}
+_CODES={"egyptian":"egy","ancient egyptian":"egy","middle egyptian":"egy","late egyptian":"egy","ancient greek":"grc","classical greek":"grc","latin":"la","lat":"la","coptic":"cop","sanskrit":"sa","san":"sa","vedic sanskrit":"sa","pali":"pi","pāli":"pi","pli":"pi","koine greek":"grc","biblical hebrew":"he","hebrew":"he","heb":"he","biblical aramaic":"arc","aramaic":"arc"}
 def lookup(language,term,root=ROOT,limit=6):
     code=_CODES.get(key(language),key(language));query=key(term);out=[]
     if code=="sa" and any("\u0900"<=c<="\u097f" for c in term):
@@ -322,6 +350,24 @@ def lookup(language,term,root=ROOT,limit=6):
             if rank<len(rows):out.append(rows[rank])
     return out[:cap]
 
+def egyptian_reverse(forms,gloss_language="en",root=ROOT,limit=6):
+    """Exact publisher gloss (English or German etc.) to Egyptian lemma."""
+    db=_open("aed-egyptian",root) if "aed-egyptian" in sources() else None
+    if db is None:return {}
+    result={}
+    spec=sources()["aed-egyptian"]
+    with closing(db):
+        for form in list(dict.fromkeys(key(f) for f in forms if isinstance(f,str) and 0<len(f)<=240))[:150]:
+            rows=[]
+            for head,body in db.execute("SELECT e.head,e.gloss FROM mentions m JOIN entries e ON m.id=e.id WHERE m.term=? ORDER BY e.id LIMIT ?",
+                    ("aed:"+gloss_language+":"+form,max(1,min(limit,20)))):
+                data=json.loads(body)
+                rows.append({"target_form":head,("english_gloss" if gloss_language=="en" else "source_gloss"):form,"definition_language":gloss_language,
+                    "source":spec["citation"],"license":spec["license"],"revision":spec["revision"],"lemma_id":data["lemma_id"],
+                    "part_of_speech":"; ".join(data.get("grammar",[]))})
+            if rows:result[form]=rows
+    return result
+
 def hint(language,term,root=ROOT,max_chars=1200,category="senses"):
     if max_chars<220:return ""
     rows=lookup(language,term,root,20 if category=="synonyms" else 6)
@@ -329,6 +375,12 @@ def hint(language,term,root=ROOT,max_chars=1200,category="senses"):
     prefix=" Local classical dictionary lookup (headword candidates, not contextual translation): "
     for row in rows:
         row.pop("file",None);row.pop("revision",None)
+        if row.get("entry_language")=="egy":
+            row.pop("bibliography",None)
+            if category!="etymology_text":row.pop("source_relationships",None)
+            else:row["source_relationships"]=row["source_relationships"][:8]
+            if category!="senses":row.pop("translations_by_language",None)
+            else:row["translations_by_language"]={k:[g[:200] for g in v[:2]] for k,v in row["translations_by_language"].items()}
         if category!="synonyms":row.pop("synonym_groups",None)
         else:
             row["glosses"]=[]
@@ -345,10 +397,14 @@ def hint(language,term,root=ROOT,max_chars=1200,category="senses"):
         rows.pop()
     return ""
 def translation_hint(language,text,root=ROOT,max_chars=1000):
-    if _CODES.get(key(language),key(language)) not in {"grc","la","sa","cop","he","arc"}:return ""
+    if _CODES.get(key(language),key(language)) not in {"grc","la","sa","cop","he","arc","egy"}:return ""
     # Include combining signs, which are essential to classical scripts.
     from .classical_lexicon import words
     terms=words(text)
+    if _CODES.get(key(language),key(language))=="egy":
+        # Egyptological transcription writes internal dots, commas and
+        # hyphens; splitting them would remove source morphology.
+        terms=list(dict.fromkeys([x.strip("?!;:()[]") for x in text.split()]+terms))
     for term in sorted(set([text.strip()] if len(text.split())==1 else terms[:30]),key=len,reverse=True):
         result=hint(language,term,root,max_chars)
         if result:return result

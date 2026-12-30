@@ -305,3 +305,41 @@ retains commercial rights in its restricted digital editions
 unrestricted reference data for commercial publication work. Historical printed
 editions may be public domain separately; an uncorrected scanned OCR of an
 older book is not equivalent to a verified machine-readable dictionary.
+
+### Complete AED Ancient Egyptian Dictionary
+
+The full 2019 AED-TEI dictionary from Simon D. Schweitzer and the TLA
+BBAW January 2018 source dataset (DOI 10.5281/zenodo.3580939,
+CC BY-SA 4.0) is pinned to revision
+`462c722e0323e05641aea2eee8cdf1e27303d939`. The independently downloaded
+and indexed original has **35,052 lemma records**, 30,498 publisher-typed
+relationships and 69,038 exact reverse glossary links: 45,315 German,
+23,721 English, and one each French and Italian. English glosses are
+available for 16,971 lemmas; the other glosses are explicitly labelled
+by language, not misrepresented as English. Five lemmas lack a usable
+gloss and remain as source records. Original XML, citation, metadata
+thesaurus (not a synonym dictionary), morphological feature vocabulary,
+schema and text-name concordance are retained as source files.
+Internal Egyptian transcription punctuation and source lemma identifiers
+are preserved. Normalized lookup can return multiple senses, including
+proper names; source root and containment relationships are not treated
+as proven etymologies. Reverse lookup requires an exact published
+gloss/semicolon-separated alternative; no arbitrary term in a definition
+becomes a translation. This is the complete published dictionary and
+supporting vocabulary, not the separate 11,000-text annotated corpus,
+which would require its own ingestion and validation.
+
+### Contextual parallel reference retrieval
+
+Both the complete Tatoeba corpus and the smaller pinned OPUS pair
+archives are consulted even if one archive already returned a match.
+The source-language similarity ranking deduplicates overlapping
+examples, excludes the exact input and selects distinct examples that
+fit the translation context budget. The complete corpus candidate query
+requires a direct link into the requested target language before
+applying its candidate limit; a popular source language cannot consume
+the limit with untranslated-for-this-pair examples. A dedicated small
+contextual example budget is reserved before other reference material
+can consume it. These examples are fallible community translations of
+different sentences, not automatically correct translations of the
+owner's sentence.

@@ -179,7 +179,7 @@ def examples(source_code,target_code,source,root=ROOT,limit=3):
         quoted=['"'+w.replace('"','""')+'"' for w in words]
         query=" OR ".join(quoted)
         # Bounded relevance candidates; only direct contributor-linked pairs.
-        for sid,txt,author in db.execute("SELECT s.id,s.text,s.author FROM search JOIN sentence s ON s.id=search.rowid WHERE search MATCH ? AND s.lang=? ORDER BY rank LIMIT 300",(query,a)):
+        for sid,txt,author in db.execute("SELECT s.id,s.text,s.author FROM search JOIN sentence s ON s.id=search.rowid WHERE search MATCH ? AND s.lang=? AND EXISTS (SELECT 1 FROM link l JOIN sentence tr ON tr.id=l.dst WHERE l.src=s.id AND tr.lang=?) ORDER BY rank LIMIT 300",(query,a,b)):
             t=_tokens(txt,source_code)
             if len(t&set(words))<2 or _normal(txt)==_normal(source) or len(txt)>300:continue
             for tid,tr,ta in db.execute("SELECT s.id,s.text,s.author FROM link l JOIN sentence s ON s.id=l.dst WHERE l.src=? AND s.lang=? LIMIT 3",(sid,b)):

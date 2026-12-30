@@ -46,3 +46,29 @@ class FullTatoeba(TestCase):
                     self.assertEqual(db.execute("SELECT count(*) FROM cc0").fetchone()[0],1)
                 t._source(root,"links").write_bytes(b"bad")
                 with self.assertRaises(ValueError):t.verify(root)
+
+    def test_only_target_linked_sentences_consume_candidate_limit(self):
+        # Model the common case where many similar examples in a popular
+        # source language have no translation in the requested low-resource one.
+        with TemporaryDirectory() as temp:
+            root=Path(temp);base=t._root(root);base.mkdir()
+            with closing(sqlite3.connect(base/"corpus.sqlite")) as db,db:
+                db.executescript("""
+                    CREATE TABLE sentence(id INTEGER PRIMARY KEY,lang TEXT,text TEXT,author TEXT);
+                    CREATE TABLE link(src INTEGER,dst INTEGER,PRIMARY KEY(src,dst)) WITHOUT ROWID;
+                    CREATE VIRTUAL TABLE search USING fts5(text,content='sentence',content_rowid='id');
+                """)
+                for i in range(1,330):
+                    txt="Three blue wooden chairs?"
+                    db.execute("INSERT INTO sentence VALUES(?,?,?,?)",(i,"eng",txt,"other"))
+                    db.execute("INSERT INTO search(rowid,text) VALUES(?,?)",(i,txt))
+                db.execute("INSERT INTO sentence VALUES(330,'eng','Three wooden chairs arrived yesterday.','alice')")
+                db.execute("INSERT INTO search(rowid,text) VALUES(330,'Three wooden chairs arrived yesterday.')")
+                db.execute("INSERT INTO sentence VALUES(331,'swh','Viti vitatu vya mbao vilifika jana.','bob')")
+                db.execute("INSERT INTO link VALUES(330,331)")
+            def open_fixture(_):
+                return sqlite3.connect(base/"corpus.sqlite")
+            with patch.object(t,"_open",side_effect=open_fixture):
+                rows=t.examples("en","sw","Three blue wooden chairs",root)
+            self.assertEqual(rows[0]["source_id"],330)
+            self.assertEqual(rows[0]["target_author"],"bob")
