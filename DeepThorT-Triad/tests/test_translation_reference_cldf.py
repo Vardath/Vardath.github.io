@@ -37,6 +37,22 @@ class ComparativeReferenceTests(unittest.TestCase):
         self.assertIn("dunia",c.target_concept_hint("sw","world",self.root,max_chars=1500))
         self.assertIn("not ordinary spelling",c.target_concept_hint("sw","world",self.root,max_chars=1500))
 
+    def test_additional_comparative_packs_retrieved_with_historical_scope(self):
+        # Use the same source-shaped synthetic fixture to prove newly added
+        # catalogs are actually queried, not merely acquired.
+        from shutil import copytree
+        for name in ("ids","lsi"):
+            self.spec[name]={**self.spec["wold"],
+                            "citation":"https://example.org/"+name}
+            copytree(self.base,c._dir(name,self.root))
+            c.build(name,self.root,0)
+        hits=c.lookup("sw","dunia",self.root)
+        self.assertEqual({hit["dataset"] for hit in hits},{"ids","lsi"})
+        historical=next(hit for hit in hits if hit["dataset"]=="lsi")
+        self.assertIn("historical",historical["historical_scope"])
+        self.assertEqual(c.lookup("en","world",self.root,category="concept")[0]["form"],"world")
+        self.assertIn("not current usage",c.hint("sw","dunia",self.root,max_chars=2000))
+        self.assertEqual(c.named_language("Swahili",self.root),("Swahili","swh"))
     def test_acquires_exact_git_export_bytes(self):
         rel="cldf/forms.csv"; path=self.base/rel
         original=path.read_bytes(); self.assertIn(b"\r\n",original)

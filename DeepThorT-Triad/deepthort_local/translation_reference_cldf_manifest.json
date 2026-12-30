@@ -134,6 +134,67 @@
     "repo": "clics/clics4",
     "revision": "1ddece619d026d7fc11a4dcab3fa71ecd059efe7"
   },
+  "ids": {
+    "citation": "Key, Mary Ritchie & Comrie, Bernard (eds.) 2023. The Intercontinental Dictionary Series. Leipzig: Max Planck Institute for Evolutionary Anthropology. https://ids.clld.org; pinned CLDF revision https://github.com/intercontinental-dictionary-series/ids/tree/94d9982f2a2e3b2f8b4c352109a3e642c441d6e6",
+    "counts": {
+      "forms": 437900,
+      "languages": 319,
+      "parameters": 1310
+    },
+    "files": {
+      "LICENSE": {
+        "bytes": 18652,
+        "sha256": "945fbcb37deca05bccd7c3ca0e261679f1f5373515504fdbad68f6f3cf6f49b9"
+      },
+      "README.md": {
+        "bytes": 2209,
+        "sha256": "d6c569ce90df60bdb7846ae1b122db7a39b428961d051a2010b71407c80a8ae2"
+      },
+      "cldf/.gitattributes": {
+        "bytes": 19,
+        "sha256": "9ebfe081d56a414fc1008021d455e31c22068e671f88938c3c3f90fbbe80227b"
+      },
+      "cldf/README.md": {
+        "bytes": 6505,
+        "sha256": "d5021347c7b45ad86650d1fdc7961c2052845959855153218793e6b387c054b4"
+      },
+      "cldf/chapters.csv": {
+        "bytes": 434,
+        "sha256": "ddb044e1c527de51a06f79672f1473c62662ec7ae6a2b08f1254445caa03a2ab"
+      },
+      "cldf/cldf-metadata.json": {
+        "bytes": 12965,
+        "sha256": "f0c7647b4a8adcc7ddd58cfa5f4c14d0109583d81adb12b7dd24ec17355a6510"
+      },
+      "cldf/forms.csv": {
+        "bytes": 39053896,
+        "sha256": "53e9cd4ac070d1f2c6eb66fb11d3369aee195f9b4063bd61b45cc86002c0b12d"
+      },
+      "cldf/languages.csv": {
+        "bytes": 50230,
+        "sha256": "bf447f0b9f875a50091dc1f49470c003cce27c86baf97ed5781a7fbcd7952f88"
+      },
+      "cldf/lingpy-rcParams.json": {
+        "bytes": 7637,
+        "sha256": "fd1a25fd802e83eb19d3550441d488344ce0bac07c26767f2fe9b9eee1ec6c6a"
+      },
+      "cldf/parameters.csv": {
+        "bytes": 38024,
+        "sha256": "7b9c36200ce86c80333537c61cf7c0a4a27f1bb6720af8d7bfca4958d3818cc1"
+      },
+      "cldf/requirements.txt": {
+        "bytes": 904,
+        "sha256": "a10ff482a97308c130af7f8a6277f9c2f035f3e57fa2fe2b4b048e298960cfbc"
+      },
+      "cldf/sources.bib": {
+        "bytes": 32544,
+        "sha256": "be04eaf3f90a4b78aa66fcf95ef08c9404e6043727aaec98202a79721b7e4ffa"
+      }
+    },
+    "license": "CC BY 4.0",
+    "repo": "intercontinental-dictionary-series/ids",
+    "revision": "94d9982f2a2e3b2f8b4c352109a3e642c441d6e6"
+  },
   "lexibank": {
     "citation": "https://doi.org/10.5281/zenodo.20712996",
     "counts": {
@@ -242,6 +303,71 @@
     "license": "CC BY 4.0",
     "repo": "lexibank/lexibank-analysed",
     "revision": "46a2c4c63ae2cbb698cfd5ceb34cfee613eba8c4"
+  },
+  "lsi": {
+    "citation": "Grierson, George Abraham (1928). Linguistic Survey of India: Comparative Vocabulary. Calcutta: Government of India Central Publication Branch. https://lsi.clld.org; pinned CLDF revision https://github.com/lexibank/lsi/tree/133bcfcc416933d686ab0d111b693f7e47c7a7fa",
+    "counts": {
+      "forms": 60533,
+      "languages": 364,
+      "parameters": 168
+    },
+    "files": {
+      "LICENSE": {
+        "bytes": 18652,
+        "sha256": "945fbcb37deca05bccd7c3ca0e261679f1f5373515504fdbad68f6f3cf6f49b9"
+      },
+      "README.md": {
+        "bytes": 7803,
+        "sha256": "f64a6d7ff2861e704b4d01abde9e7d714f288c0a6eee4f625822db7c705f3859"
+      },
+      "cldf/.gitattributes": {
+        "bytes": 19,
+        "sha256": "9ebfe081d56a414fc1008021d455e31c22068e671f88938c3c3f90fbbe80227b"
+      },
+      "cldf/.transcription-report.json": {
+        "bytes": 1682734,
+        "sha256": "f6ed9df24718a3dd92ff2068f19c7037b346babf5588d6976a9dabb7cbbe9ea0"
+      },
+      "cldf/README.md": {
+        "bytes": 7398,
+        "sha256": "90cb0ca544b9cf86d0c902c8609e5fb610b8d31c8063646a5ba4daf87d979cbb"
+      },
+      "cldf/cldf-metadata.json": {
+        "bytes": 15657,
+        "sha256": "3ffa32b2357260552a708a7bc303ae8d6006553f945a4f8ec13ccec4bb9dc698"
+      },
+      "cldf/forms.csv": {
+        "bytes": 7648352,
+        "sha256": "d4449e36e99855c093c9e6dbe766d250aebf1c843b6ea77ec8c2ee9d14046a99"
+      },
+      "cldf/languages.csv": {
+        "bytes": 46451,
+        "sha256": "9b3d36519b44e8cb5e950f8119213c8880ea8b89920f725fee71fa1ddbccc266"
+      },
+      "cldf/lingpy-rcParams.json": {
+        "bytes": 7637,
+        "sha256": "ee4d2d9d8524511b4f3f80af6f3804b38b1a77630d336da4185f8bc42300fce3"
+      },
+      "cldf/media.csv": {
+        "bytes": 42524,
+        "sha256": "eaa6ac9b6708793ae2369220aa5d7b7d6b077299e4733ac9dd8227ee34d73500"
+      },
+      "cldf/parameters.csv": {
+        "bytes": 20902,
+        "sha256": "da04e3e93e3fee591047ad2b0dd90628f3e5a9062dc62e6bb0befc8b542f3361"
+      },
+      "cldf/requirements.txt": {
+        "bytes": 891,
+        "sha256": "afb0a0232784dd5bb62067af02b85163595502fcd23c98cfaa8a6f4347bddf7b"
+      },
+      "cldf/sources.bib": {
+        "bytes": 464,
+        "sha256": "52f17b963cd3ecec1f52150da7399674b4a8a194f73cc3454beeac5515f7f576"
+      }
+    },
+    "license": "CC BY 4.0",
+    "repo": "lexibank/lsi",
+    "revision": "133bcfcc416933d686ab0d111b693f7e47c7a7fa"
   },
   "wold": {
     "citation": "https://doi.org/10.5281/zenodo.21415389",

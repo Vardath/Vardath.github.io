@@ -208,10 +208,10 @@ def named_language(name,root=ROOT):
 
 def lookup(language,term,root=ROOT,limit=8,category="form"):
     out=[];cap=max(1,min(limit,24))
-    for name in ("wold","lexibank","clics","asjp"):
+    for name in ("wold","ids","lsi","lexibank","clics","asjp"):
         spec=sources().get(name)
         if not spec:continue
-        start=len(out);source_cap=min(cap,start+max(1,(cap+3)//4))
+        start=len(out);source_cap=min(cap,start+max(1,(cap+5)//6))
         db=_open(name,root)
         if db is None:continue
         with closing(db):
@@ -225,6 +225,7 @@ def lookup(language,term,root=ROOT,limit=8,category="form"):
                 for id,blob,gloss,cid in db.execute(sql,args):
                     r=_unblob(blob)
                     evidence={"dataset":name,"variety":variety,"iso":iso,"glottocode":glotto,"form":r["Form"],"original":r.get("original_script") or r.get("Value",""),"segments":r.get("Segments",""),"concept":gloss,"concepticon":cid,"id":id,"source_reference":r.get("Source",""),"source":spec["citation"],"license":spec["license"]}
+                    if name=="lsi":evidence["historical_scope"]="1928 comparative vocabulary; historical forms, not current usage"
                     if name=="asjp":evidence["transcription_system"]="ASJP; not ordinary spelling"
                     if name=="wold":
                         evidence["etymology"]={k:r[k] for k in ("Borrowed","etymological_note","loan_history","Age","reference") if r.get(k)}
