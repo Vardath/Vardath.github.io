@@ -721,7 +721,7 @@ def reference_question(question, root=ROOT, max_chars=4500):
         from .translation_reference_etymdb import hint as etymdb_hint
         wd+=etymdb_hint(language,term,root,max_chars=max(0,min(1800,max_chars//2-len(wd))))
     from .translation_reference_classical import hint as classical_hint
-    if category in {"senses","etymology_text","forms"}:
+    if category in {"senses","etymology_text","forms","synonyms"}:
         wd+=classical_hint(language,term,root,max_chars=max(0,min(1500,max_chars//2-len(wd))),category=category)
     rows=lookup(language,term,root,5,category=category)
     if not rows and (morphology or wd):return script+morphology+wd

@@ -39,6 +39,14 @@ def acquire(name,root=ROOT,reserve_bytes=1024**3):
                 w.write(block)
         if not _verified(stage,info):raise ValueError("Classical source hash mismatch")
         os.replace(stage,path)
+    if spec["license"]=="GPL-3.0":
+        notice=base/"COPYING.GPL-3.txt";source=Path(__file__).with_name("translation_reference_classical_GPL-3.txt")
+        if linked(notice):raise ValueError("Linked GPL notice")
+        license_text=source.read_bytes()
+        if notice.exists():
+            if notice.read_bytes()!=license_text:raise ValueError("Changed GPL notice")
+        else:
+            with notice.open("xb") as f:f.write(license_text)
     return base
 
 _BETA=str.maketrans("abgdezhqiklmncoprstufxyw","αβγδεζηθικλμνξοπρστυφχψω")
@@ -103,25 +111,55 @@ def _entries(path,fmt,lang):
                 for hit in re.finditer(r"<"+tag+r">([^<]+)</"+tag+r">",body):
                     if code and len(hit.group(1))<120:mentions.setdefault(_bare(html.unescape(hit.group(1))),hit.start())
                 yield head or ident,aliases,{"glosses":[" ".join(excerpt.split())],"entry_language":code,"strong":strong,"mentions":sorted(mentions.items())},raw.encode()
-    else:
+    elif fmt in {"slp1","slp1-thesaurus"}:
+        # Vaidya's publisher uses explicit Lbody redirects for alternative
+        # headwords. Preserve the source link and resolve only within this book.
+        bodies={}
+        if path.stem=="lrv":
+            for m in re.finditer(r"^<L>([^<\r\n]+)[^\n]*\n(.*?)^<LEND>",path.read_text(encoding="utf8"),re.M|re.S):
+                bodies[m.group(1)]=m.group(2).strip()
         block=[];head=None
         with path.open(encoding="utf8") as f:
             for line in f:
                 if line.startswith("<L>"):
                     if block:raise ValueError("Unterminated Sanskrit lexical entry")
                     hit=re.search(r"<k1>([^<]+)",line)
-                    if not hit:raise ValueError("Sanskrit entry missing headword")
-                    head=hit.group(1);block=[line]
+                    if not hit and fmt!="slp1-thesaurus":raise ValueError("Sanskrit entry missing headword")
+                    head=hit.group(1) if hit else "verse:"+line.split("<pc>",1)[0][3:].strip();block=[line]
                 elif block:
                     block.append(line)
                     if line.startswith("<LEND>"):
                         raw="".join(block);body=" ".join(block[1:-1])
                         # Preserve Sanskrit source transcription and German/English definitions.
                         gloss=re.sub(r"<[^>]+>","",body)
-                        aliases={_slp(head)}
-                        yield head,aliases,{"glosses":[gloss.strip()],"definition_language":"en" if path.stem=="lan" else "de"},raw.encode()
+                        if fmt=="slp1-thesaurus":
+                            groups=[]
+                            for group in re.findall(r"<eid>(?:<s>)?([^<]+)(?:</s>)?<syns>(?:<s>)?([^<\r\n]+)",raw):
+                                members=[]
+                                for item in group[1].split(","):
+                                    word,separator,gender=item.strip().rpartition("-")
+                                    if separator and re.fullmatch(r"[a-zA-Z_']+",word) and gender:
+                                        members.append({"word":_slp(word),"source_form":word,"source_gender":gender})
+                                if members:groups.append({"source_group":group[0],"members":members})
+                            aliases={m["word"] for g in groups for m in g["members"]}
+                            yield head,aliases,{"glosses":[gloss.strip()],"definition_language":"sa","synonym_groups":groups,"verse_record":True},raw.encode()
+                        else:
+                            aliases={_slp(head)}
+                            lang="en" if path.stem in {"lan","lrv"} else "de" if path.stem=="pwkvn" else "sa"
+                            detail={"glosses":[gloss.strip()],"definition_language":lang}
+                            ref=re.fullmatch(r"\{\{Lbody=([^}]+)\}\}",body.strip())
+                            if ref:
+                                first=ref.group(1);target=first;seen=set();resolved=""
+                                while target in bodies and target not in seen:
+                                    seen.add(target);resolved=bodies[target]
+                                    follow=re.fullmatch(r"\{\{Lbody=([^}]+)\}\}",resolved)
+                                    if not follow:break
+                                    target=follow.group(1);resolved=""
+                                detail.update(source_redirect=first,resolved_source_entry=target if resolved else "",glosses=[" ".join(re.sub(r"<[^>]+>","",resolved).split())] if resolved else [])
+                            yield head,aliases,detail,raw.encode()
                         head=None;block=[]
         if block:raise ValueError("Unterminated Sanskrit lexical entry")
+    else:raise ValueError("Unknown classical format")
 
 def _open(name,root):
     base=_dir(name,root);p=base/"reference.sqlite";db=None
@@ -135,10 +173,17 @@ def _open(name,root):
     if db is not None:db.close()
     return None
 
+def _license_ready(base,spec):
+    if spec["license"]!="GPL-3.0":return True
+    notice=base/"COPYING.GPL-3.txt"
+    try:return notice.is_file() and not linked(notice) and notice.read_bytes()==Path(__file__).with_name("translation_reference_classical_GPL-3.txt").read_bytes()
+    except OSError:return False
+
 def ready(root=ROOT):
     for name,spec in sources().items():
         base=_dir(name,root)
         if not all((base/rel).is_file() and not linked(base/rel) and (base/rel).stat().st_size==info["bytes"] for rel,info in spec["files"].items()):return False
+        if not _license_ready(base,spec):return False
         db=_open(name,root)
         if db is None:return False
         db.close()
@@ -146,7 +191,7 @@ def ready(root=ROOT):
 
 def verify(name,root=ROOT):
     spec=sources()[name];base=_dir(name,root)
-    if not all(_verified(_local(base,rel),info) for rel,info in spec["files"].items()):raise ValueError("Classical source mismatch")
+    if not _license_ready(base,spec) or not all(_verified(_local(base,rel),info) for rel,info in spec["files"].items()):raise ValueError("Classical source mismatch")
     db=_open(name,root)
     if db is None:raise ValueError("Classical index incomplete")
     with closing(db):
@@ -158,7 +203,7 @@ def verify_all(root=ROOT):return {name:verify(name,root) for name in sources()}
 def build(name,root=ROOT,reserve_bytes=1024**3,progress=None):
     spec=sources()[name];base=_dir(name,root);final=base/"reference.sqlite";stage=base/"reference.sqlite.part"
     if any(linked(x) for x in (base,final,stage)):raise ValueError("Linked classical index")
-    if not all(_verified(_local(base,rel),info) for rel,info in spec["files"].items()):raise ValueError("Classical source mismatch")
+    if not _license_ready(base,spec) or not all(_verified(_local(base,rel),info) for rel,info in spec["files"].items()):raise ValueError("Classical source mismatch")
     if final.exists():return verify(name,root)
     if stage.exists():stage.unlink() # raw assets remain verified; rebuild only the incomplete index
     with closing(sqlite3.connect(stage)) as db,db:
@@ -198,7 +243,7 @@ def lookup(language,term,root=ROOT,limit=6):
         from .script_transliteration import devanagari_iast
         try:query=key(devanagari_iast(term))
         except ValueError:return []
-    cap=max(1,min(20,limit))
+    cap=max(1,min(20,limit));by_source=[]
     for name,spec in sources().items():
         if code!=spec["language"] and not (spec["language"]=="he-arc" and code in {"he","arc"}):continue
         db=_open(name,root)
@@ -212,7 +257,10 @@ def lookup(language,term,root=ROOT,limit=6):
                     if n in seen:continue
                     payload=json.loads(gloss)
                     if payload.get("entry_language",code)!=code:continue
-                    seen.add(n);rows.append({"head":head,**json.loads(gloss),"source":spec["citation"],"license":spec["license"],"revision":spec["revision"],"file":file,"match":"normalized headword; Greek Beta-code accents not preserved in index" if code=="grc" else ("normalized headword" if q==query else "accent-insensitive; potentially ambiguous")})
+                    if payload.get("verse_record"):
+                        payload["synonym_groups"]=[g for g in payload.get("synonym_groups",[]) if any(key(m["word"])==q for m in g["members"])]
+                        if not payload["synonym_groups"]:continue
+                    seen.add(n);rows.append({"head":head,**payload,"source":spec["citation"],"license":spec["license"],"revision":spec["revision"],"file":file,"match":"explicit source synonym-group member, not a headword" if payload.get("verse_record") else "normalized headword; Greek Beta-code accents not preserved in index" if code=="grc" else ("normalized headword" if q==query else "accent-insensitive; potentially ambiguous")})
                     if len(rows)>=cap:break
                 if len(rows)>=cap:break
             if not rows and spec["language"]=="he-arc":
@@ -229,15 +277,23 @@ def lookup(language,term,root=ROOT,limit=6):
                     payload["glosses"]=["Article excerpt around the cited form: "+" ".join(html.unescape(re.sub(r"<[^>]+>"," ",excerpt)).split())]
                     rows.append({"head":head,**payload,"source":spec["citation"],"license":spec["license"],"revision":spec["revision"],"file":file,"match":"article mentions this form; not a headword or verified meaning"})
                     if len(rows)>=cap:break
-            out.extend(rows[:max(1,cap//2)])
+            if rows:by_source.append(rows)
+    for rank in range(cap):
+        for rows in by_source:
+            if rank<len(rows):out.append(rows[rank])
     return out[:cap]
 
 def hint(language,term,root=ROOT,max_chars=1200,category="senses"):
     if max_chars<220:return ""
-    rows=lookup(language,term,root)
+    rows=lookup(language,term,root,20 if category=="synonyms" else 6)
+    if category=="synonyms":rows=[r for r in rows if r.get("synonym_groups")]
     prefix=" Local classical dictionary lookup (headword candidates, not contextual translation): "
     for row in rows:
         row.pop("file",None);row.pop("revision",None)
+        if category!="synonyms":row.pop("synonym_groups",None)
+        else:
+            row["glosses"]=[]
+            row["synonym_groups"]=[{"source_group":g["source_group"],"members":[{"word":m["word"],"source_gender":m["source_gender"]} for m in g["members"][:12]],"total_members":len(g["members"])} for g in row["synonym_groups"][:2]]
         row["glosses"]=[x[:300] for x in row["glosses"][:5 if category=="senses" else 2]]
         if category=="etymology_text":row["etymologies"]=[x[:500] for x in row.get("etymologies",[])[:2]]
         else:row.pop("etymologies",None)

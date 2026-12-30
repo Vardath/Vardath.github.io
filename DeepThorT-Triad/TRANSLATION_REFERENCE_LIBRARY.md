@@ -278,3 +278,7 @@ https://aclanthology.org/2020.lrec-1.392, and original Wiktionary contributors.
 ### Glottolog 5.3
 
 The complete published CLDF snapshot (CC BY 4.0, DOI 10.5281/zenodo.18840967) includes 27,177 languoids (8,618 language-level, 13,706 dialect-level and 4,853 family-level records), 120,216 alternative names, 144,887 catalogue observations, original bibliography and classification files. The offline catalogue identifies language names, aliases and varieties; it is **not** evidence of translation coverage. The installed coverage audit exposes these identifiers separately from actual lexical records.
+
+### Additional Sanskrit reference dictionaries and thesauri
+
+The seven GPL-3.0 licensed Cologne dictionaries (ABCH, ACPH, ACSJ, ARMH, LRV, NMMB and NYBJ) are included as separately acquired data with their original source headers, metadata and attribution. The independently indexed originals contain 66,700 records, 6,297 explicit synonym groups and 9,001 LRV publisher redirects resolved within their source. They include English meanings, Sanskrit philosophical terminology and explicitly marked historical Sanskrit synonym groups. Original verse blocks, gender labels and group IDs are preserved; a group member is not automatically interchangeable with every word in its verse. LRV publisher cross-references resolve only to entries in that book. The restricted or unclear-license CDSL editions are not installed as unrestricted commercial-use data; the original per-dictionary licence, not a tooling repository badge, governs the source.

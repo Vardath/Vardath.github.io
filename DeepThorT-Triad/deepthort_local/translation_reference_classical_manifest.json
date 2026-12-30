@@ -255,5 +255,184 @@
     "counts": {
       "unabridged-BDB-Hebrew-lexicon.csv.zip": 10022
     }
+  },
+  "cologne-abch": {
+    "repo": "sanskrit-lexicon/csl-orig",
+    "revision": "6fc1ae9665faeac7297a693c717f944a2e98217d",
+    "language": "sa",
+    "format": "slp1-thesaurus",
+    "license": "GPL-3.0",
+    "citation": "Hemacandra, Abhidhānacintāmaṇi; Cologne Digital Sanskrit Lexicons; per-dictionary header",
+    "files": {
+      "v02/abch/abch.txt": {
+        "sha256": "8bcece892591e071cf2d69d8646d5fb0eafca87bb5d9b6acb62644c46771a0ce",
+        "bytes": 581805
+      },
+      "v02/abch/abchheader.xml": {
+        "sha256": "daddc43471dc80b8e810a6be15d72264d893523c57ab1a44f82892d225a74263",
+        "bytes": 5662
+      },
+      "LICENSE": {
+        "sha256": "9986b9aeb509f4ab38fbf9cf1972a8e98a7b60c486ce8b9bbcf06f189d6de207",
+        "bytes": 109
+      }
+    },
+    "counts": {
+      "v02/abch/abch.txt": 1965
+    }
+  },
+  "cologne-acph": {
+    "repo": "sanskrit-lexicon/csl-orig",
+    "revision": "6fc1ae9665faeac7297a693c717f944a2e98217d",
+    "language": "sa",
+    "format": "slp1-thesaurus",
+    "license": "GPL-3.0",
+    "citation": "Hemacandra, Abhidhānacintāmaṇipariśiṣṭa; Cologne Digital Sanskrit Lexicons; per-dictionary header",
+    "files": {
+      "v02/acph/acph.txt": {
+        "sha256": "e8cd7b4212158509075f6241f27b23178f6ddbd452b2e8c9ef2dac506918baf6",
+        "bytes": 63631
+      },
+      "v02/acph/acphheader.xml": {
+        "sha256": "12d0b9ef5c9341708f0d8e72301e768fdad99046a0e17fab8ff5a17189fb4aba",
+        "bytes": 5778
+      },
+      "LICENSE": {
+        "sha256": "9986b9aeb509f4ab38fbf9cf1972a8e98a7b60c486ce8b9bbcf06f189d6de207",
+        "bytes": 109
+      }
+    },
+    "counts": {
+      "v02/acph/acph.txt": 163
+    }
+  },
+  "cologne-acsj": {
+    "repo": "sanskrit-lexicon/csl-orig",
+    "revision": "6fc1ae9665faeac7297a693c717f944a2e98217d",
+    "language": "sa",
+    "format": "slp1-thesaurus",
+    "license": "GPL-3.0",
+    "citation": "Jinadeva, Abhidhānacintāmaṇiśiloñcha; Cologne Digital Sanskrit Lexicons; per-dictionary header",
+    "files": {
+      "v02/acsj/acsj.txt": {
+        "sha256": "bf8b5bcb2d26dea7875923c843ea4e74804f5cba558e6b0bf7410a16bee6529d",
+        "bytes": 50122
+      },
+      "v02/acsj/acsjheader.xml": {
+        "sha256": "e43285fdd09b71f4b4e829f2a82df66580c92896176c63f1e7fc8fddc9b7b933",
+        "bytes": 5744
+      },
+      "LICENSE": {
+        "sha256": "9986b9aeb509f4ab38fbf9cf1972a8e98a7b60c486ce8b9bbcf06f189d6de207",
+        "bytes": 109
+      }
+    },
+    "counts": {
+      "v02/acsj/acsj.txt": 240
+    }
+  },
+  "cologne-armh": {
+    "repo": "sanskrit-lexicon/csl-orig",
+    "revision": "6fc1ae9665faeac7297a693c717f944a2e98217d",
+    "language": "sa",
+    "format": "slp1",
+    "license": "GPL-3.0",
+    "citation": "Halāyudha, Abhidhānaratnamālā; Cologne Digital Sanskrit Lexicons; per-dictionary header",
+    "files": {
+      "v02/armh/armh.txt": {
+        "sha256": "13c20e3eabfe44c7ee45554907bc1c1503c02ca0f326e792fd957fc8b86c45ef",
+        "bytes": 1346702
+      },
+      "v02/armh/armhheader.xml": {
+        "sha256": "303bd2323242a45738db57652f86ff1917507011256c1a3057b264b1507b08f1",
+        "bytes": 5474
+      },
+      "LICENSE": {
+        "sha256": "9986b9aeb509f4ab38fbf9cf1972a8e98a7b60c486ce8b9bbcf06f189d6de207",
+        "bytes": 109
+      }
+    },
+    "counts": {
+      "v02/armh/armh.txt": 7907
+    }
+  },
+  "cologne-lrv": {
+    "repo": "sanskrit-lexicon/csl-orig",
+    "revision": "6fc1ae9665faeac7297a693c717f944a2e98217d",
+    "language": "sa",
+    "format": "slp1",
+    "license": "GPL-3.0",
+    "citation": "Vaidya, Standard Sanskrit-English Dictionary (1889); Cologne Digital Sanskrit Lexicons; per-dictionary header",
+    "files": {
+      "v02/lrv/lrv.txt": {
+        "sha256": "8ac1f292317174957721c29a444d444503209475c75a775e9788863785f990c8",
+        "bytes": 7126705
+      },
+      "v02/lrv/lrvheader.xml": {
+        "sha256": "a4f3c65f8288c5a116ff0c9a74448f6c7c8f2298a8ed1fe41181759c12974630",
+        "bytes": 4889
+      },
+      "LICENSE": {
+        "sha256": "9986b9aeb509f4ab38fbf9cf1972a8e98a7b60c486ce8b9bbcf06f189d6de207",
+        "bytes": 109
+      },
+      "v02/lrv/lrv_back.txt": {
+        "sha256": "01ba4719c80b6fe911b091a7c05124b64eeece964e09c058ef8f9805daca546b",
+        "bytes": 1
+      }
+    },
+    "counts": {
+      "v02/lrv/lrv.txt": 53440
+    }
+  },
+  "cologne-nmmb": {
+    "repo": "sanskrit-lexicon/csl-orig",
+    "revision": "6fc1ae9665faeac7297a693c717f944a2e98217d",
+    "language": "sa",
+    "format": "slp1-thesaurus",
+    "license": "GPL-3.0",
+    "citation": "Bhoja, Nāmamālikā; Cologne Digital Sanskrit Lexicons; per-dictionary header",
+    "files": {
+      "v02/nmmb/nmmb.txt": {
+        "sha256": "c633192bba86405d19a6ad1eedb90f1086a61cfc18daeed325618e0b3d8cd6a1",
+        "bytes": 87366
+      },
+      "v02/nmmb/nmmbheader.xml": {
+        "sha256": "61d4d9b4829d787451da9b9c4999cb787d39dd848d2d89a9bf4c431d3e19d4e0",
+        "bytes": 5480
+      },
+      "LICENSE": {
+        "sha256": "9986b9aeb509f4ab38fbf9cf1972a8e98a7b60c486ce8b9bbcf06f189d6de207",
+        "bytes": 109
+      }
+    },
+    "counts": {
+      "v02/nmmb/nmmb.txt": 506
+    }
+  },
+  "cologne-nybj": {
+    "repo": "sanskrit-lexicon/csl-orig",
+    "revision": "6fc1ae9665faeac7297a693c717f944a2e98217d",
+    "language": "sa",
+    "format": "slp1",
+    "license": "GPL-3.0",
+    "citation": "Nyāyakośa, Dictionary of Technical Terms of Indian Philosophy; Cologne Digital Sanskrit Lexicons; per-dictionary header",
+    "files": {
+      "v02/nybj/nybj.txt": {
+        "sha256": "70b2c76989880e28414f8e6ec1beffa21b4f3bea1193682ae72a6bb643ad1cab",
+        "bytes": 2028389
+      },
+      "v02/nybj/nybjheader.xml": {
+        "sha256": "905f35e72b89621d8149a458ff2a9965449c1d31b17e685a38b84156f9f4c092",
+        "bytes": 5308
+      },
+      "LICENSE": {
+        "sha256": "9986b9aeb509f4ab38fbf9cf1972a8e98a7b60c486ce8b9bbcf06f189d6de207",
+        "bytes": 109
+      }
+    },
+    "counts": {
+      "v02/nybj/nybj.txt": 2479
+    }
   }
 }

@@ -26,6 +26,20 @@ class ClassicalReferenceTests(unittest.TestCase):
         self.assertFalse(c.lookup("Latin","λόγος",self.root))
         self.assertIn("not contextual translation",c.hint("grc","λόγος",self.root))
         self.assertEqual(c.verify_all(self.root)["greek"]["entries"],2)
+    def test_attested_synonym_groups_do_not_cross_verse(self):
+        self.make("thesaurus","sa","slp1-thesaurus","<L>1<pc>1\n<eid><s>1</s><syns><s>agni-puM,pAvaka-puM</s>\n<eid>2<syns><s>jala-klI,toya-klI</s>\n<LEND>\n",1)
+        c.build("thesaurus",self.root,0)
+        result=c.lookup("sa","agni",self.root)[0]
+        self.assertEqual(result["match"],"explicit source synonym-group member, not a headword")
+        self.assertEqual([m["word"] for m in result["synonym_groups"][0]["members"]],["agni","pāvaka"])
+        self.assertEqual(len(result["synonym_groups"]),1)
+        self.assertNotIn("jala",c.hint("sa","agni",self.root,1800,category="synonyms"))
+    def test_explicit_publisher_redirect(self):
+        path=self.root/"lrv.txt";path.write_text("<L>1<k1>agni\nfire\n<LEND>\n<L>2<k1>pAvaka\n{{Lbody=1}}\n<LEND>\n",encoding="utf8")
+        entries=list(c._entries(path,"slp1","sa"))
+        self.assertEqual(entries[1][2]["glosses"],["fire"])
+        self.assertEqual(entries[1][2]["resolved_source_entry"],"1")
+        self.assertIn(b"{{Lbody=1}}",entries[1][3])
     def test_corrupt_source_refused(self):
         path=c._dir("greek",self.root)/"data";path.write_bytes(path.read_bytes()+b"corrupt")
         with self.assertRaises(ValueError):c.build("greek",self.root,0)
