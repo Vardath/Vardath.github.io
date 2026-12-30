@@ -197,3 +197,20 @@ class CalendarEvidenceTests(unittest.TestCase):
         self.assertFalse(conflict('Ons werk om seweuur en om tienuur.','We work at seven and ten.','English',r))
         self.assertFalse(conflict('Hy mag nie voor twaalfuur eet nie.','He must not eat until noon.','English',r))
         self.assertFalse(conflict('Ons kom voor seweuur.','We will arrive by seven.','English',r))
+
+    def test_thai_explicit_clock_preserves_daypart_and_relations(self):
+        from deepthort_local.translation_calendar_evidence import clock_relation_mentions
+        r={'pair':'hymt3','source_language_candidates':['th']}
+        for source,good,bad,clock in [
+            ('ต้องกลับก่อนบ่ายสองโมง','Return before 2 p.m.','Return before 2 a.m.','14:00'),
+            ('ปิดประตูหลังหกโมงเย็น','Close the door after 6 p.m.','Close the door before 6 p.m.','18:00'),
+            ('พบกันเวลาเก้าโมงเช้า','Meet at 9 a.m.','Meet at 9 p.m.','09:00'),
+            ('เราออกเดินทางก่อนตีสี่','We depart before 4 a.m.','We depart before 5 a.m.','04:00'),
+            ('เริ่มเวลาเป้าหมายสองทุ่มครึ่ง','Start at 8:30 p.m.','Start at 8:15 p.m.','20:30'),
+        ]:
+            with self.subTest(source=source):
+                self.assertEqual(clock_relation_mentions(source,'th')[0]['clock_24h'],clock)
+                self.assertFalse(conflict(source,good,'English',r))
+                self.assertTrue(conflict(source,bad,'English',r))
+                self.assertIn(clock,review_hint(source,'English',r))
+        self.assertFalse(clock_relation_mentions('ตีสามครั้ง','th'))

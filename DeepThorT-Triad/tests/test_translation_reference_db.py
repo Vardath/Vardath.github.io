@@ -268,3 +268,27 @@ class ExpandedMorphologyFormats(TestCase):
                 spec["expected_entries"]=3
                 (root/"san.sqlite").unlink()
                 with self.assertRaisesRegex(ValueError,"Incomplete reference index"):ref.build("san",p,root)
+
+class ThaiSourceBoundaryTests(TestCase):
+    def test_thai_native_tokens_and_phrases_never_arbitrary_fragments(self):
+        # Distinct lexical cases, not a stored acceptance translation.
+        source='แมวตัวใหญ่ วิ่งเร็ว'
+        with patch('deepthort_local.translation_reference_thai_runtime.tokenize',
+                   side_effect=[['แมว','ตัว','ใหญ่'],['วิ่ง','เร็ว']]),patch.object(ref,'lookup',return_value=[]) as lookup:
+            ref.translation_hint('th',source)
+        queried={call.args[1] for call in lookup.call_args_list}
+        self.assertTrue({'แมว','ตัว','ใหญ่','วิ่ง','เร็ว','แมวตัวใหญ่','วิ่งเร็ว'}<=queried)
+        self.assertNotIn('วต',queried)
+        self.assertNotIn('ใหญ่วิ่ง',queried)
+    def test_thai_without_tokenizer_only_exact_spans(self):
+        with patch('deepthort_local.translation_reference_thai_runtime.tokenize',return_value=None),patch.object(ref,'lookup',return_value=[]) as lookup:
+            ref.translation_hint('th','แมวตัวใหญ่ วิ่งเร็ว')
+        self.assertEqual({call.args[1] for call in lookup.call_args_list},{'แมวตัวใหญ่','วิ่งเร็ว'})
+    def test_thai_detailed_sources_degrade_without_false_boundaries(self):
+        from deepthort_local import translation_reference_dbnary as dn,translation_reference_volubilis as v
+        with patch('deepthort_local.translation_reference_thai_runtime.tokenize',return_value=None):
+            self.assertEqual(dn._candidate_terms('th','แมวตัวใหญ่ วิ่งเร็ว'),['แมวตัวใหญ่','วิ่งเร็ว'])
+        with patch('deepthort_local.translation_reference_thai_runtime.tokenize',return_value=['หนึ่ง','สอง','สาม','สี่','ห้า','หก','เจ็ด','แปด','เก้า']):
+            terms=v._matched('th','หนึ่งสองสามสี่ห้าหกเจ็ดแปดเก้า',None)
+            self.assertIn('หนึ่ง',terms[:4])
+            self.assertIn('เก้า',terms[:4])

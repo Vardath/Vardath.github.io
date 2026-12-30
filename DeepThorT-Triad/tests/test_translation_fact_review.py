@@ -162,3 +162,15 @@ class AlternateSpecialist(unittest.TestCase):
         with patch('deepthort_local.translation_modern_morphology.evidence_for_specialist',return_value=None),patch.object(b,'_protected_names',return_value=[]),patch.object(b,'_alternate_local_specialist',return_value=self.correct),patch.object(b,'_sentence_postedits',return_value=None):
             result=b._review_specialist_draft(self.client,'s','Swahili',self.source,self.primary,lambda:False)
         self.assertEqual(result[:2],('uncertain',self.primary['draft']))
+    def test_thai_uses_independent_specialist_before_general_planner(self):
+        self.source='เปิดประตูหลังอาหารเย็น'
+        self.source_hash=hashlib.sha256(self.source.encode()).hexdigest()
+        self.primary={**self.receipt('hymt3','Open the door after dinner.','เปิดประตูหลังอาหารเย็น'),'source_language_candidates':['th'],'manifest_sha256':'a'*64}
+        self.correct={**self.receipt('multilingual','Open the door after the evening meal.','เปิดประตูหลังอาหารเย็น'),'source_language_candidates':['th'],'manifest_sha256':'b'*64}
+        self.client.completed_exchange.return_value=None
+        self.client.chat.return_value='{"status":"draft","draft":"KEEP_A","note":""}'
+        with patch('deepthort_local.translation_modern_morphology.evidence_for_specialist',return_value=None),patch.object(b,'_protected_names',return_value=[]),patch.object(b,'_alternate_local_specialist',return_value=self.correct) as alternate,patch.object(b,'_independent_specialist_draft') as blind:
+            result=b._review_specialist_draft(self.client,'s','English',self.source,self.primary,lambda:False)
+        alternate.assert_called_once()
+        blind.assert_not_called()
+        self.assertEqual(result[:2],('draft',self.primary['draft']))

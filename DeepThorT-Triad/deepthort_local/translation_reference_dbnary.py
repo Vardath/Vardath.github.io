@@ -363,6 +363,7 @@ def _candidate_terms(language,text):
             words=[w for w in tokens if lexical(w)]
             pairs=[''.join(tokens[i:i+2]) for i in range(len(tokens)-1) if lexical(tokens[i]) and lexical(tokens[i+1])]
             return _balanced_terms(pairs,words,24)
+        return list(dict.fromkeys(re.findall(r'[\u0e00-\u0e7f]+',text)))[:24]
     if language in {'zh','ja','cmn','yue','wuu','gan','nan','hak'}:
         spans=re.findall(r"[\u3040-\u30ff\u3400-\u9fff\uf900-\ufaff\U00020000-\U000323af]+",text)
         if spans:

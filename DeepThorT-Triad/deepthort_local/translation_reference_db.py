@@ -545,7 +545,18 @@ def translation_hint(code, source, root=ROOT,max_chars=3500):
         phrases.extend(" ".join(seq[i:i+n]) for n in (6,5,4,3,2) for i in range(max(0,len(seq)-n+1)))
     phrases=sorted(set(phrases),key=lambda x:(-len(x.split()),x))[:48]
     fragments=[]
-    if code in {"zh","cmn","yue","ja","th","lo","km","my"}:
+    if code=="th":
+        # Thai word boundaries cannot be inferred from Unicode letters or
+        # arbitrary substrings. Use the installed native tokenizer; if it is
+        # unavailable, restrict evidence to intact Thai whitespace spans.
+        from .translation_reference_thai_runtime import tokenize
+        spans=re.findall(r"[\u0e00-\u0e7f]+",source[:2000])
+        groups=[tokenize(span) or [span] for span in spans]
+        tokens=list(dict.fromkeys(t for group in groups for t in group
+                                  if re.fullmatch(r"[\u0e00-\u0e7f]+",t)))[:32]
+        phrases=list(dict.fromkeys("".join(group[i:i+n]) for n in (4,3,2)
+                                   for group in groups for i in range(max(0,len(group)-n+1))))[:48]
+    elif code in {"zh","cmn","yue","ja","lo","km","my"}:
         for token in tokens[:6]:
             if len(token)>3:
                 fragments.extend(token[i:i+n] for n in (4,3,2) for i in range(min(12,max(0,len(token)-n+1))))
@@ -1017,7 +1028,7 @@ def setup_components(app_root):
     steps=[]
     if not starter:
         steps.append(("install_translation_specialist.py",("--pair",PACK),
-                      "Offline linguistic reference collection: dictionaries, grammar, thesaurus, scripts, phonology and parallel examples (licensed public data, offline after installation)"))
+                      "Offline linguistic reference collection: complete published DBnary editions and FreeDict packs, dictionaries, grammar, thesaurus, scripts, phonology and parallel corpora (large resumable local indexes; source licences retained)"))
     if full.spec():
         db=None
         try:db=full._open(root)

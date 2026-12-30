@@ -34,7 +34,17 @@ def intent(prompt):
 
 def approval_text(pair):
     if pair==full_reference.PACK:return f"Install the full structured multilingual Wiktionary extracts and linked Tatoeba sentence corpus? About {full_reference.install_receipt(False)['bytes']/1e9:.2f} GB compressed sources plus much larger SQLite indexes. Import can take hours and resumes from saved batches. Varying language/field coverage; CC BY-SA / GFDL attribution retained. No translation text is sent online, no payment. Proceed?"
-    if pair==reference.PACK:return f"Install the local translation reference library? {len(reference.packs())} pinned dictionary data packs, about {reference.TOTAL_BYTES/1e9:.2f} GB of downloads plus SQLite indexes. Language and field coverage varies. Wiktionary CC BY-SA / GFDL and WALS grammar typology (CC BY 4.0) and reviewed Open Multilingual Wordnet lexicons; retained source attribution. No translation text is sent online and no payment. Existing verified packs are reused. Proceed?"
+    if pair==reference.PACK:
+        from .translation_reference_classical import sources
+        editions=[v for v in sources().values() if v["format"]=="dbnary-ontolex"]
+        archive_count=sum(len(v["files"]) for v in editions)
+        compressed=sum(f["bytes"] for v in editions for f in v["files"].values())/1e9
+        disk=sum(v.get("index_bytes_estimate",0) for v in editions)/1e9
+        return (f"Install the offline linguistic reference collection? Includes {len(reference.packs())} dictionary packs; complete FreeDict, "
+                f"DBnary ({len(editions)} editions, {archive_count} source archives, {compressed:.2f} GB compressed), grammar, morphology, phonology, "
+                f"etymology, thesaurus, and parallel corpora. The DBnary indexes alone need an estimated {disk:.1f} GB of additional storage before reuse; "
+                "other data and indexes need additional space. Import is resumable. The full multilingual Wiktionary and name archives are also part of normal AI setup. "
+                "Coverage varies by language. Source-specific licences and attribution are retained. No translation text is sent online and no payment. Proceed?")
     if pair in neural.PACKS:
         row=neural.MANIFEST[pair];size=sum(f['size'] for f in row['files'].values())
         msg=f"Install optional {row['repo']}? Approximately {size/10**9:.2f} GB model download plus pinned CPU dependencies. Local inference only; telemetry disabled, no subscription. Official model: https://huggingface.co/{row['repo']}\nLicence: {row['license']}."

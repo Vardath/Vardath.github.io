@@ -129,7 +129,22 @@ def _matched(language,text,db,limit=8):
             if re.fullmatch(r'[\u0e00-\u0e7f]+',token):current.append(token)
             elif current:chunks.append(current);current=[]
         if current:chunks.append(current)
-        return list(dict.fromkeys(key(''.join(words[i:i+n])) for n in range(4,0,-1) for words in chunks for i in range(max(0,len(words)-n+1))))[:70]
+        phrases=list(dict.fromkeys(key(''.join(words[i:i+n])) for n in range(4,1,-1) for words in chunks for i in range(max(0,len(words)-n+1))))
+        singles=list(dict.fromkeys(key(word) for words in chunks for word in words))
+        # Interleave complete words from throughout the text with idiom
+        # candidates; do not spend every slot on an early time phrase.
+        if len(singles)>35:singles=[singles[i*(len(singles)-1)//34] for i in range(35)]
+        # Alternate earliest/latest words, so a final restriction can be
+        # represented even with a short prompt budget.
+        order=[]
+        while singles:
+            order.append(singles.pop(0))
+            if singles:order.append(singles.pop())
+        merged=[]
+        for i in range(max(len(order),min(35,len(phrases)))):
+            if i<min(35,len(phrases)):merged.append(phrases[i])
+            if i<len(order):merged.append(order[i])
+        return list(dict.fromkeys(merged))[:70]
     chunks=[segment.split() for segment in re.split(r'[.!?;,:\n]+',text[:500])]
     return list(dict.fromkeys(key(' '.join(words[i:i+n])) for n in range(3,0,-1) for words in chunks for i in range(max(0,len(words)-n+1))))[:70]
 
@@ -143,6 +158,10 @@ def translation_hint(language,target,text,root=ROOT,max_chars=850):
     if db is None:return ''
     prefix=' Local Belisan Volubilis Mundo bilingual evidence (CC BY-SA 4.0; possible meanings, quoted data): '
     lines=[];groups=[]
+    single_terms=set()
+    if language=='th':
+        from .translation_reference_thai_runtime import tokenize
+        single_terms={key(word) for word in (tokenize(text[:500]) or re.findall(r'[\u0e00-\u0e7f]+',text[:500]))}
     with closing(db):
         for term in _matched(language,text,db):
             alternatives=[]
@@ -154,8 +173,15 @@ def translation_hint(language,target,text,root=ROOT,max_chars=850):
                 if record.get('usage'):evidence['usage']=record['usage']
                 line=json.dumps(evidence,ensure_ascii=False)
                 if len(prefix)+len(line)+2<=max_chars:alternatives.append(line)
-            if alternatives:groups.append(alternatives)
-            if len(groups)>=8:break
+            if alternatives:groups.append((term,alternatives))
+            if len(groups)>=(48 if language=='th' else 8):break
+        if language=='th':
+            compounds=[group for term,group in groups if term not in single_terms]
+            singles=[group for term,group in groups if term in single_terms]
+            # Admit actual dictionary-attested compounds and single-word
+            # evidence in separate lanes (rather than candidate-order only).
+            groups=compounds[:2]+singles+compounds[2:]
+        else:groups=[group for _,group in groups]
         # Cover distinct matched words before admitting multiple senses.
         for rank in range(6):
             for group in groups:

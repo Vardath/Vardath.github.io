@@ -216,9 +216,40 @@ _CLOCK_REL={'af':{'voor':'before','ná':'after','na':'after','om':'at'},
             'is':{'fyrir':'before','eftir':'after','um':'at',None:'at'},
             'en':{'before':'before','after':'after','at':'at','by':'by','until':'until',
                   'no later than':'by','no earlier than':'after'}}
+_TH_CLOCK_WORDS={w:i for i,w in enumerate('หนึ่ง สอง สาม สี่ ห้า หก เจ็ด แปด เก้า สิบ สิบเอ็ด สิบสอง'.split(),1)}
+_TH_CLOCK_WORDS['เอ็ด']=1
+def _thai_clock_relations(text):
+    # Thai marks daypart as part of the clock expression, not an
+    # independent modifier. Recognize only explicit, unambiguous forms
+    # and a bounded set of adjacent temporal relation markers.
+    hours=r'(?:'+ '|'.join(sorted(_TH_CLOCK_WORDS,key=len,reverse=True))+r'|[0-9๐-๙]{1,2})'
+    pattern=(r'(?P<rel>ก่อน|หลัง|เวลา)?\s*(?:'
+             r'บ่าย\s*(?P<af>'+hours+r')\s*โมง|'
+             r'(?P<am>'+hours+r')\s*โมงเช้า|'
+             r'(?P<ev>'+hours+r')\s*โมงเย็น|'
+             r'ตี\s*(?P<early>'+hours+r')|'
+             r'(?P<night>'+hours+r')\s*ทุ่ม)(?P<half>ครึ่ง)?')
+    results=[]
+    for match in re.finditer(pattern,text):
+        g=match.groupdict()
+        field=next((k for k in ('af','am','ev','early','night') if g[k]),None)
+        token=g[field]
+        hour=int(token) if token.isdecimal() else _TH_CLOCK_WORDS[token]
+        bounds={'af':(1,4,12),'am':(6,11,0),'ev':(4,6,12),'early':(1,5,0),'night':(1,5,18)}
+        low,high,offset=bounds[field]
+        if not low<=hour<=high:continue
+        # A bare ตี followed by a numeral may mean striking N objects.
+        # Admit the early-morning construction only with a time cue.
+        if field=='early' and not g['rel']:continue
+        h=hour+offset;minute=30 if g['half'] else 0
+        results.append({'form':match.group().strip(),'relation':{'ก่อน':'before','หลัง':'after','เวลา':'at',None:'at'}[g['rel']],
+                        'clock_modulo_12':f'{h%12 or 12}:{minute:02d}','clock_24h':f'{h:02d}:{minute:02d}'})
+    return results
+
 def clock_relation_mentions(text,code):
     """Decode explicit whole clock phrases without assuming a daypart."""
     if not isinstance(text,str) or len(text)>2600:return []
+    if code=='th':return _thai_clock_relations(text)
     table={'af':_AF_CLOCK_WORDS,'is':_IS_CLOCK_WORDS,'en':_EN_CLOCK_WORDS}.get(code)
     if table is None:return []
     hours=r'(?:'+ '|'.join(map(re.escape,sorted(table,key=len,reverse=True)))+r'|[0-9]{1,2})'
@@ -253,7 +284,7 @@ def clock_relation_mentions(text,code):
 def clock_relation_conflicts(source,draft,language,receipt):
     """Reject explicit contradictory clock values/relations, not paraphrases."""
     code=source_code(receipt)
-    if code not in ('af','is') or language.casefold()!='english':return []
+    if code not in ('af','is','th') or language.casefold()!='english':return []
     a,b=clock_relation_mentions(source,code),clock_relation_mentions(draft,'en')
     if len(a)!=1 or len(b)!=1:return []
     x,y=a[0],b[0]
@@ -416,7 +447,7 @@ def calendar_evidence(source,language,receipt):
     if not code or not target:return None
     hits=mentions(source,code)
     clocks=clock_mentions(source,code)
-    clock_relations=clock_relation_mentions(source,code) if code in ('af','is') else []
+    clock_relations=clock_relation_mentions(source,code) if code in ('af','is','th') else []
     full_clocks=[{k:x[k] for k in ('form','clock_24h')} for x in explicit_english_clocks(source)] if code=='en' else []
     restrictive=bool(code in _TEMPORAL_RESTRICT and re.search(_TEMPORAL_RESTRICT[code],_normalize(source)))
     deictic_period=bool(code in _DEICTIC_PERIOD and re.search(_DEICTIC_PERIOD[code],_normalize(source)))
@@ -523,7 +554,7 @@ def review_hint(source,language,receipt):
     if not e:return hint
     return hint+('Independent offline temporal evidence (lexical candidates, not a translation): '
             +json.dumps(e,ensure_ascii=False)+'. '
-            'Check weekday context and preserve explicit weekdays and relative weeks, restrictions (only after/not until; explicit restrictive quantity or action means only that amount or action; Japanese だけを restricts the direct object, not the destination, time, instrument or recipient), numeric thresholds (inclusive boundaries are not strict comparisons), and each clock value. Clock values are modulo twelve unless explicit_24h_clock_candidates gives an unambiguous daypart; preserve its 24-hour value and distinguish a duration from a clock time. Do not infer a time from a name or unrelated number. ')
+            'Check weekday context and preserve explicit weekdays and relative weeks, restrictions (only after/not until; explicit restrictive quantity or action means only that amount or action; Japanese だけを restricts the direct object, not the destination, time, instrument or recipient), numeric thresholds (inclusive boundaries are not strict comparisons), and each clock value. Clock values are modulo twelve unless explicit_24h_clock_candidates or source_clock_relations contains an explicit clock_24h value; preserve its 24-hour value and distinguish a duration from a clock time. Do not infer a time from a name or unrelated number. ')
 
 def conflict(source,draft,language,receipt):
     if clock_relation_conflicts(source,draft,language,receipt):return True

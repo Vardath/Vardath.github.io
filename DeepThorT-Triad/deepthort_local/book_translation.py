@@ -1244,7 +1244,7 @@ def _review_specialist_draft(client,session,language,source,result,cancelled,*,s
     # For recurrent language pairs where blind general-model drafting introduced
     # additional errors, prefer an independent installed translator up front.
     # Its output still needs the same source-level review.
-    specialist_pairs={('en','afrikaans'),('en','icelandic'),('af','english'),('is','english'),('fi','english'),('tr','english'),('en','indonesian'),('en','lithuanian'),('sw','english'),('en','khmer'),('en','georgian'),('en','swahili'),('en','burmese'),('my','english')}
+    specialist_pairs={('en','afrikaans'),('en','icelandic'),('af','english'),('is','english'),('fi','english'),('tr','english'),('en','indonesian'),('en','lithuanian'),('sw','english'),('en','khmer'),('en','georgian'),('en','swahili'),('en','burmese'),('my','english'),('th','english'),('en','thai')}
     if (_source_code(result),language.casefold()) in specialist_pairs or lexical_conflicts(source,raw,language,result,context=source_context) or conflict(source,raw,language,result):
         alternate=_alternate_local_specialist(client,session,language,source,result,cancelled,source_context=source_context)
         alternate_checked=True

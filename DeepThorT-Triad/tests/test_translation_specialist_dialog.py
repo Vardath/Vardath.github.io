@@ -65,3 +65,9 @@ class DialogTest(unittest.TestCase):
     def test_path_and_receipt_rejected(self):
         with self.assertRaises(ValueError):d.checked_receipt('en-fr',self.receipt('it-fr'))
         with self.assertRaises(ValueError):d.start(self.ui(),'root','state','Install translation pack en-fr','it-fr',approve=lambda _:True)
+    def test_complete_reference_install_discloses_corpus_and_disk(self):
+        text=d.approval_text(d.reference.PACK)
+        self.assertIn('28 editions, 224 source archives',text)
+        self.assertIn('90.0 GB',text)
+        self.assertIn('Coverage varies by language',text)
+        self.assertIn('No translation text is sent online',text)
