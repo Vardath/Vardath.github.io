@@ -614,6 +614,14 @@
     ],
     "sw": [
       {
+        "pattern": "\\b(?:usi|msi)(?:m|wa|ni|ku)?(?:pe|lete|peleke|rudishe|fungue|chukue|fanye|pike|sahau)(?!\\w)",
+        "cue": "Negative subjunctive/command: u- or m- subject plus -si- negates the verb; any object prefix belongs to that verb, not to a proper name. Preserve the prohibition, agency and recipient even if a specialist gives an affirmative draft. Reference: University of Kansas Kiswahili Lesson 55 and Hujambo Book 2, p. 106."
+      },
+      {
+        "pattern": "\\b(?:ufunguo|funguo)\\b",
+        "cue": "Ufunguo is a key and funguo is its plural, keys. In concrete-object contexts preserve key identity and number, not generic items or books. Reference: University of Kansas Open Language Resource Center Swahili glossary."
+      },
+      {
         "pattern": "(?<!\\w)(?:mgeni|wageni|yeye|lake|yake)(?!\\w)",
         "cue": "Swahili noun classes and concord do not specify human sex. Mgeni is a guest/visitor; possessive forms agree with the possessed noun, not the possessor's sex. Use gender-neutral English unless explicitly indicated."
       },
@@ -1025,6 +1033,7 @@
       "Korean personal names often have two syllables; preserve all syllables (with reasonable transliteration), not only the first syllable. In a continuation with an omitted subject, maintain the established neutral sibling antecedent; changing he to she does not resolve unsupported gender. 공책 is notebook/exercise book, not a textbook; 나머지 is the remainder, not necessarily a single other item."
     ],
     "modern.sw-english": [
+      "Check negative subjunctive imperatives using the source verb morphology before treating a sentence-initial verb as a name; distinguish keys from generic items and preserve before/after and sunrise-relative time. Numeric clock preprocessing is only an inference aid; verify output against the original.",
       "Swahili numeral concord prefixes change with noun class; -tatu denotes three and -wili/-bili two. Check the full phrase and use neutral English personal references unless sex is established.",
       "Distinguish embe/maembe (mangoes) from apples or a generic fruit. Keep the type and count of each container, what it contains, and the sold versus retained quantities tied to the right participant.",
       "Identify sentence-initial occupations and finite verbs as words to translate, not proper names. Validate fruit names, container nouns and noun-class numerals independently, and preserve sold versus kept-for-recipient quantities and unstated human sex.",

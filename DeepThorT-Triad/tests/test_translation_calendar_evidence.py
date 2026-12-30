@@ -12,6 +12,24 @@ class CalendarEvidenceTests(unittest.TestCase):
         self.assertFalse(conflict('Rudi kabla ya saa sita mchana.','Return before noon.','English',receipt))
         self.assertIn('13:00',review_hint('Fika baada ya saa saba mchana.','English',receipt))
 
+    def test_normalize_source_clock_relations_without_inventing_daypart(self):
+        from deepthort_local.translation_calendar_evidence import normalize_specialist_source,normalized_source_identity
+        cases=[
+            ('af','Kom voor halfvyf. Wag ná halftien.','Kom voor 4:30. Wag ná 9:30.'),
+            ('lt','Prieš pusę penkių ateik. Po pusės devynių grįžk.','Prieš 4:30 ateik. Po 8:30 grįžk.'),
+            ('sw','Fika baada ya saa saba mchana. Ondoka kabla ya saa kumi jioni.','Fika baada ya 13:00. Ondoka kabla ya 16:00.'),
+        ]
+        # Avoid confusing afternoon and evening conventions: saa kumi jioni
+        # is 16:00 by the existing explicit daypart parser.
+        for code,source,expected in cases:
+            with self.subTest(code=code):
+                self.assertEqual(normalize_specialist_source(source,code,'en'),expected)
+                self.assertEqual(normalized_source_identity(source,code,'en')['normalized_source_sha256'],
+                                 __import__('hashlib').sha256(expected.encode()).hexdigest())
+                self.assertEqual(normalize_specialist_source(source,code,'fr'),source)
+        for code,source in [('af','Die woord "voor halfvyf".'),('lt','Prieš pusę penkių metų.'),('sw','Nilikaa saa sita.'),('sw','Neno baada ya saa saba mchana.')]:
+            self.assertEqual(normalize_specialist_source(source,code,'en'),source)
+
     def test_half_before(self):
         for source,code,want in [('um halb neun','de','8:30'),('klokken halv fem','nb','4:30'),('klokken halv syv','da','6:30'),('klockan halv tio','sv','9:30')]:
             with self.subTest(source=source):self.assertEqual(clock_mentions(source,code)[0]['clock_modulo_12'],want)

@@ -567,7 +567,7 @@ def _review_request(client,lookup,tag,request,*,max_tokens,cancelled,source,rece
         if not changed:raise
         compact=_compact_review_evidence(source,receipt,language)
         _check(cancelled)
-        return send(tag+'-compact-evidence',before+compact+separator+quoted)
+        return send(tag+'-compact-evidence',before+compact.rstrip()+'\n'+separator+quoted)
 
 
 def _lexical_review_hint(source,receipt,*,target=None):

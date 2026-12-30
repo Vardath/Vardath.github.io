@@ -134,7 +134,11 @@ def normalize_specialist_source(source,source_code,target_code):
     # Use only on the recurrent low-resource routes, where ordinary time
     # wording repeatedly caused meaning loss. Keep the exact original for
     # review and provenance. The normalized copy is an inference input only.
-    if source_code!='en' or target_code not in ('km','ka') or not isinstance(source,str):
+    if not isinstance(source,str) or len(source)>2600:
+        return source
+    if target_code=='en' and source_code in ('af','lt','sw'):
+        return _normalize_relative_clocks(source,source_code)
+    if source_code!='en' or target_code not in ('km','ka'):
         return source
     if re.search(r"""["“”«»`]|(?<!\w)'[^']+'(?!\w)""",source) or re.search(
         r'\b(?:quote|quoted|phrase|expression|spelled|wording|literal|verbatim)\b',source,re.I):
@@ -335,6 +339,45 @@ def clock_relation_mentions(text,code):
                         'clock_modulo_12':f'{h%12 or 12}:{minute:02d}',
                         'clock_24h':f'{hour24:02d}:{minute:02d}' if hour24 is not None else None})
     return results
+
+def _normalize_relative_clocks(source,code):
+    """Disambiguate explicit clock relations for inference, never edit the original.
+
+    No AM/PM is invented for Afrikaans or Lithuanian. Swahili's explicitly
+    qualified sunrise-relative hours are mapped to a 24-hour clock. Abstain
+    on quotations, names of expressions, or phrases without an explicit
+    temporal relation.
+    """
+    if re.search(r"""["“”„«»`]|(?<!\w)'[^']+'(?!\w)""",source):return source
+    meta={'af':r'\b(?:woord|woorde|uitdrukking|aanhaling|letterlik|beteken|gespel)\b',
+          'lt':r'\b(?:žodis|žodžiai|frazė|citata|reiškia|pažodžiui|rašoma)\b',
+          'sw':r'\b(?:neno|maneno|kauli|nukuu|maana|humaanisha|inamaanisha|huandikwa)\b'}
+    if re.search(meta[code],source,re.I):return source
+    if re.search(r'\b(?:quote|quoted|phrase|expression|spelled|wording|literal|verbatim)\b',source,re.I):return source
+    relations={'af':r'(?:voor|ná|na|om)\s+','lt':r'(?:prieš|po|iki)\s+',
+               'sw':r'(?:kabla ya|baada ya|hadi|mpaka)\s+'}
+    # Require the full phrase to occur exactly once and not be part of an
+    # identifier. Shared parser must have recognized an unambiguous clock.
+    replacements=[]
+    for hit in clock_relation_mentions(source,code):
+        form=hit['form']
+        if code=='af' and not re.search(r'\bhalf',form):continue
+        if code=='lt' and not re.search(r'\bpus[ęės]',form):continue
+        if code=='sw' and not hit['clock_24h']:continue
+        matches=list(re.finditer(r'(?<!\w)'+re.escape(form)+r'(?!\w)',source,re.I))
+        if len(matches)!=1:continue
+        m=matches[0]
+        relation=re.match(relations[code],m.group(),re.I)
+        if not relation:continue
+        # Do not reinterpret fractional phrases followed by an explicit
+        # unit or non-clock ordinal. Match the complete source clock phrase.
+        tail=source[m.end():]
+        if code=='lt' and re.match(r'\s+(?:metų|dienų|mėnesių|kilogramų|valandų)\b',tail,re.I):continue
+        clock=hit['clock_24h'] if code=='sw' else hit['clock_modulo_12']
+        replacements.append((m.start(),m.end(),relation.group()+clock))
+    for a,b,value in sorted(set(replacements),reverse=True):
+        source=source[:a]+value+source[b:]
+    return source
 
 def clock_relation_conflicts(source,draft,language,receipt):
     """Reject explicit contradictory clock values/relations, not paraphrases."""

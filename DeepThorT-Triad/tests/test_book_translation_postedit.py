@@ -45,7 +45,7 @@ class PosteditTests(unittest.TestCase):
         self.assertEqual(len(c.calls),2)
         tag,compact,kw=c.calls[-1]
         self.assertTrue(tag.endswith('-compact-evidence'))
-        self.assertEqual(compact.split('TRANSLATION INPUT:\n',1)[1],data)
+        self.assertEqual(compact.split('\nTRANSLATION INPUT:\n',1)[1],data)
         self.assertIn('Keep all facts, names, and negation.',compact)
         self.assertIn('umbrella',compact.split('TRANSLATION INPUT:',1)[0])
         self.assertNotIn(evidence,compact)
