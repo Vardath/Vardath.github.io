@@ -16,6 +16,23 @@ class LexicalEvidenceTests(unittest.TestCase):
         self.assertTrue(lexical_conflicts('Dyrnar voru lokaðar.','The doors were locked.','English',ice))
         self.assertFalse(lexical_conflicts('Dyrnar voru lokaðar.','The doors were closed.','English',ice))
 
+    def test_afrikaans_unloading_direction_without_rewriting(self):
+        af={'source_language':'af'}
+        for source,wrong,right in [
+            ('Ons moet die kratte by die pakhuis aflaai.',
+             'We must collect the crates from the warehouse.',
+             'We must unload the crates at the warehouse.'),
+            ('Sy sal die pakkie by die kantoor aflaai.',
+             'She will pick up the package from the office.',
+             'She will drop off the package at the office.'),
+        ]:
+            self.assertTrue(lexical_conflicts(source,wrong,'English',af))
+            self.assertFalse(lexical_conflicts(source,right,'English',af))
+        self.assertFalse(lexical_conflicts('Ons moet die kratte by die pakhuis oplaai.',
+            'We must pick up the crates from the warehouse.','English',af))
+        self.assertFalse(lexical_conflicts('Sy moet die pakkie by die kantoor aflaai en die brief afhaal.',
+            'She must drop off the package at the office and collect the letter from there.','English',af))
+
     def test_relative_days_direction_and_meal_identity(self):
         af={'source_language':'af'}
         en={'source_language':'en'}

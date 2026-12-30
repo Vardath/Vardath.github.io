@@ -4,6 +4,10 @@
   "languages": {
     "af": [
       {
+        "pattern": "(?<!\\w)(?:aflaai|afgelaai|oplaai|opgelaai)(?!\\w)",
+        "cue": "Afrikaans aflaai/afgelaai denotes unloading; in a destination context it can mean drop off. Oplaai/opgelaai can mean pick up. Preserve transfer direction and distinguish the location of delivery from the origin of collection. Sources: https://en.wiktionary.org/wiki/aflaai ; FreeDict afr-eng 0.2.2."
+      },
+      {
         "pattern": "(?<!\\w)(?:voor|ná|na|om)\\s+(?:[a-z-]+uur|\\d{1,2}:\\d{2})(?!\\w)",
         "cue": "Afrikaans joined numeral plus uur denotes a clock time, not a duration. Voor means before, ná after, and om at in these explicit clock phrases. Decode the numeral accurately; middernag alone means midnight. Check the temporal relation and value separately against both candidates."
       },

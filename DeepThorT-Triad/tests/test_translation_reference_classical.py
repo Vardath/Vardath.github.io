@@ -735,3 +735,36 @@ class BosworthTollerTests(unittest.TestCase):
                 self.assertIn("king",translation_hint("ang","cyning",root,max_chars=1000))
                 self.assertIn("Historical note",c.hint("ang","cyning",root,max_chars=1200,category="etymology_text"))
             with self.assertRaises(ValueError):b.source_url("../arbitrary")
+
+class PetersonAvestanTests(unittest.TestCase):
+    def test_index_surface_annotations_without_inventing_senses(self):
+        from deepthort_local import translation_reference_avestan as a
+        raw = b"""<DL><DT>illustration<DD>not a record</DL>
+<H3>Avestan dictionary - A</H3><DL COMPACT>
+<DT>a&ecirc;sma [-]<DD>n. firewood, fuel
+<DT>... a&ecirc;sman&atilde;m<DD>11 (plG)
+<DT>ahura [-]<DD>79 (IV, duNA) Ahura; the Lord, God
+<DT><DD>second source annotation
+<DT>uz- [us-]
+<DT>[d&acirc;ta]<DD>given, dedicated
+</DL>"""
+        with TemporaryDirectory() as directory:
+            root=Path(directory)
+            spec={a.NAME:{"repo":"test","revision":"test","language":"ae","format":"avestan-peterson","license":"CC BY 4.0","citation":"Peterson fixture","files":{a.FILENAME:{"bytes":len(raw),"sha256":hashlib.sha256(raw).hexdigest(),"url":a.URL}},"counts":{a.FILENAME:5},"expected_variants":1,"expected_continuations":1,"expected_missing_annotations":1,"expected_reference_only":1}}
+            base=root/"classical-lexica"/a.NAME
+            base.mkdir(parents=True)
+            (base/a.FILENAME).write_bytes(raw)
+            with patch.object(c,"sources",return_value=spec):
+                self.assertEqual(c.build(a.NAME,root,0)["entries"],5)
+                hit=c.lookup("Avestan","aêsmanãm",root)[0]
+                self.assertEqual(hit["source_annotations"],["11 (plG)"])
+                self.assertEqual(hit["glosses"],[])
+                self.assertNotIn("firewood",c.translation_hint("ave","aêsmanãm",root))
+                self.assertIn("11 (plG)",c.translation_hint("ave","aêsmanãm",root))
+                self.assertEqual(c.lookup("ae","ahura",root)[0]["source_annotations"][1],"second source annotation")
+                self.assertEqual(c.lookup("ae","us-",root),[])
+                self.assertIn("bracketed",c.lookup("ae","dâta",root)[0]["match"])
+                self.assertEqual(c.lookup("en","ahura",root),[])
+                self.assertEqual(c.lookup("ae","illustration",root),[])
+            with self.assertRaises(ValueError):
+                a.source_url("arbitrary")

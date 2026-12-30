@@ -107,6 +107,15 @@ def lexical_conflicts(source,target,language,receipt,*,context=None):
             contradiction(r'\b(?:ingedra|indra)\b',r'\b(?:carried|brought|taken|took)\b[^.!?]{0,65}\b(?:outside|outdoors|out of|out)\b',
                           'the separable directional verb denotes inward movement, not outward movement',
                           except_source=r'\b(?:uitgedra|uitdra|buite)\b',except_context=False)
+            # Afrikaans aflaai denotes unloading (Wiktionary Afrikaans
+            # entry aflaai), while oplaai can denote picking up (FreeDict
+            # afr-eng 0.2.2, pinned source archive). Only flag a reversal
+            # when a local place is marked by and no other pickup verb
+            # licenses the target's from-direction in the same span.
+            if find(r'\bby\s+[^.!?;]{1,65}\baflaai\b',source):
+                contradiction(r'\baflaai\b',r'\b(?:pick(?:s|ed|ing)?\s+up|collect(?:s|ed|ing)?|fetch(?:es|ed|ing)?)\b[^.!?;]{0,70}\bfrom\b',
+                              'unloading at a place is not picking up from that place',
+                              except_source=r'\b(?:oplaai|opgelaai|afhaal|afgehaal|ophaal|opgehaal|gaan haal|gehaal|laai op|haal af|haal op)\b',except_context=False)
         elif code=='is':
             contradiction(r'\blok[au]ð(?:um|u|a|ar|ur)?\b',r'\blocked\b',
                           'lokaður means closed; locked is a stronger claim unless source separately indicates locking',

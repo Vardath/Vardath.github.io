@@ -2191,5 +2191,27 @@
     "expected_deleted": 1169,
     "expected_checked": 15241,
     "expected_definitions": 47707
+  },
+  "peterson-avestan": {
+    "repo": "avesta.org/avdict",
+    "revision": "2003-pinned-9271bdaf",
+    "language": "ae",
+    "format": "avestan-peterson",
+    "license": "CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/)",
+    "citation": "Joseph H. Peterson, Dictionary of most common AVESTA words (2003), https://avesta.org/avdict/avdict.htm ; searchable index adapted from published source",
+    "files": {
+      "avdict.htm": {
+        "bytes": 183362,
+        "sha256": "9271bdafb9a151b123fb0af127d511c9bbec38d8f57f70bddc75d58b5fd0448c",
+        "url": "https://avesta.org/avdict/avdict.htm"
+      }
+    },
+    "counts": {
+      "avdict.htm": 2850
+    },
+    "expected_variants": 1220,
+    "expected_continuations": 9,
+    "expected_missing_annotations": 1,
+    "expected_reference_only": 10
   }
 }
