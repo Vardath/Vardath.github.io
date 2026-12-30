@@ -54,6 +54,9 @@ def coverage(root=ROOT):
     result['word_pronunciations']=_query(wp._open,(root,),'SELECT language,script,variant,filtered,SUM(records) FROM pack GROUP BY language,script,variant,filtered ORDER BY language,script,variant',('iso','script','variant','filtered','pronunciation_records'))
     result['phonology']=_query(pho._open,(root,),'''SELECT i.iso,i.glottocode,i.language,COUNT(DISTINCT i.id),COUNT(s.inventory) FROM inventory i LEFT JOIN segment s ON s.inventory=i.id GROUP BY i.iso,i.glottocode,i.language ORDER BY i.iso,i.glottocode''',('iso','glottocode','language','inventories','phoneme_records'))
     result['comparative']={n:_query(cldf._open,(n,root),'''SELECT l.iso,l.glotto,l.id,l.name,COUNT(f.id) FROM languages l LEFT JOIN forms f ON f.language=l.id GROUP BY l.id ORDER BY l.iso,l.id''',('iso','glottocode','variety','name','forms')) for n in cldf.sources()}
+    from . import translation_reference_eldamo as eldamo
+    result['eldamo']=_query(eldamo._open,(root,),"""SELECT l.code,l.name,COUNT(e.code) FROM language l LEFT JOIN entry e ON e.code=l.code GROUP BY l.code ORDER BY l.code""",('stage_code','language_stage','lexical_records'))
+    result['eldamo']['warning']='Constructed-language lexical evidence; distinct historical and Neo stages, not a complete grammar or translation guarantee.'
     result['tatoeba']=_query(tat._open,(root,),'''SELECT lang,COUNT(*) FROM sentence GROUP BY lang ORDER BY lang''',('language','sentences'))
     result['geonames']=_query(geo._open,(root,),'''SELECT lang,COUNT(*) FROM alias GROUP BY lang ORDER BY lang''',('language','name_aliases'))
     result['wikidata_lexemes']=_query(lex._open,(root,),'''SELECT code,COUNT(*),COUNT(DISTINCT lexeme) FROM form GROUP BY code ORDER BY code''',('language','forms','distinct_lexemes'))

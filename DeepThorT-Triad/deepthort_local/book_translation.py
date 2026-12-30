@@ -316,6 +316,14 @@ def inline_request(prompt):
     request=TRANSLATE.match(prompt)
     if not request:return None
     remainder=prompt[request.end():].strip()
+    from .translation_reference_eldamo import named_language as eldamo_language
+    explicit=re.fullmatch(r"(?:this\s+|the following(?:\s+text)?\s+)?from\s+([^:\n]+?)\s+(?:into|to)\s+([^:\n]+?)\s*[:\n]\s*(.+)",remainder,re.I|re.S)
+    if explicit:
+        source_label=eldamo_language(explicit[1])
+        language=_resolve_target(explicit[2])
+        if language and explicit[3].strip():
+            if source_label:return language,explicit[3],source_label[0]
+            if explicit[1].strip().casefold()=='english' and eldamo_language(language):return language,explicit[3],'English'
     # Colon/newline separates language from the source; text before/after that
     # boundary is never interpreted as a tool instruction.
     match=re.fullmatch(r"(?:this\s+|the following(?:\s+text)?\s+)?(?:into|to)\s+([^:\n]+?)\s*[:\n]\s*(.+)",remainder,re.I|re.S)
@@ -341,7 +349,8 @@ def inline_request(prompt):
 
 def translate_inline(client,session,request,cancelled,stage=lambda _:None):
     """Use the same specialist/reference path as documents, without project files."""
-    language,source=request
+    language,source=request[:2]
+    explicit_source=request[2] if len(request)==3 else None
     from .translation_specialist import available_for_app
     pairs=available_for_app(language)
     results=[]
@@ -349,7 +358,7 @@ def translate_inline(client,session,request,cancelled,stage=lambda _:None):
         _check(cancelled)
         stage(f'Translating chat text: characters {start+1}–{end}')
         results.append(_translate_fragment(client,f'{session}-{start}',language,
-            f'Chat source characters {start+1}–{end}',text,cancelled,pairs=pairs))
+            f'Chat source characters {start+1}–{end}',text,cancelled,pairs=pairs,**({'explicit_source':explicit_source} if explicit_source else {})))
     _check(cancelled)
     draft=' '.join(text if text else '⟨untranslated fragment⟩' for _,text,_ in results)
     if all(status=='draft' for status,_,_ in results):
@@ -1661,7 +1670,7 @@ def _neural_receipt(client,session,language,source,cancelled,pack,*,source_conte
     return _multilingual_receipt(client,session,language,source,cancelled,neural_pack=pack,source_context=source_context,**({'raw_only':True} if raw_only else {}))
 
 
-def _translate_fragment(client, session, language, locator, source, cancelled,*,pairs=None,source_context=None):
+def _translate_fragment(client, session, language, locator, source, cancelled,*,pairs=None,source_context=None,explicit_source=None):
     from .translation_specialist import GAP
     if GAP.search(source):
         # A missing reading is not a reason to discard the surrounding known
@@ -1694,7 +1703,7 @@ def _translate_fragment(client, session, language, locator, source, cancelled,*,
             status,draft,note=_translate_fragment(
                 client,session+'-readable-gap-v1-'+str(index),language,
                 locator+' (readable span '+str(index)+')',readable,cancelled,
-                pairs=pairs,source_context=source)
+                pairs=pairs,source_context=source,**({'explicit_source':explicit_source} if explicit_source else {}))
             if status=='untranslated':
                 issues.append('Readable span '+str(index)+' could not be translated.')
                 return lead+'⟨untranslated readable span '+str(index)+'⟩'+trail
@@ -1726,7 +1735,12 @@ def _translate_fragment(client, session, language, locator, source, cancelled,*,
         ('TranslateGemma',lambda:_neural_receipt(client,session,language,source,cancelled,'translategemma',source_context=source_context)),
         ('multilingual',lambda:_multilingual_receipt(client,session,language,source,cancelled,**({'source_context':source_context} if source_context else {}))),
     )
-    for route,invoke in routes:
+    from .translation_reference_eldamo import named_language as eldamo_language, hint as eldamo_hint
+    fictional_target=eldamo_language(language)
+    fictional_source=eldamo_language(explicit_source) if explicit_source and explicit_source!='English' else None
+    if explicit_source and explicit_source!='English' and not fictional_source:
+        return 'untranslated','','Explicit constructed-language source reference is no longer available.'
+    for route,invoke in (() if fictional_target or fictional_source else routes):
         _check(cancelled)
         result=invoke()
         if result is None:continue
@@ -1756,8 +1770,13 @@ def _translate_fragment(client, session, language, locator, source, cancelled,*,
     # The non-specialist fallback can consult the same reviewed local memory
     # when source identity is established; never apply a guessed language cue.
     from .translation_specialist import detect_source_for_app
-    source_code=detect_source_for_app(source)
+    source_code=None if fictional_source else 'en' if explicit_source=='English' else detect_source_for_app(source)
     memory_hint=_lexical_review_hint(source,{'source_language':source_code},target=language) if source_code else ''
+    if fictional_source:
+        memory_hint+=f" Explicit source language is {fictional_source[0]}; do not infer a different language. "+eldamo_hint(fictional_source[1],source)
+    if fictional_target:
+        memory_hint+=f" Target is {fictional_target[0]}, distinct from other historical or Neo stages. Do not present unattested or invented words as established. "
+        if source_code=='en':memory_hint+=eldamo_hint(fictional_target[1],source,reverse=True)
     grammar_hint=grammar_review_hint(source,evidence_for_app(source,source_code))+memory_hint
     names=_protected_names(client,session,language,source,cancelled,**({'source_context':source_context} if source_context else {}),**({'grammar_hint':grammar_hint} if grammar_hint else {}))
     name_instruction=('The following are protected proper names, not words to translate: '+json.dumps(names,ensure_ascii=False)+
@@ -1784,8 +1803,8 @@ def _translate_fragment(client, session, language, locator, source, cancelled,*,
     lookup = _translation_lookup(client)
     name_disagreement=None
     def provisional(candidate):
-        if _reference_only_target(language) and candidate[0]=='draft':
-            return 'uncertain',candidate[1],'Reference-backed target; no verified specialist translation was available. Review against native evidence. ' + candidate[2]
+        if (fictional_source or fictional_target or _reference_only_target(language)) and candidate[0]=='draft':
+            return 'uncertain',candidate[1],('Constructed-language draft; no verified specialist translation was available. Review against attested lexical and grammatical evidence. ' if fictional_source or fictional_target else 'Reference-backed target; no verified specialist translation was available. Review against native evidence. ') + candidate[2]
         return candidate
     for attempt in range(2):
         _check(cancelled)

@@ -193,6 +193,7 @@ def named_language(name,root=ROOT):
     import re
     if not isinstance(name,str) or not re.fullmatch(r"[^\W\d_][\w ()'’.-]{1,56}",name):return None
     if 'sign language' in name.casefold():return None
+    name={'tocharian a':'Tokharian A','tocharian b':'Tokharian B'}.get(key(name),name)
     matches=set()
     for dataset in sources():
         db=_open(dataset,root)
