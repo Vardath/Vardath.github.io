@@ -363,3 +363,22 @@ spellings. Contextual examples separately label editor translations (not
 presumed to be English), text/date/editor metadata, and grammatical
 annotations. Decipherment, damaged signs and meanings in unfamiliar sentences
 remain uncertain. No evidence from evaluation answer files is imported.
+
+### Sumerian morphological attestations (MTAAC/CDLI)
+
+The complete pinned [MTAAC Gold Corpus](https://github.com/cdli-gh/mtaac_gold_corpus)
+archive, revision `66e0643efd230401210e27db353ebb6d7228b1bb` (CC0), contains
+156,954 token lines across 4,055 text files: 131,841 unannotated CDLI
+transcriptions, 16,038 token lines in the MTAAC manual annotation collection
+(15,524 have both segmentation and morphological tags) and 9,075 token lines
+in the projected ETCSRI collection (8,877 have both). Complete publisher
+source, contributor names, license, commentary, and incomplete lines are
+preserved. The complete index verifies 180,033 lookup links and 24,401 tokens with morphological annotations. Only actual annotated records are offered as morphological evidence,
+with manual analyses preferred over separately identified projected analyses.
+Unannotated transcriptions are not counted as translations. A bracketed
+number may be a homonym identifier, not a gloss. The index preserves exact
+transliteration, segmentation, morphology and text/token identifiers and
+keeps distinct contextual analyses. Credit MTAAC contributors and Chiarcos
+et al. (2018); original ETCSRI: Gábor Zólyomi, Bálint Tanos and Szilvia
+Sövegjártó (2008–). The larger ePSD2 downloads returned HTTP 503 from
+publisher hosts during acquisition and are not claimed as installed.

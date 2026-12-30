@@ -116,6 +116,33 @@ class ClassicalReferenceTests(unittest.TestCase):
         self.assertFalse(aes.hint("French","ꜣ",self.root,1500))
         self.assertEqual(c.verify(aes.NAME,self.root)["entries"],2)
 
+    def test_sumerian_attestations_distinguish_evidence_origin(self):
+        import io,tarfile
+        from deepthort_local import translation_reference_sumerian as sux
+        root=self.root/"classical-lexica"/sux.NAME
+        root.mkdir(parents=True)
+        path=root/"source.tar.gz"
+        with tarfile.open(path,"w:gz") as archive:
+            for group,contents in (
+                ("external","#new_text=P1\nl.1\tdumu-ni\tdumu[child]\tN.ERG\t_\t_\tE\n"),
+                ("to_dict","#new_text=P2\nl.1\tdumu-ni\tdumu[child]-ani\tN.3-SG-H-POSS\t_\t_\t_\nl.2\tda-da\tda-da[3]\tPN\t_\t_\t_\nl.3\tlugal\tlugal[king]\tN\t_\t_\t_\n"),
+                ("to_annotate","#new_text=P3\nl.1\tunknownform\n")):
+                b=contents.encode()
+                member=tarfile.TarInfo("source/morph/"+group+"/test.conll")
+                member.size=len(b);archive.addfile(member,io.BytesIO(b))
+        self.spec[sux.NAME]={"repo":"test/reference","revision":"test","language":"sux","format":"mtaac-archive","license":"CC0-1.0","citation":"Test morphology","files":{"source.tar.gz":{"bytes":path.stat().st_size,"sha256":hashlib.sha256(path.read_bytes()).hexdigest()}},"counts":{"source.tar.gz":5}}
+        self.assertEqual(c.build(sux.NAME,self.root,0)["entries"],5)
+        result=sux.lookup("dumu-ni",self.root)
+        self.assertEqual([r["annotation_origin"] for r in result],["MTAAC manual annotation","ETCSRI projected annotation"])
+        self.assertIn("N.3-SG-H-POSS",result[0]["xpostag"])
+        self.assertFalse(sux.lookup("unknownform",self.root))
+        self.assertFalse(sux.lookup("da",self.root)) # not a false isolated proper-name fragment
+        self.assertEqual(sux.lookup("da-da",self.root)[0]["segmentation"],"da-da[3]")
+        self.assertFalse(c.lookup("sux","dumu-ni",self.root))
+        self.assertIn("lugal",sux.hint("Sumerian","dumu-ni lugal",self.root,1200))
+        self.assertFalse(sux.hint("Sumerian","unknownform",self.root,1200))
+        self.assertFalse(sux.hint("French","lugal",self.root,1200))
+
     def test_corrupt_source_refused(self):
         path=c._dir("greek",self.root)/"data";path.write_bytes(path.read_bytes()+b"corrupt")
         with self.assertRaises(ValueError):c.build("greek",self.root,0)

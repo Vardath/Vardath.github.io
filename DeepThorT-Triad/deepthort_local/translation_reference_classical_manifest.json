@@ -644,5 +644,25 @@
       "files/aes/_aes_tb.json": 15626,
       "files/aes/_aes_tuebingerstelen.json": 247
     }
+  },
+  "mtaac-sumerian": {
+    "repo": "cdli-gh/mtaac_gold_corpus",
+    "revision": "66e0643efd230401210e27db353ebb6d7228b1bb",
+    "citation": "MTAAC Contributors; Chiarcos et al. 2018; ETCSRI Zólyomi, Tanos & Sövegjártó 2008-",
+    "license": "CC0-1.0",
+    "language": "sux",
+    "format": "mtaac-archive",
+    "files": {
+      "source.tar.gz": {
+        "bytes": 823200,
+        "sha256": "2698293080ed8fe6244ec9191010030d2928fd639002ae25d3a05867c22be091"
+      }
+    },
+    "counts": {
+      "source.tar.gz": 156954
+    },
+    "expected_lookup_links": 180033,
+    "expected_annotated_tokens": 24401,
+    "index_bytes_estimate": 83886080
   }
 }

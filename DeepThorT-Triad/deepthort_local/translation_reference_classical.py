@@ -29,7 +29,9 @@ def acquire(name,root=ROOT,reserve_bytes=1024**3):
         stage=path.with_name(path.name+".download")
         if linked(stage):raise ValueError("Linked classical download")
         if shutil.disk_usage(base).free<reserve_bytes+info["bytes"]:raise ValueError("Insufficient classical reference storage")
-        url="https://raw.githubusercontent.com/"+spec["repo"]+"/"+spec["revision"]+"/"+rel
+        url=("https://codeload.github.com/"+spec["repo"]+"/tar.gz/"+spec["revision"]
+             if spec["format"]=="mtaac-archive" and rel=="source.tar.gz"
+             else "https://raw.githubusercontent.com/"+spec["repo"]+"/"+spec["revision"]+"/"+rel)
         with op.open(urllib.request.Request(url,headers={"User-Agent":"Cobble offline language references"}),timeout=120) as r,stage.open("wb") as w:
             if r.geturl()!=url:raise ValueError("Unexpected classical source location")
             n=0
@@ -99,6 +101,9 @@ def _pali_grammar_entries(path):
 def _entries(path,fmt,lang):
     if fmt=="pali-grammar":
         yield from _pali_grammar_entries(path)
+    elif fmt=="mtaac-archive":
+        from .translation_reference_sumerian import entries
+        yield from entries(path)
     elif fmt=="aes-context":
         from .translation_reference_egyptian_context import entries
         yield from entries(path)
@@ -266,7 +271,14 @@ def verify(name,root=ROOT):
     with closing(db):
         counts=dict(db.execute("SELECT file,COUNT(*) FROM entries GROUP BY file"))
         if counts!=spec["counts"] or db.execute("PRAGMA quick_check").fetchone()[0]!="ok":raise ValueError("Classical index count or integrity mismatch")
-        return {"entries":sum(counts.values()),"forms":db.execute("SELECT COUNT(*) FROM forms").fetchone()[0]}
+        result={"entries":sum(counts.values()),"forms":db.execute("SELECT COUNT(*) FROM forms").fetchone()[0]}
+        if spec["format"]=="mtaac-archive":
+            result["lookup_links"]=db.execute("SELECT COUNT(*) FROM mentions").fetchone()[0]
+            result["annotated_tokens"]=db.execute("SELECT SUM(json_extract(gloss,'$.has_morphology')) FROM entries").fetchone()[0]
+            for field in ("lookup_links","annotated_tokens"):
+                expected=spec.get("expected_"+field)
+                if expected is not None and result[field]!=expected:raise ValueError("Sumerian index "+field+" count mismatch")
+        return result
 def verify_all(root=ROOT):return {name:verify(name,root) for name in sources()}
 
 def build(name,root=ROOT,reserve_bytes=1024**3,progress=None):
@@ -314,7 +326,7 @@ def lookup(language,term,root=ROOT,limit=6):
         except ValueError:return []
     cap=max(1,min(20,limit));by_source=[]
     for name,spec in sources().items():
-        if spec["format"] in {"pali-grammar","aes-context"}:continue # separate contextual/grammatical evidence
+        if spec["format"] in {"pali-grammar","aes-context","mtaac-archive"}:continue # separate contextual/grammatical evidence
         if code!=spec["language"] and not (spec["language"]=="he-arc" and code in {"he","arc"}):continue
         db=_open(name,root)
         if db is None:continue

@@ -127,7 +127,7 @@ def install(pair):
             remaining=sum(max(v["bytes"],v.get("uncompressed_bytes",0))*(8 if v["kind"]=="unimorph" else 5) for k,v in reference.packs().items() if needs_index(k,v))
             syntax_remaining=sum(v['bytes']*3 for k,v in reference_syntax.SOURCES.items() if not (base/('ud-'+k+'.sqlite')).is_file())
             comparative_remaining=sum(sum(x['bytes'] for x in v['files'].values())*9 for k,v in reference_cldf.sources().items() if not (reference_cldf._dir(k,base)/'reference.sqlite').is_file())
-            classical_remaining=sum(sum(x['bytes'] for x in v['files'].values())*5 for k,v in reference_classical.sources().items() if not (reference_classical._dir(k,base)/'reference.sqlite').is_file())
+            classical_remaining=sum(max(sum(x['bytes'] for x in v['files'].values())*5,sum(x['bytes'] for x in v['files'].values())+v.get('index_bytes_estimate',0)) for k,v in reference_classical.sources().items() if not (reference_classical._dir(k,base)/'reference.sqlite').is_file())
             freedict_remaining=sum(v["bytes"]*12 for k,v in reference_freedict.sources().items() if not reference_freedict._paths(base,k)[1].is_file())
             cldr_remaining=0 if reference_cldr.ready(base) else sum(v["bytes"]*15 for v in reference_cldr.MANIFEST.values())
             apertium_remaining=sum(v["bytes"]*14 for k,v in reference_apertium.sources().items() if not reference_apertium._paths(base,k)[1].is_file())

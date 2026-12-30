@@ -494,6 +494,10 @@ def _lexical_review_hint(source,receipt,*,target=None):
         from .translation_reference_egyptian_context import hint as egyptian_context
         from .translation_reference_db import ROOT as reference_root
         suffix+=egyptian_context(code,source,reference_root,max_chars=1400)
+    if code=="sux":
+        from .translation_reference_sumerian import hint as sumerian_context
+        from .translation_reference_db import ROOT as reference_root
+        suffix+=sumerian_context(code,source,reference_root,max_chars=1400)
     # Privilege direct source–target dictionaries and locale-specific named entities
     # over generic English glosses; cap optional hints to leave room for contextual
     # and grammatical evidence on small local models.
