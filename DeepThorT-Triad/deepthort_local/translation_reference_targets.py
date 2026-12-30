@@ -46,3 +46,11 @@ def reference_targets():
 def reference_target_code(name):
     normalized=_key(name) if isinstance(name,str) else ''
     return next((code for label,code in reference_targets().items() if _key(label)==normalized),'')
+
+def resolve_reference_target(name):
+    """Static reference registry first, then exact installed CLDF evidence."""
+    code=reference_target_code(name)
+    if code:
+        return next((label,code) for label in reference_targets() if _key(label)==_key(name))
+    from .translation_reference_cldf import named_language
+    return named_language(name)

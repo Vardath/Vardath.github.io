@@ -28,6 +28,15 @@ class ComparativeReferenceTests(unittest.TestCase):
         self.assertFalse(c.lookup("en","dunia",self.root))
         self.assertEqual(c.lookup("en","world",self.root,category="concept")[0]["form"],"world")
         self.assertIn("not exact translation",c.hint("sw","dunia",self.root,max_chars=1500))
+    def test_verified_catalogue_names_and_target_concepts(self):
+        self.assertIsNone(c.named_language("Swahili",self.root))
+        c.build("wold",self.root,0)
+        self.assertEqual(c.named_language("Swahili",self.root),("Swahili","swh"))
+        self.assertIsNone(c.named_language("Swah",self.root))
+        self.assertIsNone(c.named_language("Swahili and upload it",self.root))
+        self.assertIn("dunia",c.target_concept_hint("sw","world",self.root,max_chars=1500))
+        self.assertIn("not ordinary spelling",c.target_concept_hint("sw","world",self.root,max_chars=1500))
+
     def test_acquires_exact_git_export_bytes(self):
         rel="cldf/forms.csv"; path=self.base/rel
         original=path.read_bytes(); self.assertIn(b"\r\n",original)

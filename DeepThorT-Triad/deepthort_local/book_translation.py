@@ -38,6 +38,21 @@ REFERENCE_ONLY_TARGETS = frozenset(name for name in reference_targets()
     if ' '.join(name.casefold().split()) not in LANGUAGES)
 for _name in REFERENCE_ONLY_TARGETS:
     LANGUAGES.setdefault(' '.join(_name.casefold().split()), _name)
+def _resolve_target(name):
+    result=LANGUAGES.get(' '.join(name.casefold().split()))
+    if result:return result
+    from .translation_reference_targets import resolve_reference_target
+    match=resolve_reference_target(name.strip())
+    return match[0] if match else None
+
+
+def _reference_only_target(language):
+    if language in REFERENCE_ONLY_TARGETS:return True
+    if ' '.join(language.casefold().split()) in LANGUAGES:return False
+    from .translation_reference_targets import resolve_reference_target
+    return resolve_reference_target(language) is not None
+
+
 TRANSLATE = re.compile(r'^\s*(?:(?:can you|could you)\s+)?(?:please\s+)?translate\b', re.I)
 TARGET = re.compile(r"\b(?:to|into)\s+([^\W\d_][\w ()'’-]{1,60})[.!?]?\s*$", re.I)
 FRAGMENT_CHARS = 420
@@ -290,7 +305,7 @@ def target_language(prompt):
         r',\s*(?:preserving|keeping|retain(?:ing)?)\s+(?:all other columns and CSV structure|(?:the |its |original )?(?:file |document |CSV |XML |JSON |subtitle )?(?:format(?:ting)?|structure|layout|timing))(?:[.!?])?\s*$',
         '',target_clause,flags=re.I)
     match = TARGET.fullmatch(target_clause) if delimiter else None
-    language = LANGUAGES.get(' '.join(match[1].lower().split())) if match else None
+    language = _resolve_target(match[1]) if match else None
     if not language:
         raise ValueError('Name a supported target language, for example: Translate this book into French. No translation was produced.')
     return language
@@ -305,19 +320,19 @@ def inline_request(prompt):
     # boundary is never interpreted as a tool instruction.
     match=re.fullmatch(r"(?:this\s+|the following(?:\s+text)?\s+)?(?:into|to)\s+([^:\n]+?)\s*[:\n]\s*(.+)",remainder,re.I|re.S)
     if match:
-        language=LANGUAGES.get(" ".join(match[1].casefold().split()))
+        language=_resolve_target(match[1])
         if language and match[2].strip():return language,match[2]
     for opening,closing in (('"','"'),('“','”'),("‘","’"),("'","'")):
         if not remainder.startswith(opening):continue
         match=re.fullmatch(re.escape(opening)+r"(.+)"+re.escape(closing)+r"\s+(?:into|to)\s+(.+?)[.!?]?\s*",remainder,re.I|re.S)
         if match:
-            language=LANGUAGES.get(" ".join(match[2].casefold().split()))
+            language=_resolve_target(match[2])
             if language and match[1].strip():return language,match[1]
         return None
     # One unquoted word can also be direct text. Ambiguous works, file
     # names and multiword references remain in the normal conversation path.
     if match:=re.fullmatch(r"([^\W\d_]+)\s+(?:into|to)\s+(.+?)[.!?]?\s*",remainder,re.I|re.S):
-        language=LANGUAGES.get(" ".join(match[2].casefold().split()))
+        language=_resolve_target(match[2])
         source=match[1]
         if language and source.casefold() not in {"this","that","it","these","those","everything","bible","quran","koran","torah","rigveda","vedas","dhammapada","epub","pdf"}:
             return language,source
@@ -713,6 +728,9 @@ def _lexical_review_hint(source,receipt,*,target=None):
     from .translation_reference_syntax import translation_hint as syntax_hint
     suffix+=syntax_hint(code,source,max_chars=650)
     suffix+=target_translation_hint(code,target,source,max_chars=1500)
+    if code=='en' and isinstance(target,str) and _reference_only_target(target):
+        from .translation_reference_cldf import target_concept_hint
+        suffix+=target_concept_hint(target_code,source,reference_root,max_chars=700)
     from .translation_reference_grammar import translation_hint as grammar_hint
     suffix+=grammar_hint(code,max_chars=450)
     from .translation_reference_grambank import translation_hint as grambank_hint
@@ -1766,7 +1784,7 @@ def _translate_fragment(client, session, language, locator, source, cancelled,*,
     lookup = _translation_lookup(client)
     name_disagreement=None
     def provisional(candidate):
-        if language in REFERENCE_ONLY_TARGETS and candidate[0]=='draft':
+        if _reference_only_target(language) and candidate[0]=='draft':
             return 'uncertain',candidate[1],'Reference-backed target; no verified specialist translation was available. Review against native evidence. ' + candidate[2]
         return candidate
     for attempt in range(2):

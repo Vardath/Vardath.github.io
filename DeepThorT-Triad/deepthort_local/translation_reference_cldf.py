@@ -183,6 +183,28 @@ def _languages(db,language):
     # Match actual code or explicit variety, never another language by spelling.
     return db.execute("SELECT id,name,iso,glotto FROM languages WHERE id=? OR glotto=? OR iso=? OR norm=? LIMIT 100",(language,language,iso,key(language))).fetchall()
 
+def named_language(name,root=ROOT):
+    """Resolve an exact, unambiguous language name in completed pinned indexes.
+
+    Multiple varieties of one ISO language may share a name. Different ISO
+    identities require a more specific request. No family/prefix matching.
+    The returned identity is comparative reference coverage, not MT support.
+    """
+    import re
+    if not isinstance(name,str) or not re.fullmatch(r"[^\W\d_][\w ()'’.-]{1,56}",name):return None
+    if 'sign language' in name.casefold():return None
+    matches=set()
+    for dataset in sources():
+        db=_open(dataset,root)
+        if db is None:continue
+        with closing(db):
+            for label,iso in db.execute("SELECT DISTINCT name,iso FROM languages WHERE norm=?",(key(name),)):
+                if isinstance(iso,str) and re.fullmatch(r'[a-z]{3}',iso):
+                    matches.add((label,iso))
+    if len({iso for _,iso in matches})!=1:return None
+    return sorted(matches)[0]
+
+
 def lookup(language,term,root=ROOT,limit=8,category="form"):
     out=[];cap=max(1,min(limit,24))
     for name in ("wold","lexibank","clics","asjp"):
@@ -237,6 +259,14 @@ def translation_hint(language,text,root=ROOT,max_chars=850):
         evidence=hint(language,term,root,max_chars=max_chars)
         if evidence:return evidence
     return ""
+
+def target_concept_hint(language,source,root=ROOT,max_chars=850):
+    from .translation_reference_db import words
+    for term in dict.fromkeys(words(source)[:20]):
+        evidence=hint(language,term,root,category="concept",max_chars=max_chars)
+        if evidence:return (" Target comparative concepts only; ASJP transcription is not ordinary spelling. "+evidence)
+    return ""
+
 
 def colexification(term,root=ROOT,limit=12):
     """Global attested colexification, not evidence of common etymology."""

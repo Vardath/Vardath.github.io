@@ -34,6 +34,15 @@ class ReferenceTargets(TestCase):
                 with self.assertRaises(ValueError):bt.target_language('Translate this book into '+name)
         self.assertEqual(target_reference_code('Naga (nmf)'),'nmf')
 
+    def test_installed_comparative_reference_routing_is_provisional(self):
+        with patch('deepthort_local.translation_reference_cldf.named_language',side_effect=lambda name: ('Dyirbal','dbl') if name.casefold()=='dyirbal' else None):
+            self.assertEqual(bt.target_language('Translate this book into Dyirbal'),'Dyirbal')
+            self.assertEqual(bt.inline_request('Translate into Dyirbal: A tree.'),('Dyirbal','A tree.'))
+            self.assertEqual(target_reference_code('Dyirbal'),'dbl')
+            self.assertTrue(bt._reference_only_target('Dyirbal'))
+            self.assertFalse(bt._reference_only_target('French'))
+            self.assertNotIn('Dyirbal',CODES)
+
     def test_no_specialist_is_provisional_and_target_evidence_used(self):
         class Client:
             def chat(self,tag,prompt,**kwargs):
