@@ -461,3 +461,11 @@ The [Myanmar Open Wordnet 0.1.3](https://github.com/myanmaropenwordnet/mow), CC 
 ### Historical Madan Swahili-English dictionary (1903)
 
 The complete [1903 Clarendon Press edition](https://archive.org/details/swahilienglishdi00madauoft), University of Toronto scan, is in the public domain. Both the full publisher-hosted OCR XML and plain text are pinned by checksum; all **486 scan pages**, including blank scans, with **248,290 OCR word elements** are retained. The derived page index has 154,304 page/term links, including conservative headword candidates recognized by printed part-of-speech markers. Queries return bounded excerpts with exact scan page and OCR line and label them unverified and potentially archaic; OCR spellings/errors must be checked against the scan. This is a complete historical source, not a certified modern dictionary or parsed list of verified meanings. Actual full import and a real 'angalia' lookup were checked.
+
+### Complete Burmese DatarrX grammar corpus
+
+The separately published [UD Burmese DatarrX v1.0.0](https://github.com/DatarrX/UD_Burmese-DatarrX), CC BY 4.0, is pinned at 29e7945a0a5372eeec9dbd23d5bd2d7c9fb54c61 with its original README and license. It is not yet an official UD treebank. The complete **1,000 annotated sentences, 10,959 token records, 3,048 distinct form observations and 205 syntax-pattern observations** were imported and checked; the publisher explicitly permits repartitioning. For unspaced Burmese, a bounded substring lookup exposes tentative attested grammatical forms and labels them as possible incidental matches, never a definite segmentation. These are reference annotations, not translations or acceptance test answers.
+
+### Complete pinned Myanmar written/spoken register corpus
+
+[Myanmar Written-Spoken Parallel Corpus](https://huggingface.co/datasets/DatarrX/Myanmar-Written-Spoken-Parallel-Corpus), Khant Sint Heinn and DatarrX, CC BY 4.0, is pinned at 1458967f8251b5eb6f3fc1cc90bd44512bc1b253; both raw CSV and publisher notice are retained. The card claims 5,555 rows; the actual pinned file contains **4,763 unique, nonempty pairs** and every published row is imported. Same-language register examples are retrieved by bounded script-aware character grams; exact held-out source copies are excluded, use is advisory, and no bilingual correctness is asserted.

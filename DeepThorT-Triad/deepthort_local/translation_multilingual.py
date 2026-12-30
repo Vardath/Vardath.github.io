@@ -243,6 +243,39 @@ def translate_local(base,language,source,*,source_context=None):
         source_language=code,source_language_candidates=list(evidence),target_language=language,backend='MADLAD-400 CTranslate2 CPU int8',
         roundtrip=' '.join(backs),**normalization,**({'source_context_sha256':context_hash} if context_hash else {}),aligned_units=[dict(source=s,draft=d,roundtrip=r) for s,d,r in zip(segments,drafts,backs,strict=True)],human_reviewed=False)
 
+def _native_failure(returncode, stderr):
+    """Expose only a bounded diagnostic category, never translated text or paths."""
+    lines=[line.strip() for line in (stderr or '').splitlines() if line.strip()]
+    last=lines[-1] if lines else ''
+    kind='unclassified'
+    match=re.match(r'^(ValueError|RuntimeError|MemoryError|ImportError|ModuleNotFoundError|OSError|PermissionError|FileNotFoundError|AssertionError|TypeError|KeyError|AttributeError|OverflowError):',last)
+    if match:
+        kind=match.group(1)
+    low=last.casefold()
+    categories=(
+        ('unsupported model language marker','unsupported-language-marker'),
+        ('no admitted modern source','source-admission'),
+        ('normalized source changed sentence alignment','sentence-alignment'),
+        ('missing round-trip evidence','roundtrip-missing'),
+        ('empty translated sentence','empty-translation'),
+        ('incomplete multilingual translation','incomplete-translation'),
+        ('multilingual pack file differs','model-integrity'),
+        ('pinned translation runtime missing','runtime-missing'),
+        ('not enough memory','memory-exhaustion'),
+        ('out of memory','memory-exhaustion'),
+        ('bad allocation','memory-exhaustion'),
+        ('bad_alloc','memory-exhaustion'),
+        ('unsupported compute type','compute-type'),
+        ('cannot load','load-failed'),
+        ('could not load','load-failed'),
+    )
+    for phrase,category in categories:
+        if phrase in low:
+            kind += '/'+category
+            break
+    return f'Multilingual native translation failed (exit {int(returncode)}; {kind})'
+
+
 def _call(operation,language,source,cancelled=lambda:False,*,source_context=None):
     import subprocess
     from deepthort_local.triad_profiles import runtime_path
@@ -258,11 +291,11 @@ def _call(operation,language,source,cancelled=lambda:False,*,source_context=None
                 while True:
                     if cancelled():raise InterruptedError('Local translation cancelled')
                     try:
-                        output,_=p.communicate(packet,timeout=.5)
+                        output,stderr=p.communicate(packet,timeout=.5)
                         break
                     except subprocess.TimeoutExpired:
                         packet=None
-                if p.returncode:raise ValueError('Multilingual native translation failed')
+                if p.returncode:raise ValueError(_native_failure(p.returncode, stderr))
             finally:
                 if p.poll() is None:
                     p.kill();p.communicate()

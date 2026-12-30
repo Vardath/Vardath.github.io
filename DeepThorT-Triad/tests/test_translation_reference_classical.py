@@ -443,6 +443,21 @@ class ClassicalReferenceTests(unittest.TestCase):
         self.assertEqual(salt.examples("en","lg","I have a high fever today.",self.root),[])
         self.assertEqual(c.lookup("en","fever",self.root),[]) # not a bilingual dictionary
 
+    def test_mwspc_register_examples_preserve_source_and_exclude_exact(self):
+        from deepthort_local import translation_reference_mwspc as mw
+        raw=("spoken_style,written_style\n"
+             "သူစာအုပ်ဖတ်တယ်။,သူစာအုပ်ဖတ်သည်။\n"
+             "သူစာအုပ်ကိုဖတ်တယ်။,သူစာအုပ်ကိုဖတ်သည်။\n")
+        self.make(mw.NAME,"my","mwspc-register",raw,2)
+        c.build(mw.NAME,self.root,0)
+        rows=mw.lookup("my","သူစာအုပ်ဖတ်တယ်။",self.root)
+        self.assertEqual(len(rows),1)
+        self.assertEqual(rows[0]["spoken_style"],"သူစာအုပ်ကိုဖတ်တယ်။")
+        self.assertEqual(rows[0]["source_row"],3)
+        self.assertTrue(rows[0]["advisory_only"])
+        self.assertIn("not independently verified",mw.hint("my","သူစာအုပ်ဖတ်တယ်။",self.root,max_chars=1000))
+        self.assertEqual(mw.lookup("en","သူစာအုပ်ဖတ်တယ်။",self.root),[])
+
     def test_mow_exact_and_context_semantic_groups(self):
         from deepthort_local import translation_reference_mow as mow
         raw="## MOW 0.1.3\tmya\tCC BY 4.0\n00007846-n\tmya:lemma\tလူ\n00007846-n\tmya:lemma\tပုဂ္ဂိုလ်\n00007846-n\tmya:lemma\tလူ\n00007847-n\tmya:lemma\tလူ\n"

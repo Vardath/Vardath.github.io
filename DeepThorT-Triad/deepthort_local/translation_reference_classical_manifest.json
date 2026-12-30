@@ -1775,5 +1775,28 @@
     "repo": "Internet Archive",
     "revision": "swahilienglishdi00madauoft (1903)",
     "expected_word_count": 248290
+  },
+  "myanmar-written-spoken": {
+    "attribution": "Khant Sint Heinn (Kalix Louis), DatarrX Foundation, Myanmar Written-Spoken Parallel Corpus",
+    "counts": {
+      "data.csv": 4763
+    },
+    "files": {
+      "data.csv": {
+        "bytes": 1315887,
+        "sha256": "cc626fa137f83e43546992b6d0ee66350a2a8fa8d75267c6f388d4b90dd776c2"
+      },
+      "README.md": {
+        "bytes": 5575,
+        "sha256": "1bc07053ff26be7f00754977a52fe0edec93610553aedb873f0f0b383a7233d3"
+      }
+    },
+    "documentation": "https://huggingface.co/datasets/DatarrX/Myanmar-Written-Spoken-Parallel-Corpus",
+    "format": "mwspc-register",
+    "language": "my",
+    "license": "CC BY 4.0",
+    "license_url": "https://creativecommons.org/licenses/by/4.0/",
+    "repo": "DatarrX/Myanmar-Written-Spoken-Parallel-Corpus",
+    "revision": "1458967f8251b5eb6f3fc1cc90bd44512bc1b253"
   }
 }

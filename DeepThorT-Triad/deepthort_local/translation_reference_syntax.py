@@ -44,7 +44,10 @@ for _manifest in [MANIFEST, *sorted(MANIFEST.parent.glob("translation_reference_
 for _item in SOURCES.values():
     _item.setdefault("license",LICENSE)
     _item.setdefault("documentation","https://universaldependencies.org/treebanks/" + _item["file"].split("-ud-")[0] + "/")
-    _item["url"] = "https://raw.githubusercontent.com/UniversalDependencies/" + _item["repository"] + "/" + _item["revision"] + "/" + _item["file"]
+    _publisher=_item.get("publisher","UniversalDependencies")
+    if _publisher!="UniversalDependencies" and (_publisher,_item["repository"])!=("DatarrX","UD_Burmese-DatarrX"):
+        raise ValueError("Unapproved external UD publisher")
+    _item["url"] = "https://raw.githubusercontent.com/" + _publisher + "/" + _item["repository"] + "/" + _item["revision"] + "/" + _item["file"]
 
 
 def _ids(code):
@@ -297,18 +300,38 @@ def _forms_rows(code,forms,root):
 def _form_rows(code,form,root):
     return _forms_rows(code,[form],root).get(key(form),(Counter(),{}))
 
+def _unspaced_form_candidates(code,source,root):
+    """Burmese writing frequently has no word boundaries. Exact substrings
+    are tentative lexical candidates, never assertions of segmentation."""
+    if code!="my":return []
+    q=key(source[:1200])
+    if not any("\u1000"<=c<="\u109f" for c in q):return []
+    result=set()
+    for pack in _ids(code):
+        db=_open(pack,root)
+        if db is None:continue
+        try:
+            result.update(row[0] for row in db.execute(
+                "SELECT DISTINCT k FROM form WHERE length(k)>=2 AND instr(?,k)>0 ORDER BY length(k) DESC,k LIMIT 32",(q,)))
+        except (sqlite3.Error,OSError,ValueError):pass
+        finally:db.close()
+    return sorted(result,key=lambda x:(-len(x),x))[:32]
+
 def observed_forms(code, source, root=ROOT, limit=6):
     """Aggregate attested form analyses across installed corpus splits."""
     result=[]
     tokens=list(dict.fromkeys(words(source)[:32]))
+    substrings=_unspaced_form_candidates(code,source,root)
+    exact=set(tokens)
+    tokens=list(dict.fromkeys(tokens+substrings))[:64]
     collected=_forms_rows(code,tokens,root)
     for token in tokens:
         counts,provenance=collected.get(key(token),(Counter(),{}))
         poses={x[1] for x in counts}
-        if not (poses & {"PRON","PROPN"} or len(poses)>1):continue
+        if not (poses & {"PRON","PROPN"} or len(poses)>1 or (code=="my" and poses)):continue
         rows=[{"lemma":x[0],"pos":x[1],"features":x[2],"relation":x[3],"count":n,"treebanks":sorted(provenance[x])}
               for x,n in counts.most_common(3)]
-        result.append((not bool(poses & {"PRON","PROPN"}),{"form":token,"observed_analyses":rows}))
+        result.append((not bool(poses & {"PRON","PROPN"}),{"form":token,"observed_analyses":rows,**({"match":"unsegmented substring candidate; may be incidental"} if token not in exact else {})}))
     return [x[1] for x in sorted(result,key=lambda x:x[0])[:limit]]
 
 def candidate_analyses(code, form, root=ROOT):
@@ -381,7 +404,7 @@ def question(text, root=ROOT, max_chars=1800):
     selected=next((value for word,value in relations.items() if re.search(r"\b"+word+r"s?\b",text,re.I)),"nsubj")
     rows=patterns(codes[0],selected,root,limit=8)
     while rows:
-        out=" Local UD training corpus dependency frequencies (observations, not language-wide rules): "+json.dumps(rows,ensure_ascii=False)+"."
+        out=" Local UD corpus dependency frequencies (observations, not language-wide rules): "+json.dumps(rows,ensure_ascii=False)+"."
         if len(out)<=max_chars:
             return out
         rows.pop()

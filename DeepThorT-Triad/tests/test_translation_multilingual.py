@@ -4,6 +4,14 @@ from unittest.mock import Mock,patch
 from deepthort_local import translation_multilingual as b,translation_specialist_dialog as d,book_translation as book
 
 class BroadTests(unittest.TestCase):
+    def test_failed_native_worker_has_safe_diagnostic_category(self):
+        self.assertEqual(b._native_failure(1, 'Traceback: private source\nValueError: Unsupported model language marker\n'),
+                         'Multilingual native translation failed (exit 1; ValueError/unsupported-language-marker)')
+        self.assertEqual(b._native_failure(1, 'RuntimeError: out of memory in PRIVATE text'),
+                         'Multilingual native translation failed (exit 1; RuntimeError/memory-exhaustion)')
+        self.assertEqual(b._native_failure(3221225477, ''),
+                         'Multilingual native translation failed (exit 3221225477; unclassified)')
+        self.assertNotIn('PRIVATE', b._native_failure(1, 'ValueError: PRIVATE translation and path'))
     def test_explicit_not_questions(self):
         self.assertEqual(d.intent('Please install the multilingual translation pack.'),b.PACK)
         self.assertIsNone(d.intent('Should I install the multilingual translation pack?'))

@@ -678,5 +678,28 @@
     "rights_basis": "README names contributors who granted permission to use their data; treebank explicitly licensed.",
     "domain": "full released corpus, all annotated files",
     "documentation": "https://raw.githubusercontent.com/UniversalDependencies/UD_Wolof-WTB/462aec544eb8fda8af3fc33e861fd2f812968d1c/README.md"
+  },
+  {
+    "id": "my-datarrx-ud-test",
+    "code": "my",
+    "name": "Burmese",
+    "repository": "UD_Burmese-DatarrX",
+    "publisher": "DatarrX",
+    "revision": "29e7945a0a5372eeec9dbd23d5bd2d7c9fb54c61",
+    "file": "my_datarrx-ud-test.conllu",
+    "bytes": 871845,
+    "sha256": "b69f50a8055c4b8ce0b73fe1b413f961291767c18c08143a90ea98885171aed2",
+    "tokens": 10959,
+    "sentences": 1000,
+    "license": "CC BY 4.0",
+    "attribution": "Khant Sint Heinn and DatarrX Foundation; UD Burmese DatarrX v1.0.0",
+    "rights_basis": "Publisher explicitly permits use and repartition of full gold treebank; CC BY 4.0. Not yet official UD release.",
+    "domain": "Full publisher-prepared annotated corpus, not a Cobble acceptance dataset",
+    "documentation": "https://raw.githubusercontent.com/DatarrX/UD_Burmese-DatarrX/29e7945a0a5372eeec9dbd23d5bd2d7c9fb54c61/README.md",
+    "license_notice": "https://raw.githubusercontent.com/DatarrX/UD_Burmese-DatarrX/29e7945a0a5372eeec9dbd23d5bd2d7c9fb54c61/LICENSE.txt",
+    "readme_bytes": 17377,
+    "readme_sha256": "17c3618f3cc90844a73e21623dfa98fefa2861e03261dfc56adebd998f1f08e6",
+    "license_bytes": 18657,
+    "license_sha256": "9ba9550ad48438d0836ddab3da480b3b69ffa0aac7b7878b5a0039e7ab429411"
   }
 ]

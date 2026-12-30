@@ -38,6 +38,21 @@ class SyntaxReferenceTests(unittest.TestCase):
         self.assertIn("Gender=Fem",s.translation_hint("af","She reads",self.root))
         self.assertEqual(s.translation_hint("af","She reads",self.root,max_chars=20),"")
 
+    def test_unspaced_burmese_uses_tentative_corpus_forms(self):
+        raw=("1\tသူ\tသူ\tPRON\t_\tPerson=3\t3\tnsubj\t_\t_\n"
+             "2\tစာအုပ်\tစာအုပ်\tNOUN\t_\t_\t3\tobj\t_\t_\n"
+             "3\tဖတ်\tဖတ်\tVERB\t_\t_\t0\troot\t_\t_\n\n").encode()
+        spec=dict(s.SOURCES["af"],code="my",repository="UD_Burmese-DatarrX",name="Burmese",
+                  bytes=len(raw),sha256=hashlib.sha256(raw).hexdigest(),tokens=3,sentences=1)
+        with patch.dict(s.SOURCES,{"my-fixture":spec},clear=True):
+            (self.root/"ud-my-fixture.source").write_bytes(raw)
+            s.build("my-fixture",self.root)
+            rows=s.observed_forms("my","သူစာအုပ်ဖတ်။",self.root)
+            self.assertEqual({r["form"] for r in rows},{"သူ","စာအုပ်","ဖတ်"})
+            self.assertTrue(all("substring candidate" in r["match"] for r in rows))
+            self.assertIn("NOUN",s.translation_hint("my","သူစာအုပ်ဖတ်။",self.root,max_chars=1800))
+            self.assertEqual(s.observed_forms("my","English only",self.root),[])
+
     def test_ordinary_name_filter_is_conservative(self):
         with patch.object(s,"candidate_analyses",return_value=[{"pos":"NUM","count":3}]):
             self.assertEqual(s.ordinary_initial_candidates("is","Three red boxes.","Three".split()),{"Three"})

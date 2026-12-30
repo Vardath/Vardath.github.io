@@ -34,6 +34,10 @@ def acquire(name,root=ROOT,reserve_bytes=1024**3):
              else "https://codeload.github.com/"+spec["repo"]+"/zip/"+spec["revision"]
              if (spec["format"]=="oshb-context" and rel=="morphhb.zip") or (spec["format"]=="talpco" and rel=="TALPCo-eb47462.zip")
              else "https://raw.githubusercontent.com/"+spec["repo"]+"/"+spec["revision"]+"/"+rel)
+        if spec["format"]=="mwspc-register":
+            from .translation_reference_mwspc import URLS
+            if rel not in URLS:raise ValueError("Unknown Myanmar register source")
+            url=URLS[rel]
         with op.open(urllib.request.Request(url,headers={"User-Agent":"Cobble offline language references"}),timeout=120) as r,stage.open("wb") as w:
             if r.geturl()!=url:raise ValueError("Unexpected classical source location")
             n=0
@@ -108,6 +112,9 @@ def _entries(path,fmt,lang):
         yield from entries(path)
     elif fmt=="historical-ocr":
         from .translation_reference_historical_ocr import entries
+        yield from entries(path)
+    elif fmt=="mwspc-register":
+        from .translation_reference_mwspc import entries
         yield from entries(path)
     elif fmt=="mow-semantic":
         from .translation_reference_mow import entries
@@ -414,7 +421,7 @@ def lookup(language,term,root=ROOT,limit=6):
         except ValueError:return []
     cap=max(1,min(20,limit));by_source=[]
     for name,spec in sources().items():
-        if spec["format"] in {"pali-grammar","aes-context","mtaac-archive","vedaweb-context","oshb-context","oshb-lexicon","hellwig-rigveda","historical-asv","historical-griffith","historical-muller","pali-dhammapada-root","cedict","canto","canto-readings","african-wordnet","alt-parallel","talpco","sadilar-morph","salt-parallel","mow-semantic","historical-ocr"}:continue # separate contextual/grammatical evidence
+        if spec["format"] in {"pali-grammar","aes-context","mtaac-archive","vedaweb-context","oshb-context","oshb-lexicon","hellwig-rigveda","historical-asv","historical-griffith","historical-muller","pali-dhammapada-root","cedict","canto","canto-readings","african-wordnet","alt-parallel","talpco","sadilar-morph","salt-parallel","mow-semantic","historical-ocr","mwspc-register"}:continue # separate contextual/grammatical evidence
         if code!=spec["language"] and not (spec["language"]=="he-arc" and code in {"he","arc"}):continue
         db=_open(name,root)
         if db is None:continue
