@@ -64,6 +64,10 @@ def acquire(name,root=ROOT,reserve_bytes=1024**3):
             from .translation_reference_icelandic import URLS
             if rel not in URLS:raise ValueError("Unknown Icelandic source")
             url=URLS[rel]
+        if spec["format"]=="wikidir-variants":
+            from .translation_reference_wikidir import source_url
+            url=source_url(rel)
+            if url!=info.get("url"):raise ValueError("Unknown WikiDIR source URL")
         if spec["format"]=="historical-edd":
             from .translation_reference_edd import source_url
             url=source_url(rel)
@@ -155,6 +159,9 @@ def _entries(path,fmt,lang):
     elif fmt in {"is-idioms","is-pronunciation"}:
         from .translation_reference_icelandic import entries
         yield from entries(path,fmt)
+    elif fmt=="wikidir-variants":
+        from .translation_reference_wikidir import entries
+        yield from entries(path)
     elif fmt=="historical-edd":
         from .translation_reference_edd import entries
         yield from entries(path)
@@ -401,6 +408,9 @@ def verify(name,root=ROOT):
         if spec["format"] in {"historical-ocr","historical-steere"}:
             result["word_count"]=db.execute("SELECT SUM(json_extract(gloss,'$.word_count')) FROM entries").fetchone()[0]
             if result["word_count"]!=spec["expected_word_count"]:raise ValueError("Historical OCR word count mismatch")
+        if spec["format"]=="wikidir-variants":
+            result["variants"]=db.execute("SELECT SUM(json_array_length(gloss,'$.variants')) FROM entries").fetchone()[0]
+            if result["variants"]!=spec["expected_variants"]:raise ValueError("WikiDIR variant count mismatch")
         if spec["format"]=="historical-edd":
             result["ocr_lines"],result["headword_candidates"]=db.execute("SELECT SUM(json_extract(gloss,'$.line_count')),SUM(json_array_length(gloss,'$.headword_candidates')) FROM entries").fetchone()
             if result["ocr_lines"]!=spec["expected_ocr_lines"] or result["headword_candidates"]!=spec["expected_headword_candidates"]:raise ValueError("Wright dialect OCR audit mismatch")
@@ -518,7 +528,7 @@ def lookup(language,term,root=ROOT,limit=6):
         except ValueError:return []
     cap=max(1,min(20,limit));by_source=[]
     for name,spec in sources().items():
-        if spec["format"] in {"pali-grammar","aes-context","mtaac-archive","vedaweb-context","oshb-context","oshb-lexicon","hellwig-rigveda","historical-asv","historical-griffith","historical-muller","pali-dhammapada-root","cedict","canto","canto-readings","african-wordnet","alt-parallel","talpco","sadilar-morph","salt-parallel","mow-semantic","historical-ocr","historical-steere","historical-edd","mwspc-register","my-wiktionary-native","is-idioms","is-pronunciation","is-wordweb","th-volubilis","dbnary-ontolex"}:continue # separate contextual/grammatical evidence
+        if spec["format"] in {"pali-grammar","aes-context","mtaac-archive","vedaweb-context","oshb-context","oshb-lexicon","hellwig-rigveda","historical-asv","historical-griffith","historical-muller","pali-dhammapada-root","cedict","canto","canto-readings","african-wordnet","alt-parallel","talpco","sadilar-morph","salt-parallel","mow-semantic","historical-ocr","historical-steere","historical-edd","wikidir-variants","mwspc-register","my-wiktionary-native","is-idioms","is-pronunciation","is-wordweb","th-volubilis","dbnary-ontolex"}:continue # separate contextual/grammatical evidence
         if code!=spec["language"] and not (spec["language"]=="he-arc" and code in {"he","arc"}):continue
         db=_open(name,root)
         if db is None:continue

@@ -703,6 +703,8 @@ def _lexical_review_hint(source,receipt,*,target=None):
     from .translation_reference_thai_runtime import grammar_hint as thai_grammar_hint
     direct+=thai_grammar_hint(code,source,max_chars=550)
     suffix+=direct
+    from .translation_reference_wikidir import hint as wikidir_hint
+    suffix+=wikidir_hint(code,target_code,source,reference_root,max_chars=750)
     from .translation_reference_steere import translation_hint as steere_hint
     suffix+=steere_hint(code,target_code,source,reference_root,max_chars=650)
     if {code,target_code}=={"is","en"}:

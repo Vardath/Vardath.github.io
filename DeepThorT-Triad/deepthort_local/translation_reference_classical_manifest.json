@@ -2075,5 +2075,100 @@
     },
     "expected_ocr_lines": 1100906,
     "expected_headword_candidates": 35364
+  },
+  "wikidir-gsw": {
+    "repo": "rlitschk/wikidir",
+    "revision": "64c77960ae56b2c7241b42ed9754ddf8ec83e004",
+    "language": "gsw",
+    "format": "wikidir-variants",
+    "license": "Apache-2.0 dataset (https://www.apache.org/licenses/LICENSE-2.0); Wikipedia-derived title records retain applicable CC BY-SA attribution (https://creativecommons.org/licenses/by-sa/4.0/)",
+    "citation": "Litschko, Kraus, Blaschke & Plank, WikiDIR (COLING 2025), https://aclanthology.org/2025.coling-main.678/ ; https://huggingface.co/datasets/rlitschk/wikidir ; article IDs retained for Wikipedia attribution",
+    "files": {
+      "dictionaries/als.jsonl": {
+        "bytes": 807835,
+        "sha256": "d76e27ca3978de3e49e915481198fdf8e3377827016504ffa61e0f65ae9a1831",
+        "url": "https://huggingface.co/datasets/rlitschk/wikidir/raw/64c77960ae56b2c7241b42ed9754ddf8ec83e004/dictionaries/als.jsonl"
+      }
+    },
+    "counts": {
+      "dictionaries/als.jsonl": 4684
+    },
+    "expected_variants": 14571
+  },
+  "wikidir-bar": {
+    "repo": "rlitschk/wikidir",
+    "revision": "64c77960ae56b2c7241b42ed9754ddf8ec83e004",
+    "language": "bar",
+    "format": "wikidir-variants",
+    "license": "Apache-2.0 dataset (https://www.apache.org/licenses/LICENSE-2.0); Wikipedia-derived title records retain applicable CC BY-SA attribution (https://creativecommons.org/licenses/by-sa/4.0/)",
+    "citation": "Litschko, Kraus, Blaschke & Plank, WikiDIR (COLING 2025), https://aclanthology.org/2025.coling-main.678/ ; https://huggingface.co/datasets/rlitschk/wikidir ; article IDs retained for Wikipedia attribution",
+    "files": {
+      "dictionaries/bar.jsonl": {
+        "bytes": 103094,
+        "sha256": "edb03b26f0ba530a15cdba1ba763c329abdf5f547c4d1ac3fc529824d7b1f589",
+        "url": "https://huggingface.co/datasets/rlitschk/wikidir/raw/64c77960ae56b2c7241b42ed9754ddf8ec83e004/dictionaries/bar.jsonl"
+      }
+    },
+    "counts": {
+      "dictionaries/bar.jsonl": 721
+    },
+    "expected_variants": 1525
+  },
+  "wikidir-ksh": {
+    "repo": "rlitschk/wikidir",
+    "revision": "64c77960ae56b2c7241b42ed9754ddf8ec83e004",
+    "language": "ksh",
+    "format": "wikidir-variants",
+    "license": "Apache-2.0 dataset (https://www.apache.org/licenses/LICENSE-2.0); Wikipedia-derived title records retain applicable CC BY-SA attribution (https://creativecommons.org/licenses/by-sa/4.0/)",
+    "citation": "Litschko, Kraus, Blaschke & Plank, WikiDIR (COLING 2025), https://aclanthology.org/2025.coling-main.678/ ; https://huggingface.co/datasets/rlitschk/wikidir ; article IDs retained for Wikipedia attribution",
+    "files": {
+      "dictionaries/ksh.jsonl": {
+        "bytes": 31524,
+        "sha256": "619328b5ee38b85031c569fdeea332d12b4e2a274dd6c618e0477e26421317cd",
+        "url": "https://huggingface.co/datasets/rlitschk/wikidir/raw/64c77960ae56b2c7241b42ed9754ddf8ec83e004/dictionaries/ksh.jsonl"
+      }
+    },
+    "counts": {
+      "dictionaries/ksh.jsonl": 211
+    },
+    "expected_variants": 616
+  },
+  "wikidir-nds": {
+    "repo": "rlitschk/wikidir",
+    "revision": "64c77960ae56b2c7241b42ed9754ddf8ec83e004",
+    "language": "nds",
+    "format": "wikidir-variants",
+    "license": "Apache-2.0 dataset (https://www.apache.org/licenses/LICENSE-2.0); Wikipedia-derived title records retain applicable CC BY-SA attribution (https://creativecommons.org/licenses/by-sa/4.0/)",
+    "citation": "Litschko, Kraus, Blaschke & Plank, WikiDIR (COLING 2025), https://aclanthology.org/2025.coling-main.678/ ; https://huggingface.co/datasets/rlitschk/wikidir ; article IDs retained for Wikipedia attribution",
+    "files": {
+      "dictionaries/nds.jsonl": {
+        "bytes": 66706,
+        "sha256": "88db860ad62fd52c0e1aa544b100b22740032d37c5b7e1e914902bc1f13363a4",
+        "url": "https://huggingface.co/datasets/rlitschk/wikidir/raw/64c77960ae56b2c7241b42ed9754ddf8ec83e004/dictionaries/nds.jsonl"
+      }
+    },
+    "counts": {
+      "dictionaries/nds.jsonl": 484
+    },
+    "expected_variants": 751
+  },
+  "wikidir-pfl": {
+    "repo": "rlitschk/wikidir",
+    "revision": "64c77960ae56b2c7241b42ed9754ddf8ec83e004",
+    "language": "pfl",
+    "format": "wikidir-variants",
+    "license": "Apache-2.0 dataset (https://www.apache.org/licenses/LICENSE-2.0); Wikipedia-derived title records retain applicable CC BY-SA attribution (https://creativecommons.org/licenses/by-sa/4.0/)",
+    "citation": "Litschko, Kraus, Blaschke & Plank, WikiDIR (COLING 2025), https://aclanthology.org/2025.coling-main.678/ ; https://huggingface.co/datasets/rlitschk/wikidir ; article IDs retained for Wikipedia attribution",
+    "files": {
+      "dictionaries/pfl.jsonl": {
+        "bytes": 24689,
+        "sha256": "0563caeb2012d0f2ff85a635de4354c34b2d62db121b85dfd5eff053f4fc2023",
+        "url": "https://huggingface.co/datasets/rlitschk/wikidir/raw/64c77960ae56b2c7241b42ed9754ddf8ec83e004/dictionaries/pfl.jsonl"
+      }
+    },
+    "counts": {
+      "dictionaries/pfl.jsonl": 157
+    },
+    "expected_variants": 438
   }
 }

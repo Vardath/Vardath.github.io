@@ -676,3 +676,31 @@ class WrightDialectTests(unittest.TestCase):
                 self.assertEqual(e.question('What does "bairn" mean in Scots?',root,20),"")
                 self.assertEqual(c.lookup("en","bairn",root),[])
             with self.assertRaises(ValueError):e.source_url("../../untrusted")
+
+
+class WikiDIRDialectTests(unittest.TestCase):
+    def test_title_variant_direction_and_scope(self):
+        import json
+        from deepthort_local import translation_reference_wikidir as w
+        from deepthort_local.translation_reference_db import reference_question
+        with TemporaryDirectory() as directory:
+            root=Path(directory);rel="dictionaries/als.jsonl";name="wikidir-gsw"
+            rows=[{"de_id":"3215","de_title":"Zürich","dial_id":"12","dial_title":"Züri","variants":["Züry"]}]
+            raw=("".join(json.dumps(r,ensure_ascii=False)+"\n" for r in rows)).encode()
+            spec={name:{"repo":"rlitschk/wikidir","revision":w.REVISION,"language":"gsw","format":"wikidir-variants","license":"Apache-2.0","citation":"WikiDIR","files":{rel:{"bytes":len(raw),"sha256":hashlib.sha256(raw).hexdigest(),"url":w.source_url(rel)}},"counts":{rel:1},"expected_variants":1}}
+            base=root/"classical-lexica"/name
+            (base/"dictionaries").mkdir(parents=True);(base/rel).write_bytes(raw)
+            with patch.object(c,"sources",return_value=spec):
+                self.assertEqual(c.build(name,root,0)["variants"],1)
+                self.assertIn("Zürich",w.lookup("gsw","Züry",root)[0]["standard_title"])
+                self.assertIn("not Swiss-only",w.lookup("Swiss German","Züry",root)[0]["dialect_scope"])
+                self.assertEqual(w.lookup("als","Züry",root),[])
+                self.assertEqual(w.lookup("gsw","Zürich",root),[])
+                self.assertEqual(w.lookup("gsw","Züry",root,direction="standard"),[])
+                self.assertIn("Züri",w.hint("de","gsw","Ich gehe nach Zürich",root))
+                self.assertIn("Zürich",w.hint("gsw","en","Züry",root))
+                self.assertIn("unverified",w.hint("gsw","en","Züry",root))
+                self.assertEqual(w.hint("en","en","Züry",root),"")
+                self.assertIn("WikiDIR",reference_question('What does "Züry" mean in Swiss German?',root))
+                self.assertEqual(c.lookup("gsw","Züry",root),[])
+            with self.assertRaises(ValueError):w.source_url("../unknown.jsonl")
