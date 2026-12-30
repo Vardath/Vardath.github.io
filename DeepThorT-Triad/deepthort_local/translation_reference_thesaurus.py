@@ -10,7 +10,8 @@ URL="https://github.com/omwn/omw-data/releases/download/v2.0/omw-2.0.tar.xz"
 REVISION="OMW v2.0"
 SOURCE={"bytes":55846636,"sha256":"c369a2ad773a31e182ac4cc753132fa7c31ad423586d6783bacce08090cb8d7d"}
 # Explicitly reviewed component licence files; unreviewed components not indexed.
-ACCEPTED={"omw-es","omw-eu","omw-ca","omw-gl","omw-arb","omw-hr","omw-it","omw-fi","omw-sl","omw-pt","omw-bg","omw-id","omw-zsm","omw-sq","omw-el","omw-is"}
+ACCEPTED={"omw-arb","omw-bg","omw-ca","omw-cmn","omw-da","omw-el","omw-en","omw-es","omw-eu","omw-fi","omw-fr","omw-gl","omw-he","omw-hr","omw-id","omw-is","omw-it","omw-iwn","omw-ja","omw-lt","omw-nb","omw-nl","omw-nn","omw-pl","omw-pt","omw-ro","omw-sk","omw-sl","omw-sq","omw-sv","omw-th","omw-zsm"}
+INDEX="omw-2.0-complete.sqlite"
 META=json.dumps({"source":SOURCE,"release":REVISION,"lexicons":sorted(ACCEPTED)},sort_keys=True)
 
 class _Redirect(urllib.request.HTTPRedirectHandler):
@@ -42,7 +43,7 @@ def acquire(root=ROOT):
 def build(source,root=ROOT):
     source=Path(source);root=_safe_root(root)
     if not _verified(source,SOURCE):raise ValueError("OMW source verification failed")
-    target=root/"omw-2.0.sqlite"
+    target=root/INDEX
     if target.exists() or target.is_symlink():return verify(root,source)
     with tempfile.NamedTemporaryFile(dir=root,delete=False) as out:stage=Path(out.name)
     try:
@@ -87,7 +88,7 @@ def build(source,root=ROOT):
     finally:stage.unlink(missing_ok=True)
 
 def _open(root):
-    p=Path(root)/"omw-2.0.sqlite"
+    p=Path(root)/INDEX
     if not p.is_file() or linked(p) or linked(Path(root)) or linked(Path(root).parent):return None
     db=sqlite3.connect(p.resolve().as_uri()+"?mode=ro&immutable=1",uri=True);db.execute("PRAGMA trusted_schema=OFF")
     if db.execute("SELECT v FROM meta").fetchone()[0]!=META:db.close();return None
@@ -105,7 +106,7 @@ def verify(root=ROOT,source=None):
 
 def lookup(language,form,root=ROOT,limit=5):
     db=None
-    language={"ar":"arb","ms":"zsm"}.get(language,language)
+    language=_language(language)
     try:
         db=_open(root)
         if db is None:return []
@@ -116,5 +117,49 @@ def lookup(language,form,root=ROOT,limit=5):
             rows.append({"head":head,"data":data,"source":URL,"revision":REVISION+" / "+lex,"license":license,"attribution":citation})
         return rows
     except (sqlite3.Error,OSError,ValueError,TypeError):return []
+    finally:
+        if db is not None:db.close()
+
+def _language(code):
+    # The Chinese source is explicitly simplified Mandarin, never infer
+    # traditional script for zh-Hant. Written Norwegian variants stay separate.
+    return {"ar":"arb","ms":"zsm","zh":"cmn-Hans","cmn":"cmn-Hans","zh-Hans":"cmn-Hans"}.get(code,code)
+
+def ready(root=ROOT):
+    try:
+        db=_open(root)
+        if db is None:return False
+        db.close()
+        return (Path(root)/"omw-2.0.source.tar.xz").is_file()
+    except (sqlite3.Error,OSError,ValueError):return False
+
+def translation_hint(source,target,text,root=ROOT,max_chars=600):
+    """Explicit interlingual synset links, not a sentence translator."""
+    from .translation_reference_db import words
+    a,b=_language(source),_language(target)
+    if not a or not b or a==b or max_chars<140:return ""
+    db=None
+    try:
+        db=_open(root)
+        if db is None:return ""
+        result={}
+        for form in sorted(set(words(text)[:40]),key=len,reverse=True):
+            rows=db.execute("""SELECT DISTINCT f.head,t.head,st.ili,st.pos,lt.id
+                FROM sense f JOIN lexicon ls ON f.lexicon=ls.id
+                JOIN synset st ON st.lexicon=f.lexicon AND st.id=f.synset
+                JOIN synset su ON su.ili=st.ili AND st.ili GLOB 'i[0-9]*' AND su.pos=st.pos
+                JOIN lexicon lt ON lt.id=su.lexicon
+                JOIN sense t ON t.lexicon=su.lexicon AND t.synset=su.id
+                WHERE ls.code=? AND f.form=? AND lt.code=? LIMIT 8""",(a,key(form),b)).fetchall()
+            if rows:result[form]=[{"candidate":r[1],"concept":r[2],"pos":r[3],"lexicon":r[4]} for r in rows]
+        prefix=" Local OMW shared-concept candidate words (check context and inflection): "
+        while result:
+            hint=prefix+json.dumps(result,ensure_ascii=False,separators=(",",":"))+". "
+            if len(hint)<=max_chars:return hint
+            last=next(reversed(result))
+            if len(result[last])>1:result[last].pop()
+            else:result.pop(last)
+        return ""
+    except (sqlite3.Error,OSError,ValueError,TypeError):return ""
     finally:
         if db is not None:db.close()

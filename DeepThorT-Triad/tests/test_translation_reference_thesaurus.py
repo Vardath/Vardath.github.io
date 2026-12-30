@@ -21,6 +21,8 @@ class ThesaurusReference(TestCase):
                 self.assertEqual(t.lookup('xx','form',root)[0]['data']['senses'][0]['synonyms'],[{'word':'xx synonym'}])
                 self.assertEqual(t.lookup('yy','form',root)[0]['data']['senses'][0]['glosses'],['yy meaning'])
                 self.assertEqual(t.lookup('zz','form',root),[])
+                self.assertIn("yy synonym",t.translation_hint("xx","yy","form",root))
+                self.assertFalse(t.translation_hint("xx","zz","form",root))
                 self.assertEqual(t.lookup('xx','form',root)[0]['license'],'fixture')
                 source.write_bytes(b'bad')
                 with self.assertRaises(ValueError):t.verify(root,source)

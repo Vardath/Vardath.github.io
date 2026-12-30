@@ -498,6 +498,10 @@ def _lexical_review_hint(source,receipt,*,target=None):
     suffix+=freedict_hint(code,target_code,source,max_chars=700)
     from .translation_reference_apertium import translation_hint as apertium_hint, grammar_hint as apertium_grammar_hint
     suffix+=apertium_hint(code,target_code,source,max_chars=500)
+    from .translation_reference_giella import translation_hint as giella_hint
+    suffix+=giella_hint(code,target_code,source,max_chars=500)
+    from .translation_reference_thesaurus import translation_hint as thesaurus_hint
+    suffix+=thesaurus_hint(code,target_code,source,max_chars=500)
     from .translation_reference_cldr import translation_hint as cldr_hint, grammatical_hint as cldr_grammar_hint
     suffix+=cldr_hint(code,target_code,source,max_chars=500)
     if any(c.isdigit() for c in source):

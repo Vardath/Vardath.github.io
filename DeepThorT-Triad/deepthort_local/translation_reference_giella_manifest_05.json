@@ -1,0 +1,966 @@
+[
+  {
+    "name": "dict-nob-fin",
+    "revision": "3db477f791802df892f08ecbcf7d3f1b41375456",
+    "bytes": 2470236,
+    "sha256": "8741461e0e62332fa9a1f7105a4103821199cf6c4fe0344a2bd19e9e68e00ad5",
+    "notices": {
+      "LICENSE": {
+        "sha256": "9ba9550ad48438d0836ddab3da480b3b69ffa0aac7b7878b5a0039e7ab429411",
+        "bytes": 18657
+      },
+      "README.md": {
+        "sha256": "aa657be7586b91047563a0d4a2482a07fbb8dd0fc3d6f0e5fb3dbc750e527e4f",
+        "bytes": 512
+      }
+    },
+    "files": {
+      "src/A_nobfin.xml": {
+        "bytes": 473912,
+        "sha256": "99d08b9f77c9ae694f5a8c73b82caeeca0bb8f0064a8da8f868db61379e0cb40",
+        "entries": 2258,
+        "headwords": 2258,
+        "translations": 2780
+      },
+      "src/Adv_nobfin.xml": {
+        "bytes": 191272,
+        "sha256": "d06076406ea9ca36f9fbc62df4d531916a8d5f24bb012998de7a1a0e88babaa8",
+        "entries": 1015,
+        "headwords": 1015,
+        "translations": 1056
+      },
+      "src/CC_nobfin.xml": {
+        "bytes": 4760,
+        "sha256": "d5b93d40ef1bb4f5af809d1fd21064669a0ee5294dc671c821e8a2102695d16a",
+        "entries": 17,
+        "headwords": 17,
+        "translations": 17
+      },
+      "src/CS_nobfin.xml": {
+        "bytes": 4243,
+        "sha256": "d7c51a7a98541ac8d4d1b37812252ed0a3cd154bf477e69aad531a46f997c805",
+        "entries": 14,
+        "headwords": 14,
+        "translations": 14
+      },
+      "src/Interj_nobfin.xml": {
+        "bytes": 2794,
+        "sha256": "d86ae5af3bfcfc1b42b9cd8d3aadbc626cf18d9b3f7b610e8c876078148cfcf4",
+        "entries": 3,
+        "headwords": 3,
+        "translations": 4
+      },
+      "src/N_nobfin.xml": {
+        "bytes": 2648256,
+        "sha256": "001b1cd7d7704aa3a794c45fd3bf82b40ae6bfe1ba209bc48e9420b8f9c60bd8",
+        "entries": 13110,
+        "headwords": 13110,
+        "translations": 15139
+      },
+      "src/Num_nobfin.xml": {
+        "bytes": 20736,
+        "sha256": "70b87d37132286f852e328c9bb01be0bc7c7df102c251ef9fa8a9e76bd3a97f2",
+        "entries": 100,
+        "headwords": 100,
+        "translations": 100
+      },
+      "src/Pr_nobfin.xml": {
+        "bytes": 26616,
+        "sha256": "9415964b9660110e2a1bdfa2c702b58a966d5a8d7ce0df56cdc83b67a9d63838",
+        "entries": 110,
+        "headwords": 110,
+        "translations": 141
+      },
+      "src/Prop_nobfin.xml": {
+        "bytes": 29415,
+        "sha256": "eb84a7236af93be8e99475cc760cc9729516f5b9defd14e23c7e88e9524667fc",
+        "entries": 140,
+        "headwords": 140,
+        "translations": 140
+      },
+      "src/V_nobfin.xml": {
+        "bytes": 696136,
+        "sha256": "146f3b989cdc7d890a98302aa07b1fa545c007b321fab9362e0c580cf78b1e8d",
+        "entries": 2015,
+        "headwords": 2015,
+        "translations": 2746
+      }
+    },
+    "unindexed_xml": [],
+    "malformed": [
+      [
+        "src/Pron_nobfin.xml",
+        "mismatched tag: line 1298, column 2"
+      ]
+    ],
+    "embedded_notices": [
+      "This code is made available under a Creative Commons Attribution license http://creativecommons.org/licenses/by/3.0/no/deed.en. You are free to copy, distribute and adapt the work, as long as you always give proper attribution using the attribution text below. For the full license text, see the link above."
+    ],
+    "license": "CC BY 4.0"
+  },
+  {
+    "name": "dict-nob-fkv",
+    "revision": "8214d7e5ab0687072a245aafc3eca60e2b0778f0",
+    "bytes": 6804896,
+    "sha256": "042b35a4c9634cb1240afeea29fb62c004a021ef4a0d9d6bd42221ddda5b17e8",
+    "notices": {
+      "LICENSE": {
+        "sha256": "9ba9550ad48438d0836ddab3da480b3b69ffa0aac7b7878b5a0039e7ab429411",
+        "bytes": 18657
+      },
+      "README.md": {
+        "sha256": "beef7f497cb8472e330f492805ab0cfffab7be35a88e6962e655e57a0fa0c5f5",
+        "bytes": 509
+      }
+    },
+    "files": {
+      "src/A_nobfkv.xml": {
+        "bytes": 515698,
+        "sha256": "018bd92346f7b6e8d10b4260e9c6eea1fe6501ec4275c6e0067e48239b7b3d75",
+        "entries": 2009,
+        "headwords": 2009,
+        "translations": 2957
+      },
+      "src/Adv_nobfkv.xml": {
+        "bytes": 287324,
+        "sha256": "5921d627627e426a65391a1dc2e6cc2851aaeb4ca8e0e0755ace94de0e0c842c",
+        "entries": 911,
+        "headwords": 911,
+        "translations": 1617
+      },
+      "src/CC_nobfkv.xml": {
+        "bytes": 5667,
+        "sha256": "8343a42d8787df1c9be19dbb3efc7a48c1efbcaf4a40d55a7c6327b21aa5b5e3",
+        "entries": 15,
+        "headwords": 15,
+        "translations": 21
+      },
+      "src/CS_nobfkv.xml": {
+        "bytes": 6024,
+        "sha256": "80aa59ca9be3cd8ec6ccd77db9465fdc6033141f524dbbcb48532b1f5618f021",
+        "entries": 13,
+        "headwords": 13,
+        "translations": 23
+      },
+      "src/Det_nobfkv.xml": {
+        "bytes": 11736,
+        "sha256": "d5c6e71cec903e14522bfc4607eb84683e608b10711df5a126607b2df124605e",
+        "entries": 23,
+        "headwords": 23,
+        "translations": 45
+      },
+      "src/Interj_mwe_nobfkv.xml": {
+        "bytes": 3986,
+        "sha256": "ca4548f7fec9fd1dbe470cf8104535460093bfe8e9b12a420e23434cd53db840",
+        "entries": 8,
+        "headwords": 8,
+        "translations": 10
+      },
+      "src/Interj_nobfkv.xml": {
+        "bytes": 22786,
+        "sha256": "d7cd98c453996400e23b1ec51ce85823c8705d7270729712f40503254b42956f",
+        "entries": 82,
+        "headwords": 82,
+        "translations": 106
+      },
+      "src/N_nobfkv.xml": {
+        "bytes": 2331340,
+        "sha256": "1f66c2201fb1ca83b98810372d1944d08034fbce474caf97e738391a87866548",
+        "entries": 10215,
+        "headwords": 10215,
+        "translations": 13742
+      },
+      "src/Num_nobfkv.xml": {
+        "bytes": 10513,
+        "sha256": "09d87407746e845a58883ae0233ede9e1d17c40c8d4d22b4a848e16f16961b71",
+        "entries": 40,
+        "headwords": 40,
+        "translations": 49
+      },
+      "src/Phrase_nobfkv.xml": {
+        "bytes": 7020,
+        "sha256": "8b68c930ddf42b6a56069d4fbd37c1edc0a4a4d2608d78542e0ac5b6cd22eca5",
+        "entries": 15,
+        "headwords": 15,
+        "translations": 17
+      },
+      "src/Pr_nobfkv.xml": {
+        "bytes": 89418,
+        "sha256": "bc1352eacfcb4e6a18b0c2d4deac8e51d6cbcdefe31f5583556283e7e3ea225f",
+        "entries": 72,
+        "headwords": 72,
+        "translations": 278
+      },
+      "src/Pron_nobfkv.xml": {
+        "bytes": 14348,
+        "sha256": "eb9bcee902ac1676bca8ecd511b01e44b0544923356ab76b4280a15037971a1b",
+        "entries": 42,
+        "headwords": 42,
+        "translations": 52
+      },
+      "src/V_nobfkv.xml": {
+        "bytes": 783555,
+        "sha256": "f3a6ced1bbc349182ef282024e83b235096e8d7265ed15352b590bcf950fb9ae",
+        "entries": 2402,
+        "headwords": 2402,
+        "translations": 3931
+      }
+    },
+    "unindexed_xml": [
+      "inc/nobfkv.xml"
+    ],
+    "malformed": [],
+    "embedded_notices": [
+      "This code is made available under a Creative Commons Attribution license http://creativecommons.org/licenses/by/3.0/no/deed.en. You are free to copy, distribute and adapt the work, as long as you always give proper attribution using the attribution text below. For the full license text, see the link above."
+    ],
+    "license": "CC BY 4.0"
+  },
+  {
+    "name": "dict-nob-ron",
+    "revision": "793bfd3814f4a731fa9f1f73a2f97157ac9504ad",
+    "bytes": 8348,
+    "sha256": "3516b4817ec5187e4b2058d8a5288c858a7c4c1d4d5f0af2b6ef9509c039a69a",
+    "notices": {
+      "LICENSE": {
+        "sha256": "9ba9550ad48438d0836ddab3da480b3b69ffa0aac7b7878b5a0039e7ab429411",
+        "bytes": 18657
+      },
+      "README.md": {
+        "sha256": "1cda7279a8c3eb5a290a8773a42fc2554a9ac9d9d6ab8237a8eeb03e6429a14b",
+        "bytes": 504
+      }
+    },
+    "files": {
+      "src/N_nobron.xml": {
+        "bytes": 1074,
+        "sha256": "5efa3dec75bbd0f55062aa5ff453bd8734ebdf5cdb57e9315de752f47bf4a500",
+        "entries": 5,
+        "headwords": 5,
+        "translations": 5
+      }
+    },
+    "unindexed_xml": [],
+    "malformed": [],
+    "embedded_notices": [],
+    "license": "CC BY 4.0"
+  },
+  {
+    "name": "dict-nob-sma",
+    "revision": "7fdc3ff123bc4e0250faca68aca6763a2f5a490b",
+    "bytes": 4311611,
+    "sha256": "d1b66910df01979dfd17aa7a3c863dfe3e138803354e9825978c5a1ce83cdfbf",
+    "notices": {
+      "LICENSE": {
+        "sha256": "9ba9550ad48438d0836ddab3da480b3b69ffa0aac7b7878b5a0039e7ab429411",
+        "bytes": 18657
+      },
+      "README.md": {
+        "sha256": "521e7826b5eb38614b572554262d966c24c32346d7f9cfee63ff49be49f10c0e",
+        "bytes": 516
+      }
+    },
+    "files": {
+      "src/A_nobsma.xml": {
+        "bytes": 221808,
+        "sha256": "f00fa9bf02dddec4f07f5ad9e54b9248562844f6535d1fd3b36e009884062364",
+        "entries": 706,
+        "headwords": 706,
+        "translations": 1284
+      },
+      "src/Adv_nobsma.xml": {
+        "bytes": 159252,
+        "sha256": "4b0c5253053dd0b3b0471a4598992a54486dc0f382ee4fb164b8e891ecef334d",
+        "entries": 417,
+        "headwords": 417,
+        "translations": 665
+      },
+      "src/N_nobsma.xml": {
+        "bytes": 1397742,
+        "sha256": "ca69a0162a3688610c5a25d26d19224caaf5363af54e55b29dfb7cf670b67670",
+        "entries": 6441,
+        "headwords": 6441,
+        "translations": 7854
+      },
+      "src/Num_nobsma.xml": {
+        "bytes": 13989,
+        "sha256": "30aed8814c2c6b1925a0f795d5d7878b91cb7f5b3de11bab41ec6ec150c5de52",
+        "entries": 55,
+        "headwords": 55,
+        "translations": 64
+      },
+      "src/Pr_nobsma.xml": {
+        "bytes": 86113,
+        "sha256": "104cdd821b4d2fb364ac12b48eaf33feb7994984e2100b4306dfc42b8d3ad408",
+        "entries": 144,
+        "headwords": 144,
+        "translations": 347
+      },
+      "src/Pron_nobsma.xml": {
+        "bytes": 90988,
+        "sha256": "e6c1e8c8a16f4d6ad566e33220a93dae4ef43811d8a3d3ecabd9656c93c3d78a",
+        "entries": 125,
+        "headwords": 125,
+        "translations": 272
+      },
+      "src/Prop_nobsma.xml": {
+        "bytes": 334963,
+        "sha256": "c3243dd6c3aa780093aa6b63ce51f0aa35954098b8bc8ad53138895118eb90e3",
+        "entries": 1258,
+        "headwords": 1258,
+        "translations": 1402
+      },
+      "src/V_nobsma.xml": {
+        "bytes": 1084488,
+        "sha256": "3a3a11affdaed1340325808db871f5700893c30fbded5cdf585d605ed4cad931",
+        "entries": 3480,
+        "headwords": 3480,
+        "translations": 6277
+      },
+      "src/cc_nobsma.xml": {
+        "bytes": 4683,
+        "sha256": "bf3124bb479c9088ec3d1b5de19a662c7948a5e64723bdb0c0cb8c017a0556cf",
+        "entries": 3,
+        "headwords": 3,
+        "translations": 9
+      },
+      "src/cs_nobsma.xml": {
+        "bytes": 15517,
+        "sha256": "2b7be83c4b2581f565d647735d65d549fb87a8ea100cc30e35aed2c0d2ed8c72",
+        "entries": 24,
+        "headwords": 24,
+        "translations": 38
+      },
+      "src/i_nobsma.xml": {
+        "bytes": 11641,
+        "sha256": "63cbd743d1a2430f645b071195debb2dbc31051714b03f2e7e849c82a6562216",
+        "entries": 32,
+        "headwords": 32,
+        "translations": 44
+      },
+      "src/phrase_nobsma.xml": {
+        "bytes": 14769,
+        "sha256": "56e3c4ec9ea7e871a14f4aed5dc6612ed1f5a5ed3fafae0e6ccc631a70472578",
+        "entries": 12,
+        "headwords": 12,
+        "translations": 35
+      }
+    },
+    "unindexed_xml": [
+      "scripts/GVclean/data/gaerjiste-vaalteme_2001.xml",
+      "scripts/GVclean/t/test.xml"
+    ],
+    "malformed": [],
+    "embedded_notices": [
+      "This code is made available under a Creative Commons Attribution license http://creativecommons.org/licenses/by/3.0/no/deed.en. You are free to copy, distribute and adapt the work, as long as you always give proper attribution using the attribution text below. For the full license text, see the link above."
+    ],
+    "license": "CC BY 4.0"
+  },
+  {
+    "name": "dict-nob-sme",
+    "revision": "5dbc69eb5489216f6cb0dc54b4c0708b883c628f",
+    "bytes": 4086237,
+    "sha256": "9575b4e29143d5912a6c5290e76d66e1fc47937a3556952920789e1b4b08e2c8",
+    "notices": {
+      "LICENSE": {
+        "sha256": "9ba9550ad48438d0836ddab3da480b3b69ffa0aac7b7878b5a0039e7ab429411",
+        "bytes": 18657
+      },
+      "README.md": {
+        "sha256": "07d27e8de38bc14e5f5860248f52e65fcd5c69696ad0cded60ecd17fe1535ee0",
+        "bytes": 516
+      }
+    },
+    "files": {
+      "src/A_mwe_nobsme.xml": {
+        "bytes": 7190,
+        "sha256": "1d196e99a472d1d8deb390959d217c64ea3edb0699ac3d3c88a07ad2d6adbb94",
+        "entries": 14,
+        "headwords": 14,
+        "translations": 17
+      },
+      "src/A_nobsme.xml": {
+        "bytes": 580153,
+        "sha256": "6c5daf6d8665cbf4e707bbebb57b0af1111fe76a7dc559156893468a7d4be2e7",
+        "entries": 1951,
+        "headwords": 1951,
+        "translations": 3320
+      },
+      "src/A_static_nobsme.xml": {
+        "bytes": 7308,
+        "sha256": "a5baf6d9d4e10546c76f86e75e73bbff5065d84067b3556bc6467a6d6f40c574",
+        "entries": 14,
+        "headwords": 14,
+        "translations": 18
+      },
+      "src/Adv_mwe_nobsme.xml": {
+        "bytes": 25235,
+        "sha256": "c30cd2c3843dfe82ac0548b63acce2b83fe9961efbf90ac1e9cdeace5d6a4fec",
+        "entries": 65,
+        "headwords": 65,
+        "translations": 102
+      },
+      "src/Adv_nobsme.xml": {
+        "bytes": 188530,
+        "sha256": "d98a3bc66c653618ba662e333ff9dd854e01443d243b68e6028b2393a256af17",
+        "entries": 429,
+        "headwords": 429,
+        "translations": 764
+      },
+      "src/Adv_static_nobsme.xml": {
+        "bytes": 10735,
+        "sha256": "670af3299d684b71e7a4b93c958dc458a545eb6c5ce5c182b43ebd46cbcab419",
+        "entries": 2,
+        "headwords": 2,
+        "translations": 26
+      },
+      "src/CC_nobsme.xml": {
+        "bytes": 7001,
+        "sha256": "88fc24c120b10cb391b93d074d25eff9d890dcf8485ac4b0c2f5e58814f65036",
+        "entries": 8,
+        "headwords": 8,
+        "translations": 13
+      },
+      "src/CS_nobsme.xml": {
+        "bytes": 9790,
+        "sha256": "71daa10e2e0c4f514d6d9604fd8f839ce64a13835b0c97dcee79897ec6b6bb46",
+        "entries": 14,
+        "headwords": 14,
+        "translations": 23
+      },
+      "src/Det_nobsme.xml": {
+        "bytes": 24205,
+        "sha256": "cd482cda06f4402afd2a96b8888b1a8d37dc46aa067ccde3f37e402f1a1154ff",
+        "entries": 23,
+        "headwords": 23,
+        "translations": 45
+      },
+      "src/Interj_nobsme.xml": {
+        "bytes": 9848,
+        "sha256": "acfad8b87143770f103170b2e0169b7a24b9b765aeaa0c0569d863602c4c15df",
+        "entries": 20,
+        "headwords": 20,
+        "translations": 35
+      },
+      "src/N_mwe_nobsme.xml": {
+        "bytes": 6623,
+        "sha256": "e2f01747d881d5cfee148489cb1c0d90dfec28dfa34683baa975802049db640e",
+        "entries": 28,
+        "headwords": 28,
+        "translations": 31
+      },
+      "src/N_nobsme.xml": {
+        "bytes": 4921627,
+        "sha256": "30d5e9a43f1a31c3d79ee436e9a31f873256906c601b091ecde6990d202e0570",
+        "entries": 21643,
+        "headwords": 21643,
+        "translations": 28895
+      },
+      "src/Num_nobsme.xml": {
+        "bytes": 28425,
+        "sha256": "26f4f01d588a6b17382f947227c5e7e2393bba2c6436bdee36dfb52b98d5fc96",
+        "entries": 96,
+        "headwords": 96,
+        "translations": 114
+      },
+      "src/Num_static_nobsme.xml": {
+        "bytes": 3959,
+        "sha256": "4bc83c5572d43ae2520a1b809c3bf6592d16267750f894956991cad51adbf0c3",
+        "entries": 2,
+        "headwords": 2,
+        "translations": 5
+      },
+      "src/Po_nobsme.xml": {
+        "bytes": 4490,
+        "sha256": "32f897fe12e5f65f7215dbf248d19eb44258c9052bd79a46a9d0ba9023e14a04",
+        "entries": 2,
+        "headwords": 2,
+        "translations": 8
+      },
+      "src/Pr_nobsme.xml": {
+        "bytes": 48754,
+        "sha256": "6a425b24b83b57901bd586653851ca7e05d5e628eb7cdea2c50985506c26817a",
+        "entries": 56,
+        "headwords": 56,
+        "translations": 151
+      },
+      "src/Pron_nobsme.xml": {
+        "bytes": 88868,
+        "sha256": "56354528bb2b3ca93effa62924f0322001472b8f13ca18e270c16350f6f9b1c7",
+        "entries": 89,
+        "headwords": 89,
+        "translations": 283
+      },
+      "src/Prop_nobsme.xml": {
+        "bytes": 162577,
+        "sha256": "3713454c7fc3f41a70a6a809ae405f69dffa41f8cef28198e6ba3a1d476fb986",
+        "entries": 694,
+        "headwords": 694,
+        "translations": 794
+      },
+      "src/V_nobsme.xml": {
+        "bytes": 944349,
+        "sha256": "13d1bb911b809aab6c3f86234bbd6ab96d69a1abbb66eb85691e37d6a2972c74",
+        "entries": 2509,
+        "headwords": 2509,
+        "translations": 4962
+      },
+      "src/other_mwe2sort_nobsme.xml": {
+        "bytes": 29825,
+        "sha256": "4ba5e32895cd7b87fac0af4e8018945e81668870b3d856e52fed82f565a22b60",
+        "entries": 49,
+        "headwords": 49,
+        "translations": 79
+      }
+    },
+    "unindexed_xml": [
+      "gen_for_satni-org/fad/A_mwe_nobsme.xml",
+      "gen_for_satni-org/fad/A_nobsme.xml",
+      "gen_for_satni-org/fad/A_static_nobsme.xml",
+      "gen_for_satni-org/fad/Adv_mwe_nobsme.xml",
+      "gen_for_satni-org/fad/Adv_nobsme.xml",
+      "gen_for_satni-org/fad/Adv_static_nobsme.xml",
+      "gen_for_satni-org/fad/CC_nobsme.xml",
+      "gen_for_satni-org/fad/CS_nobsme.xml",
+      "gen_for_satni-org/fad/CS_static_nobsme.xml",
+      "gen_for_satni-org/fad/Det_nobsme.xml",
+      "gen_for_satni-org/fad/Interj_nobsme.xml",
+      "gen_for_satni-org/fad/N_mwe_nobsme.xml",
+      "gen_for_satni-org/fad/N_nobsme.xml",
+      "gen_for_satni-org/fad/Num_nobsme.xml",
+      "gen_for_satni-org/fad/Num_static_nobsme.xml",
+      "gen_for_satni-org/fad/Po_nobsme.xml",
+      "gen_for_satni-org/fad/Pr_nobsme.xml",
+      "gen_for_satni-org/fad/Pron_static_nobsme.xml",
+      "gen_for_satni-org/fad/V_nobsme.xml",
+      "gen_for_satni-org/fad/V_static_nobsme.xml",
+      "gen_for_satni-org/fad/fp-cmp_nobsme.xml",
+      "gen_for_satni-org/fad/meta.xml",
+      "gen_for_satni-org/fad/other_mwe2sort_nobsme.xml",
+      "gen_for_satni-org/nobsme/A_mwe_nobsme.xml",
+      "gen_for_satni-org/nobsme/A_nobsme.xml",
+      "gen_for_satni-org/nobsme/A_static_nobsme.xml",
+      "gen_for_satni-org/nobsme/Adv_mwe_nobsme.xml",
+      "gen_for_satni-org/nobsme/Adv_nobsme.xml",
+      "gen_for_satni-org/nobsme/Adv_static_nobsme.xml",
+      "gen_for_satni-org/nobsme/CC_nobsme.xml",
+      "gen_for_satni-org/nobsme/CS_nobsme.xml",
+      "gen_for_satni-org/nobsme/CS_static_nobsme.xml",
+      "gen_for_satni-org/nobsme/Det_nobsme.xml",
+      "gen_for_satni-org/nobsme/Interj_nobsme.xml",
+      "gen_for_satni-org/nobsme/N_mwe_nobsme.xml",
+      "gen_for_satni-org/nobsme/N_nobsme.xml",
+      "gen_for_satni-org/nobsme/Num_nobsme.xml",
+      "gen_for_satni-org/nobsme/Num_static_nobsme.xml",
+      "gen_for_satni-org/nobsme/Po_nobsme.xml",
+      "gen_for_satni-org/nobsme/Pr_nobsme.xml",
+      "gen_for_satni-org/nobsme/Pron_static_nobsme.xml",
+      "gen_for_satni-org/nobsme/V_nobsme.xml",
+      "gen_for_satni-org/nobsme/V_static_nobsme.xml",
+      "gen_for_satni-org/nobsme/fp-cmp_nobsme.xml",
+      "gen_for_satni-org/nobsme/meta.xml",
+      "gen_for_satni-org/nobsme/other_mwe2sort_nobsme.xml",
+      "inc/False_logg_Adv.xml",
+      "inc/False_logg_N.xml",
+      "inc/False_logg_Pron.xml",
+      "inc/False_logg_V.xml",
+      "non-vd_data/phrase_nobsme.xml",
+      "non-vd_data/prop_nobsme.xml",
+      "non-vd_data/v_eret_nobsme.xml",
+      "terms/law/gt_rapl-ril.xml",
+      "terms/law/local_view/gt_rapl-ril_2011-01.xml",
+      "terms/law/rapl-ril_2011-01.xml"
+    ],
+    "malformed": [],
+    "embedded_notices": [
+      "This code is made available under a Creative Commons Attribution license http://creativecommons.org/licenses/by/3.0/no/deed.en. You are free to copy, distribute and adapt the work, as long as you always give proper attribution using the attribution text below. For the full license text, see the link above."
+    ],
+    "license": "CC BY 4.0"
+  },
+  {
+    "name": "dict-nob-smj",
+    "revision": "cbb2598644a74b8745507611d1c2a4b12dd848b9",
+    "bytes": 883829,
+    "sha256": "dfcabe344383df8c9d0fb0f1c39de5721bd33913320fcfe9e8c9632875aaac6a",
+    "notices": {
+      "LICENSE": {
+        "sha256": "9ba9550ad48438d0836ddab3da480b3b69ffa0aac7b7878b5a0039e7ab429411",
+        "bytes": 18657
+      },
+      "README.md": {
+        "sha256": "adaf5749fd3dd4bb2bd06fa625ecdc10a526ed28f7e5af14a8d0cc25d0b417fe",
+        "bytes": 502
+      }
+    },
+    "files": {
+      "src/A_nobsmj.xml": {
+        "bytes": 85035,
+        "sha256": "4c8853ab158ea04afd3c00b425b7390698fc886f4dbcdfa5700be00a843b35ae",
+        "entries": 517,
+        "headwords": 517,
+        "translations": 529
+      },
+      "src/N_nobsmj.xml": {
+        "bytes": 1847724,
+        "sha256": "8d6e68981b9c68bb25789c75d245133976b8e91562de5537046d52dcef52998d",
+        "entries": 10509,
+        "headwords": 10509,
+        "translations": 10817
+      },
+      "src/V_nobsmj.xml": {
+        "bytes": 203155,
+        "sha256": "08b8dc71039b131d1ebc5bef0425b8af652d315e3c30f9f3115eddfac53eebc6",
+        "entries": 1246,
+        "headwords": 1246,
+        "translations": 1276
+      }
+    },
+    "unindexed_xml": [
+      "inc/nav_nobsmj.xml"
+    ],
+    "malformed": [],
+    "embedded_notices": [],
+    "license": "CC BY 4.0"
+  },
+  {
+    "name": "dict-nob-sms",
+    "revision": "e03efd7272874424a956cd627f23573b8652eaa9",
+    "bytes": 130098,
+    "sha256": "6c008a2b001a699aa93034550f0a25dd51f4b0cd2acd6743880eff4dd033f344",
+    "notices": {
+      "LICENSE": {
+        "sha256": "9ba9550ad48438d0836ddab3da480b3b69ffa0aac7b7878b5a0039e7ab429411",
+        "bytes": 18657
+      },
+      "README.md": {
+        "sha256": "5b348f3ed5a3294818376bfbc581a4f2bee6df179d97459b4a7e2683e1333f82",
+        "bytes": 507
+      }
+    },
+    "files": {
+      "src/A_nobsms.xml": {
+        "bytes": 139430,
+        "sha256": "e883dceab2c2142b836dca6d7b12a1cea2447bccb88556b54fcbb0f38ebcaed6",
+        "entries": 621,
+        "headwords": 621,
+        "translations": 873
+      },
+      "src/Adp_nobsms.xml": {
+        "bytes": 16211,
+        "sha256": "ab8077fba58508e3ea26154842e43c09e0af4975606df54d166a9bba8fbc922a",
+        "entries": 65,
+        "headwords": 65,
+        "translations": 75
+      },
+      "src/Adv_nobsms.xml": {
+        "bytes": 91537,
+        "sha256": "155218ceb417b1666bdbcaab218bd4f98e6789d4ec049421c5bfeb8c30c0aa96",
+        "entries": 438,
+        "headwords": 438,
+        "translations": 536
+      },
+      "src/CC_nobsms.xml": {
+        "bytes": 7776,
+        "sha256": "3e2ba5b12a2d022adf3ec59f3b8aa3087aa65aa33b024adabeee5cf4b628377d",
+        "entries": 25,
+        "headwords": 25,
+        "translations": 25
+      },
+      "src/CS_nobsms.xml": {
+        "bytes": 7995,
+        "sha256": "8fcc435514d510c89d48c0ce78eb9bd674de3c12ac6f4a418f33649f82467d48",
+        "entries": 29,
+        "headwords": 29,
+        "translations": 31
+      },
+      "src/Det_nobsms.xml": {
+        "bytes": 12218,
+        "sha256": "8f5478c9f121d31ee9f6257a2a5e2500f8937709fe70de273e73600c73e96c1f",
+        "entries": 50,
+        "headwords": 50,
+        "translations": 53
+      },
+      "src/Interj_nobsms.xml": {
+        "bytes": 8089,
+        "sha256": "630851baac71847750cfc68a0a0e4d7fb25bbdb07c43d9f8d428f24f5dc13218",
+        "entries": 30,
+        "headwords": 30,
+        "translations": 33
+      },
+      "src/MWE_nobsms.xml": {
+        "bytes": 2429,
+        "sha256": "fe3a93271c39249bc0db56e6667a0353850840d0653564827c8bd3e1cc1725e5",
+        "entries": 2,
+        "headwords": 2,
+        "translations": 2
+      },
+      "src/N_Prop_nobsms.xml": {
+        "bytes": 21589,
+        "sha256": "7fa758061d8b70a3d62ae6044e6090774a452ca9a7f236c1df5b42ef0cb53176",
+        "entries": 75,
+        "headwords": 75,
+        "translations": 80
+      },
+      "src/N_nobsms.xml": {
+        "bytes": 641555,
+        "sha256": "1bd9b695964df766476880494c032c64d870f5b3cd98c3562e27cfb57bac10a7",
+        "entries": 3109,
+        "headwords": 3109,
+        "translations": 3589
+      },
+      "src/Num_nobsms.xml": {
+        "bytes": 9739,
+        "sha256": "a3c647a440af852d377f2ed21e87385c6932a7f4b5e0be0a6a5d3792d71e686c",
+        "entries": 32,
+        "headwords": 32,
+        "translations": 44
+      },
+      "src/Pcle_nobsms.xml": {
+        "bytes": 5158,
+        "sha256": "82cb8b1277519686c3214769e086718ab071d408dcb46d1ac53aac0ebf82311e",
+        "entries": 15,
+        "headwords": 15,
+        "translations": 15
+      },
+      "src/Prefix_nobsms.xml": {
+        "bytes": 4076,
+        "sha256": "2b311fa8ae8b2bd9b22fe038c1aac0d53ed10d005c641deb7c1f7b4360da9e17",
+        "entries": 13,
+        "headwords": 13,
+        "translations": 13
+      },
+      "src/Pron_nobsms.xml": {
+        "bytes": 16972,
+        "sha256": "c83c30a63d27e53538c3abefa64b4492ab367ae294c507024d7ffb3c0c58f808",
+        "entries": 71,
+        "headwords": 71,
+        "translations": 86
+      },
+      "src/Suf_nobsms.xml": {
+        "bytes": 2486,
+        "sha256": "e7e1d7083cbbfac8c615bffbcf67e0ab3126d2dc7a164d74e09575bbf6157252",
+        "entries": 2,
+        "headwords": 2,
+        "translations": 2
+      },
+      "src/V_Copula_nobsms.xml": {
+        "bytes": 2390,
+        "sha256": "50bf8ee4e0357648b78f7e4c0617fa4f6cdaf317c3b3514a74878ad6bf5a62f4",
+        "entries": 2,
+        "headwords": 2,
+        "translations": 3
+      },
+      "src/V_Ger_nobsms.xml": {
+        "bytes": 3448,
+        "sha256": "44e298b02224637e135bb1521e0a8ac3a8d0c37779045358dd94dc618377b210",
+        "entries": 9,
+        "headwords": 9,
+        "translations": 9
+      },
+      "src/V_Neg_nobsms.xml": {
+        "bytes": 3937,
+        "sha256": "27859f199f0d54164abf89f8fcd37fd03f36f2d0e44386f22f79c9a674327116",
+        "entries": 9,
+        "headwords": 9,
+        "translations": 9
+      },
+      "src/V_nobsms.xml": {
+        "bytes": 311489,
+        "sha256": "e4b8c607e153b53fc3c2d363c9e065fcbc42dd63f6e6b5b4c131cc09d539a37d",
+        "entries": 1370,
+        "headwords": 1370,
+        "translations": 1763
+      }
+    },
+    "unindexed_xml": [],
+    "malformed": [],
+    "embedded_notices": [
+      "This code is made available under a Creative Commons Attribution license http://creativecommons.org/licenses/by/3.0/no/deed.en. You are free to copy, distribute and adapt the work, as long as you always give proper attribution using the attribution text below. For the full license text, see the link above."
+    ],
+    "license": "CC BY 4.0"
+  },
+  {
+    "name": "dict-non-eng",
+    "revision": "366e1fbf8eab2d5d57f8e4ffb41b56db64c49bd7",
+    "bytes": 7640215,
+    "sha256": "b8905f9af7b43a581b17a921d73d3ccf2a8b4be14cc75804c0351d20d34cf1a1",
+    "notices": {
+      "LICENSE": {
+        "sha256": "9ba9550ad48438d0836ddab3da480b3b69ffa0aac7b7878b5a0039e7ab429411",
+        "bytes": 18657
+      },
+      "README.md": {
+        "sha256": "3789dbd91c06737b2b9287dd6dfe8b02d19d0dce96a2dbcd1b468756786a0051",
+        "bytes": 495
+      }
+    },
+    "files": {
+      "src/cl_vf.xml": {
+        "bytes": 9892036,
+        "sha256": "58e309717ecb267a4d173180659352b6c5f8d8a9627bf143c5648461dbec7fa3",
+        "entries": 26189,
+        "headwords": 0,
+        "translations": 0
+      }
+    },
+    "unindexed_xml": [],
+    "malformed": [],
+    "embedded_notices": [],
+    "license": "CC BY 4.0"
+  },
+  {
+    "name": "dict-olo-rus",
+    "revision": "84a1082f3fc94282a5c4bc0bc4f8ab6e437bdaeb",
+    "bytes": 193252,
+    "sha256": "3c813e75bed2abcfd69f5822b8dc285bdd55816097daa0e0ae1acd655140448c",
+    "notices": {
+      "LICENSE": {
+        "sha256": "9ba9550ad48438d0836ddab3da480b3b69ffa0aac7b7878b5a0039e7ab429411",
+        "bytes": 18657
+      },
+      "README.md": {
+        "sha256": "7310c60f4b17b437dd6c18e62b7eeb269976c027432a221870bc83cd646c77cf",
+        "bytes": 500
+      }
+    },
+    "files": {
+      "src/A_olorus.xml": {
+        "bytes": 355807,
+        "sha256": "7cab7da95df55b190706c2828d3be89b4b32d2e1bb9f314dd593e13f4f83770f",
+        "entries": 2982,
+        "headwords": 2982,
+        "translations": 2982
+      },
+      "src/Adv_olorus.xml": {
+        "bytes": 3190,
+        "sha256": "1b86bb9669b0b242309a769e6441812ef65538bc40eb8c76c8defc05ac1dafec",
+        "entries": 14,
+        "headwords": 14,
+        "translations": 14
+      },
+      "src/N_olorus.xml": {
+        "bytes": 841501,
+        "sha256": "da972d00a40fffa9d3902fcdc1a6a1c512a9edeb842e0e64432746115459203f",
+        "entries": 7459,
+        "headwords": 7459,
+        "translations": 7459
+      },
+      "src/Num_olorus.xml": {
+        "bytes": 2467,
+        "sha256": "7ec85eebe7d0924c8b6013438333616798f9fb6400357a65a05aed3cf502c8d2",
+        "entries": 10,
+        "headwords": 10,
+        "translations": 10
+      },
+      "src/Pron_olorus.xml": {
+        "bytes": 2142,
+        "sha256": "8078787753dc196f7c7a9820ba4c7984aacb37ff8f89029a21a05a3414e3d965",
+        "entries": 7,
+        "headwords": 7,
+        "translations": 10
+      },
+      "src/V_olorus.xml": {
+        "bytes": 714370,
+        "sha256": "6c609c81d18f5681e02c1304113503ba1170be8e01e8b73b6533b55f6e625317",
+        "entries": 2912,
+        "headwords": 2912,
+        "translations": 10061
+      }
+    },
+    "unindexed_xml": [],
+    "malformed": [],
+    "embedded_notices": [
+      "This code is made available under a Creative Commons Attribution license http://creativecommons.org/licenses/by/3.0/no/deed.en. You are free to copy, distribute and adapt the work, as long as you always give proper attribution using the attribution text below. For the full license text, see the link above."
+    ],
+    "license": "CC BY 4.0"
+  },
+  {
+    "name": "dict-otw-eng",
+    "revision": "c72b18de1d56f01e2ad32ea7d52dd0ab00a3f7fc",
+    "bytes": 8833,
+    "sha256": "f0b962ac3255d5cedfd6558a0c8f348f4a0da479cc5f6ea20cd23299446c9311",
+    "notices": {
+      "LICENSE": {
+        "sha256": "9ba9550ad48438d0836ddab3da480b3b69ffa0aac7b7878b5a0039e7ab429411",
+        "bytes": 18657
+      },
+      "README.md": {
+        "sha256": "d76eaefca58589b9a373431d2f91caee24495b9fcaa8a37216cc23a6bd26b286",
+        "bytes": 492
+      }
+    },
+    "files": {
+      "src/V_otweng.xml": {
+        "bytes": 302,
+        "sha256": "1deecfbb48ef39d5faf0d39d98837224cf1e15ab070fdc1cbffbf3c29d2daef0",
+        "entries": 1,
+        "headwords": 1,
+        "translations": 1
+      }
+    },
+    "unindexed_xml": [],
+    "malformed": [],
+    "embedded_notices": [],
+    "license": "CC BY 4.0"
+  },
+  {
+    "name": "dict-ron-nob",
+    "revision": "77a3be1bded4481da5cb7857a3b5c02f9dddbf7f",
+    "bytes": 8317,
+    "sha256": "22109ee7e7eb12b94f664385fb64f31dababa092a668c2a82a964f112035c1f0",
+    "notices": {
+      "LICENSE": {
+        "sha256": "9ba9550ad48438d0836ddab3da480b3b69ffa0aac7b7878b5a0039e7ab429411",
+        "bytes": 18657
+      },
+      "README.md": {
+        "sha256": "945142e7c3366c19fcceb89fba95954d0de30087031a2fe48f1e2bc65de3dbe6",
+        "bytes": 504
+      }
+    },
+    "files": {
+      "src/N_ronnob.xml": {
+        "bytes": 1026,
+        "sha256": "a87788f2132fe63ecc315f341e1eac1dcea805ec29a4a557c59c8e631ebbb741",
+        "entries": 5,
+        "headwords": 5,
+        "translations": 5
+      }
+    },
+    "unindexed_xml": [],
+    "malformed": [],
+    "embedded_notices": [],
+    "license": "CC BY 4.0"
+  },
+  {
+    "name": "dict-rup-ron",
+    "revision": "91a681d5d998f34b9df89cbce37c63f0ff831826",
+    "bytes": 833013,
+    "sha256": "9603ef27345caf0dfe87a024e3520ede14b231c799dc912b944fcda5102a41e9",
+    "notices": {
+      "LICENSE": {
+        "sha256": "9ba9550ad48438d0836ddab3da480b3b69ffa0aac7b7878b5a0039e7ab429411",
+        "bytes": 18657
+      },
+      "README.md": {
+        "sha256": "94b8ac3b76150e506cdade06657e5ad5d42e14a9576d88eee008d7d0959a980b",
+        "bytes": 496
+      }
+    },
+    "files": {
+      "src/all_rupron.xml": {
+        "bytes": 2533572,
+        "sha256": "594d6b56bacc5d4ef81ff25aca343de036e1ab732815ba3d7475c33e6bb773be",
+        "entries": 27315,
+        "headwords": 0,
+        "translations": 0
+      }
+    },
+    "unindexed_xml": [
+      "inc/dict_papahagi_2007.xml",
+      "inc/rest_papahagi_2007.xml"
+    ],
+    "malformed": [],
+    "embedded_notices": [],
+    "license": "CC BY 4.0"
+  }
+]

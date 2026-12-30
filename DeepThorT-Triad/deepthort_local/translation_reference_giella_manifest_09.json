@@ -1,0 +1,108 @@
+[
+  {
+    "name": "dict-vot-rus",
+    "revision": "20765ff5b2c540f44148570f2a418a4e012ce87f",
+    "bytes": 22136,
+    "sha256": "796885cd6de541bae3d2c2591a4c6145279e04aff354bf6c749b345778c92b1e",
+    "notices": {
+      "LICENSE": {
+        "sha256": "9ba9550ad48438d0836ddab3da480b3b69ffa0aac7b7878b5a0039e7ab429411",
+        "bytes": 18657
+      },
+      "README.md": {
+        "sha256": "7bde6e7d392b22be72caa25cf78d4d3587e6d36aee9a1224f8264152c226e667",
+        "bytes": 491
+      }
+    },
+    "files": {
+      "src/A_votrus.xml": {
+        "bytes": 18525,
+        "sha256": "fe15f45f1b678a3285212b611491d8fa18e464022eae0a8841b904ecb659cfe4",
+        "entries": 105,
+        "headwords": 105,
+        "translations": 112
+      },
+      "src/Adp_votrus.xml": {
+        "bytes": 4770,
+        "sha256": "542a80c349fa89e018cc75f6564c3c39e3760317e8c7ad5303bf3a947fd89027",
+        "entries": 27,
+        "headwords": 27,
+        "translations": 30
+      },
+      "src/Adv_votrus.xml": {
+        "bytes": 17123,
+        "sha256": "77d4c4e42e4aa0d81b20e56508fc49f2d5c3b4e7988b0697b2d84cc0b708851d",
+        "entries": 96,
+        "headwords": 96,
+        "translations": 102
+      },
+      "src/CC_votrus.xml": {
+        "bytes": 591,
+        "sha256": "7a48750f58bd3310969d7825bfc9ce2c935cab9838f44134db62599eddea43da",
+        "entries": 3,
+        "headwords": 3,
+        "translations": 3
+      },
+      "src/CS_votrus.xml": {
+        "bytes": 446,
+        "sha256": "7ce37236db2ec2837f6073a4e65a640e9618821fc691d716ef6c9b7de73f8e67",
+        "entries": 2,
+        "headwords": 2,
+        "translations": 2
+      },
+      "src/Det_votrus.xml": {
+        "bytes": 1695,
+        "sha256": "1adb28406c1235122550c75d5c79914d2219362593b3c8c081e5972a01272a6e",
+        "entries": 9,
+        "headwords": 9,
+        "translations": 9
+      },
+      "src/Interj_votrus.xml": {
+        "bytes": 907,
+        "sha256": "27ac82cf08f8bee614405708df3dd649d641bdcc44894dc08b9fbd0ce219253f",
+        "entries": 4,
+        "headwords": 4,
+        "translations": 5
+      },
+      "src/N_Prop_votrus.xml": {
+        "bytes": 1207,
+        "sha256": "af0874b4a62e78a49f6551c2841071c02ddb3a8f7641fe67ba71252c380e9f13",
+        "entries": 6,
+        "headwords": 6,
+        "translations": 6
+      },
+      "src/N_votrus.xml": {
+        "bytes": 88567,
+        "sha256": "bf5e9ee3f378f7a37071f6bed5ec56b984bf6b238312eaa717401e671cf34505",
+        "entries": 513,
+        "headwords": 513,
+        "translations": 538
+      },
+      "src/Num_votrus.xml": {
+        "bytes": 2359,
+        "sha256": "c8a98e4245e2367b335f8ee4eade4127ba13f76d467030da7638c20f8d2c0d8e",
+        "entries": 13,
+        "headwords": 13,
+        "translations": 13
+      },
+      "src/Pron_votrus.xml": {
+        "bytes": 4528,
+        "sha256": "0e61eb1d6d2618e269672ade345582b952fea75a592addaf1b66558c949b5078",
+        "entries": 25,
+        "headwords": 25,
+        "translations": 30
+      },
+      "src/V_votrus.xml": {
+        "bytes": 32371,
+        "sha256": "2a498c1dfcce8516a1ba671029efd2265ceb7b094d129d6c0322b679e255586e",
+        "entries": 184,
+        "headwords": 184,
+        "translations": 193
+      }
+    },
+    "unindexed_xml": [],
+    "malformed": [],
+    "embedded_notices": [],
+    "license": "CC BY 4.0"
+  }
+]

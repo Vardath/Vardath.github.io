@@ -44,6 +44,21 @@ def main():
     for name in cldf.sources():
         cldf.acquire(name,reserve_bytes=15*1024**3)
         complete['cldf'][name]=cldf.build(name,reserve_bytes=15*1024**3)
+    # New source types appear only in exact builds that contain their modules.
+    from deepthort_local import translation_reference_freedict as freedict, translation_reference_cldr as cldr
+    from deepthort_local import translation_reference_apertium as apertium
+    complete['freedict']={}
+    requested={freedict._code(x) for x in codes}|{'eng'}
+    for name,spec in freedict.sources().items():
+        if set(name.split('-'))<=requested:
+            freedict.acquire(name,d.ROOT,15*1024**3)
+            complete['freedict'][name]=freedict.build(name,d.ROOT,15*1024**3)
+    complete['cldr']=cldr.install(reserve_bytes=15*1024**3)
+    complete['apertium']={}
+    for name,spec in apertium.sources().items():
+        if any(set(pair)<=requested for pair in spec['pairs']) or name.removeprefix('apertium-') in requested:
+            apertium.acquire(name,reserve_bytes=15*1024**3)
+            complete['apertium'][name]=apertium.build(name,reserve_bytes=15*1024**3)
     complete['editions']={}
     for code in sorted(codes & set(editions.sources())):
         meta=editions.sources()[code]

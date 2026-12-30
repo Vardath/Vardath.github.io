@@ -222,3 +222,40 @@ class ReferenceDatabase(TestCase):
             self.assertIn('sit in the past',hint)
             self.assertIn('drapes',hint)
             self.assertIn('statues',hint)
+
+class ExpandedMorphologyFormats(TestCase):
+    def test_preserves_lexical_layout_and_variety(self):
+        cases=[
+            ("unimorph", "tapa\ttavat\tN;NOM;PL\n", "tavat", None),
+            ("unimorph-leading-empty", "\txwardin\txwem\t1;IND;PROG;PRS;SG;V\n", "xwem", None),
+            ("unimorph-derivations", "peru\tperuke\tN:N\t-ke\n", "peruke", "-ke"),
+            ("unimorph-segmentations", "muodostaa\tmuodostan\tV;ACT;PRS\tmuodosta|n\n", "muodostan", "muodosta|n"),
+            ("unimorph-ckb-context", "lemma,surface,latin,latin2,N,N,annotated,quoted context,3,one,two\n", "surface", None)
+        ]
+        with TemporaryDirectory() as tmp:
+            for layout,line,form,detail in cases:
+                with self.subTest(layout=layout):
+                    p=Path(tmp)/"source";p.write_text(line,encoding="utf8")
+                    rows=list(ref._records(p,{"url":"https://example.invalid/data","kind":"unimorph","source_format":layout,"variant":"specific source variety"}))
+                    self.assertEqual(len(rows),1)
+                    head,forms,data=rows[0]
+                    self.assertEqual(forms,[form])
+                    self.assertEqual(data["morphology"]["source_variety_or_file"],"specific source variety")
+                    if detail:self.assertEqual(data["morphology"]["source_annotation"],detail)
+                    if layout=="unimorph-ckb-context":self.assertEqual(data["morphology"]["source_columns"][7],"quoted context")
+
+    def test_pinned_zip_morphology_full_count(self):
+        import zipfile
+        raw="अंशक\tअंशकम्\tN;ACC;SG;MASC\nअंशक\tअंशकस्य\tN;GEN;SG;MASC\n".encode()
+        with TemporaryDirectory() as tmp:
+            root=Path(tmp);p=root/"source.zip"
+            with zipfile.ZipFile(p,"w",compression=zipfile.ZIP_DEFLATED) as z:z.writestr("san2",raw)
+            spec={"id":"san","kind":"unimorph","code":"sa","name":"Sanskrit","bytes":p.stat().st_size,
+                  "sha256":hashlib.sha256(p.read_bytes()).hexdigest(),"url":"https://example.invalid/source.zip",
+                  "zip_member":"san2","uncompressed_bytes":len(raw),"expected_entries":2,"license":"fixture","revision":"test"}
+            with patch.object(ref,"packs",return_value={"san":spec}):
+                self.assertEqual(ref.build("san",p,root),2)
+                self.assertEqual(ref.lookup("sa","अंशकम्",root,category="morphology")[0]["data"]["morphology"]["lemma"],"अंशक")
+                spec["expected_entries"]=3
+                (root/"san.sqlite").unlink()
+                with self.assertRaisesRegex(ValueError,"Incomplete reference index"):ref.build("san",p,root)

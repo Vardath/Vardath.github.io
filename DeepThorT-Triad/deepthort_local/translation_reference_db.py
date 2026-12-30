@@ -5,10 +5,12 @@ separate source provenance. A missing field or pack is not evidence of absence.
 No translation text leaves the machine and lookup never downloads implicitly.
 """
 from __future__ import annotations
-from contextlib import closing
+from contextlib import closing, ExitStack
 
 import argparse
 import gzip
+import io
+import zipfile
 from functools import lru_cache
 import hashlib
 import json
@@ -116,7 +118,14 @@ def acquire(pack_id, root=ROOT):
 def _records(path, spec):
     zipped = spec["url"].endswith(".gz")
     opening = gzip.open if zipped else open
-    with opening(path, "rt", encoding="utf8") as handle:
+    with ExitStack() as stack:
+        if spec.get("zip_member"):
+            archive=stack.enter_context(zipfile.ZipFile(path))
+            member=archive.getinfo(spec["zip_member"])
+            if member.file_size!=spec["uncompressed_bytes"]:raise ValueError("Morphology ZIP member size mismatch")
+            handle=stack.enter_context(io.TextIOWrapper(archive.open(member),encoding="utf8"))
+        else:
+            handle=stack.enter_context(opening(path,"rt",encoding="utf8"))
         for line in handle:
             if len(line) > MAX_RECORD:
                 continue
@@ -124,11 +133,31 @@ def _records(path, spec):
                 # A morphological paradigm is not a bilingual translation.
                 # Preserve original forms and the dataset's exact feature bundle.
                 fields=line.rstrip("\r\n").split("\t")
-                if len(fields)!=3:continue
-                lemma,form,features=fields
+                layout=spec.get("source_format","unimorph")
+                extra={}
+                if layout=="unimorph-leading-empty":
+                    if len(fields)!=4 or fields[0]:continue
+                    lemma,form,features=fields[1:]
+                elif layout=="unimorph-ckb-context":
+                    import csv
+                    try:fields=next(csv.reader([line.lstrip("\ufeff")],strict=True))
+                    except (csv.Error,StopIteration):continue
+                    if len(fields)!=11:continue
+                    # This source is a contextual annotation, not the three-field
+                    # standard. Keep all columns rather than infer a new relation.
+                    lemma,form,features=fields[0],fields[1],fields[5]
+                    extra={"annotation_kind":"contextual annotation","source_columns":fields}
+                elif layout in ("unimorph-derivations","unimorph-segmentations"):
+                    if len(fields)!=4:continue
+                    lemma,form,features,detail=fields
+                    extra={"annotation_kind":layout.removeprefix("unimorph-"),"source_annotation":detail}
+                else:
+                    if len(fields)!=3:continue
+                    lemma,form,features=fields
                 if not lemma.strip() or not form.strip() or not features.strip():continue
                 if len(lemma)>240 or len(form)>240 or len(features)>240:continue
-                yield lemma,[form],{"morphology":{"lemma":lemma,"form":form,"features":features},"source_format":"unimorph"}
+                if spec.get("variant"):extra["source_variety_or_file"]=spec["variant"]
+                yield lemma,[form],{"morphology":{"lemma":lemma,"form":form,"features":features,**extra},"source_format":layout}
             elif spec["kind"] == "tsv":
                 forms, sep, raw = line.rstrip("\n").partition("\t")
                 if not sep:
@@ -207,6 +236,7 @@ def build(pack_id, source=None, root=ROOT, *, upgrade=False):
                                    [(g,cursor.lastrowid,sense) for g,sense in set(_reverse_keys(data))])
                 n+=1
             if not n:raise ValueError("Empty reference index")
+            if spec.get("expected_entries") is not None and n!=spec["expected_entries"]:raise ValueError("Incomplete reference index")
             db.execute("INSERT INTO metadata VALUES (?,?)",("entries",str(n)))
         if _index_schema(tmp,spec,integrity=True)!=SCHEMA:
             raise ValueError("Rebuilt reference index failed verification")
@@ -260,6 +290,9 @@ def lookup(code, form, root=ROOT, limit=8, *, category=None):
     if code!="en" and (category in ("senses","sounds","grammar","forms") or (category is None and len(result)<limit)):
         from .translation_reference_freedict import english_lookup
         result.extend(english_lookup(code,form,root,limit if category else limit-len(result)))
+    if code!="en" and (category=="senses" or (category is None and len(result)<limit)):
+        from .translation_reference_giella import english_lookup as giella_lookup
+        result.extend(giella_lookup(code,form,root,limit if category else limit-len(result)))
     if category in ("grammar","forms") or (category is None and len(result)<limit):
         from .translation_reference_apertium import lexical_lookup as apertium_lookup
         result.extend(apertium_lookup(code,form,root,limit if category else limit-len(result)))
@@ -760,12 +793,13 @@ def install_receipt(downloaded):
     from .translation_reference_freedict import sources as freedict_sources
     from .translation_reference_cldr import MANIFEST as cldr_sources
     from .translation_reference_apertium import sources as apertium_sources
+    from .translation_reference_giella import sources as giella_sources
     from .translation_reference_syntax import SOURCES as syntax_sources
     from .translation_reference_parallel import SOURCES as parallel_sources
     from .translation_reference_thesaurus import SOURCE as thesaurus_source
     from .translation_reference_scripts import FILES as script_sources
     from .translation_reference_phonology import FILES as phonology_sources
-    return {"pair":PACK,"manifest_sha256":MANIFEST_SHA256,"packs":len(packs()),"grammar_revision":grammar_revision,"grambank_revision":grambank_revision,"cldf_revisions":{k:v["revision"] for k,v in cldf_sources().items()},"classical_revisions":{k:v["revision"] for k,v in classical_sources().items()},"freedict_revisions":{k:v["sha256"] for k,v in freedict_sources().items()},"cldr_sources":{k:v["sha256"] for k,v in cldr_sources.items()},"apertium_sources":{k:v["sha256"] for k,v in apertium_sources().items()},"syntax_sources":{k:v["sha256"] for k,v in syntax_sources.items()},"parallel_sources":{k:v["sha256"] for k,v in parallel_sources.items()},"thesaurus_sha256":thesaurus_source["sha256"],"unihan_sha256":script_sources["Unihan.zip"][1],"phoible_sha256":phonology_sources["phoible.csv"][1],"downloaded":downloaded}
+    return {"pair":PACK,"manifest_sha256":MANIFEST_SHA256,"packs":len(packs()),"grammar_revision":grammar_revision,"grambank_revision":grambank_revision,"cldf_revisions":{k:v["revision"] for k,v in cldf_sources().items()},"classical_revisions":{k:v["revision"] for k,v in classical_sources().items()},"freedict_revisions":{k:v["sha256"] for k,v in freedict_sources().items()},"cldr_sources":{k:v["sha256"] for k,v in cldr_sources.items()},"apertium_sources":{k:v["sha256"] for k,v in apertium_sources().items()},"giella_sources":{k:v["sha256"] for k,v in giella_sources().items()},"syntax_sources":{k:v["sha256"] for k,v in syntax_sources.items()},"parallel_sources":{k:v["sha256"] for k,v in parallel_sources.items()},"thesaurus_sha256":thesaurus_source["sha256"],"unihan_sha256":script_sources["Unihan.zip"][1],"phoible_sha256":phonology_sources["phoible.csv"][1],"downloaded":downloaded}
 
 
 def main():
@@ -784,6 +818,7 @@ def main():
         from .translation_reference_freedict import coverage as freedict_coverage
         from .translation_reference_cldr import coverage as cldr_coverage
         from .translation_reference_apertium import coverage as apertium_coverage
+        from .translation_reference_giella import coverage as giella_coverage
         from .translation_reference_full import _open as full_open
         full_data={}
         full_db=full_open(args.root)
@@ -791,7 +826,7 @@ def main():
             with closing(full_db):
                 for lang,category,n in full_db.execute("SELECT code,category,n FROM stats ORDER BY code,category"):
                     full_data.setdefault(lang,{})[category]=n
-        print(json.dumps({"dictionary_packs":coverage(args.root),"full_english_edition_by_language":full_data,"native_editions":edition_coverage(args.root,per_language=True),"syntax_corpora":syntax_coverage(args.root),"freedict_pairs":freedict_coverage(args.root),"cldr_locales":cldr_coverage(args.root),"apertium_sources":apertium_coverage(args.root)},ensure_ascii=False,indent=2))
+        print(json.dumps({"dictionary_packs":coverage(args.root),"full_english_edition_by_language":full_data,"native_editions":edition_coverage(args.root,per_language=True),"syntax_corpora":syntax_coverage(args.root),"freedict_pairs":freedict_coverage(args.root),"cldr_locales":cldr_coverage(args.root),"apertium_sources":apertium_coverage(args.root),"giella_sources":giella_coverage(args.root)},ensure_ascii=False,indent=2))
     if args.install:
         for k in args.install:print(k,ensure_index(k,root=args.root),"records")
     if args.lookup:print(json.dumps(lookup(*args.lookup,root=args.root),ensure_ascii=False,indent=2))
@@ -816,7 +851,9 @@ def setup_components(app_root):
         except (OSError,ValueError,sqlite3.Error,KeyError):
             return False
     starter=all(ready(k,spec) for k,spec in packs().items()) and all(present(root/n) for n in
-                       ("grammar-wals.sqlite","omw-2.0.sqlite","unicode17.sqlite","phonology-phoible.sqlite"))
+                       ("grammar-wals.sqlite","unicode17.sqlite","phonology-phoible.sqlite"))
+    from . import translation_reference_thesaurus as thesaurus
+    starter=starter and thesaurus.ready(root)
     from . import translation_reference_phonology as phonology
     db=phonology._open(root)
     if db is None or not all(present(root/"phonology-phoible"/n) for n in phonology.FILES):starter=False
@@ -833,6 +870,8 @@ def setup_components(app_root):
     starter=starter and cldr.ready(root)
     from . import translation_reference_apertium as apertium
     starter=starter and apertium.ready(root)
+    from . import translation_reference_giella as giella
+    starter=starter and giella.ready(root)
     from . import translation_reference_syntax as syntax
     for code in syntax.SOURCES:
         source, index=syntax._paths(code,root)

@@ -1,0 +1,91 @@
+[
+  {
+    "name": "dict-fin-sme-x-vest",
+    "revision": "4c0fbccdde6ab8bacfc9157d8b0ba6ab3f1e0c72",
+    "bytes": 2951544,
+    "sha256": "173581972fa54feb0289194e423414ba321e7da551a229682145905384c2baaf",
+    "notices": {
+      "LICENSE": {
+        "bytes": 18657,
+        "sha256": "9ba9550ad48438d0836ddab3da480b3b69ffa0aac7b7878b5a0039e7ab429411"
+      },
+      "README.md": {
+        "bytes": 1013,
+        "sha256": "17d2b9cebf25b7aa6b7202042ba2b73200c97830b20eef4b86f68ce56f26f8c4"
+      }
+    },
+    "files": {
+      "export/fin-sme.xml": {
+        "bytes": 4857168,
+        "sha256": "3d8a627c8fad42f61b510e5190c1bbff4b8f813b6c74628cc8dc087becc48194",
+        "entries": 22898
+      }
+    },
+    "license": "CC BY 4.0",
+    "author_dictionary": "Jouni Anti Vest"
+  },
+  {
+    "name": "dict-sme-fin-x-vest",
+    "revision": "11369fbd031921fa1c10bfc94089528b3a7ed676",
+    "bytes": 10483295,
+    "sha256": "fc4a0fee33fc7d4e3879783446c0fd4b0a3f4cfbb96bab8616028f03b9264681",
+    "notices": {
+      "LICENSE": {
+        "bytes": 18657,
+        "sha256": "9ba9550ad48438d0836ddab3da480b3b69ffa0aac7b7878b5a0039e7ab429411"
+      },
+      "README.md": {
+        "bytes": 506,
+        "sha256": "bdcea988aa8c70bd5f57a654b8d3c0198d714d0372f842a891e328ac1afe96d2"
+      }
+    },
+    "files": {
+      "conv/sme-fin.xml": {
+        "bytes": 10770623,
+        "sha256": "b5b6c72728ae3febd3ee316d16d13b64786a3d5b92ef4ed5c6d4a73d9bd4c67b",
+        "entries": 45680
+      }
+    },
+    "license": "CC BY 4.0",
+    "author_dictionary": "Jouni Anti Vest"
+  },
+  {
+    "name": "dict-rus-vep",
+    "revision": "aa281becf106062a7ee6dfe2e7cc92cfe26543bf",
+    "bytes": 92604,
+    "sha256": "c849be4e4fd28a7fcd2a102fc66f4aad9b0ef3764d5285db32d5a4b2f38ec5b0",
+    "notices": {
+      "LICENSE": {
+        "bytes": 18657,
+        "sha256": "9ba9550ad48438d0836ddab3da480b3b69ffa0aac7b7878b5a0039e7ab429411"
+      },
+      "README.md": {
+        "bytes": 493,
+        "sha256": "cd461acad343107b6313ad640ef4fcbabcec84ac80cf6845443361895dee0e97"
+      }
+    },
+    "files": {
+      "inc/A_rusvep.xml": {
+        "bytes": 75350,
+        "sha256": "96f9aa29d0d419711b0035ec095df1e50b14aa80892096558164aa02dd0c69a2",
+        "entries": 176
+      },
+      "inc/Adv_rusvep.xml": {
+        "bytes": 57245,
+        "sha256": "78c777c1cce4385cf1019e7584565709e88657baf1fa8a25de5906b1a829eaa7",
+        "entries": 104
+      },
+      "inc/N_rusvep.xml": {
+        "bytes": 237204,
+        "sha256": "d546859a875dee4b730e8777cea99260fe7d8dd4c235b08ddfd3067d6e405194",
+        "entries": 1207
+      },
+      "inc/V_rusvep.xml": {
+        "bytes": 142203,
+        "sha256": "42f2db1bd1176c613f91e89caeb71523810a0303757ad80c6298c99ce03bd425",
+        "entries": 704
+      }
+    },
+    "license": "CC BY 4.0"
+  }
+]

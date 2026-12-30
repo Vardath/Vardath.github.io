@@ -1,0 +1,1045 @@
+[
+  {
+    "name": "dict-rus-kpv",
+    "revision": "86aeee512f19b34dd94b7b8f02857295b85cf64a",
+    "bytes": 14203313,
+    "sha256": "c3e38bb5826052c8f1f9c1263157544010dc2b660a5de9d4740fad74b4331343",
+    "notices": {
+      "LICENSE": {
+        "sha256": "9ba9550ad48438d0836ddab3da480b3b69ffa0aac7b7878b5a0039e7ab429411",
+        "bytes": 18657
+      },
+      "README.md": {
+        "sha256": "110284fe9f3cee910c59c62fb031e5b65fb97f403361055e4c0806c41a9f97d6",
+        "bytes": 497
+      }
+    },
+    "files": {
+      "src/A_ruskpv.xml": {
+        "bytes": 5021558,
+        "sha256": "fecb7a0f4361b3a7bb4751c717e9142b42ff04f353db797200bcdb75a979790a",
+        "entries": 9499,
+        "headwords": 9499,
+        "translations": 12984
+      },
+      "src/Adv_ruskpv.xml": {
+        "bytes": 1029457,
+        "sha256": "29ef5e9665bb06a981317123df4c6a0a50feb183f44535751b16cdb4855d2d1b",
+        "entries": 1944,
+        "headwords": 1944,
+        "translations": 2614
+      },
+      "src/N_Prop_ruskpv.xml": {
+        "bytes": 647,
+        "sha256": "ef686c25a4a0c8b7702418904293e733169ac17c9b0760ef5ef6ab71910fd98b",
+        "entries": 2,
+        "headwords": 2,
+        "translations": 2
+      },
+      "src/N_ruskpv.xml": {
+        "bytes": 9115699,
+        "sha256": "ee974e21571f29d8ace1a54001236bcc9a7636cffc519fc0005d3988592d4666",
+        "entries": 20631,
+        "headwords": 20631,
+        "translations": 26597
+      },
+      "src/V_ruskpv.xml": {
+        "bytes": 8382240,
+        "sha256": "24fb0ab52e4aaf704fb0f13339ed9e4ece6e59f010be7f0503b6ff55c78b62f2",
+        "entries": 10643,
+        "headwords": 10643,
+        "translations": 21222
+      }
+    },
+    "unindexed_xml": [
+      "inc/Others_ruskpv.xml",
+      "inc/fu-lab-ALL_ruskpv.xml",
+      "inc/russia-komi.xml"
+    ],
+    "malformed": [],
+    "embedded_notices": [],
+    "license": "CC BY 4.0"
+  },
+  {
+    "name": "dict-rus-mdf",
+    "revision": "00aba3e06bf63923320fbc145ee83acb5afd0f79",
+    "bytes": 289314,
+    "sha256": "d2ed87b9de0ecc77cc420dc8728a5f865cabb8c52a1f323c1d7f077379b6c0d7",
+    "notices": {
+      "LICENSE": {
+        "sha256": "9ba9550ad48438d0836ddab3da480b3b69ffa0aac7b7878b5a0039e7ab429411",
+        "bytes": 18657
+      },
+      "README.md": {
+        "sha256": "a740708d501cf224f6697bf6833ea3bf4b5fb341462b2859918a25ead62f3c6e",
+        "bytes": 492
+      }
+    },
+    "files": {
+      "src/A_rusmdf.xml": {
+        "bytes": 415584,
+        "sha256": "dc1205fe285f19e7c175fb66913103588aa50eb1e332a217838f31899fa070cd",
+        "entries": 1733,
+        "headwords": 1733,
+        "translations": 2298
+      },
+      "src/Adv_rusmdf.xml": {
+        "bytes": 72386,
+        "sha256": "a2324bd7aa11fcb135adb00e1e7936f323785d241578f7465a793d476698bf59",
+        "entries": 283,
+        "headwords": 283,
+        "translations": 377
+      },
+      "src/N_rusmdf.xml": {
+        "bytes": 526298,
+        "sha256": "04550211612ec8ae3d73c08e87bffd71befe72209a2dbbca0bc18dc736b39b61",
+        "entries": 2439,
+        "headwords": 2439,
+        "translations": 2997
+      },
+      "src/Pr_rusmdf.xml": {
+        "bytes": 18822,
+        "sha256": "29372616277ccf0bafb86468dcc21bd98a1cf68dbbee5cbab3b390bc27f75347",
+        "entries": 34,
+        "headwords": 34,
+        "translations": 71
+      },
+      "src/V_rusmdf.xml": {
+        "bytes": 1116579,
+        "sha256": "80b9ccfcf7006f7e46dbad1716b72b03072d75398c98be5ac2be745437e688d7",
+        "entries": 3926,
+        "headwords": 3926,
+        "translations": 6022
+      }
+    },
+    "unindexed_xml": [],
+    "malformed": [],
+    "embedded_notices": [],
+    "license": "CC BY 4.0"
+  },
+  {
+    "name": "dict-rus-myv",
+    "revision": "d829c44c3ff0b8e75219195398328ffb4e0c6b90",
+    "bytes": 893921,
+    "sha256": "a17182c06f3859250ed636aa80bd7aa7ca11d8281024bc9f5498077cd932c7d3",
+    "notices": {
+      "LICENSE": {
+        "sha256": "9ba9550ad48438d0836ddab3da480b3b69ffa0aac7b7878b5a0039e7ab429411",
+        "bytes": 18657
+      },
+      "README.md": {
+        "sha256": "2c526be0f7013714242ed5e2f409ed4fdac49dd2ac3a6d789d712768beb2b0d7",
+        "bytes": 491
+      }
+    },
+    "files": {
+      "src/A_rusmyv.xml": {
+        "bytes": 1487482,
+        "sha256": "c9b9034374ae817537490e3f6f7369166fde0b7e7f9fd3f53efc645aa69e4495",
+        "entries": 5274,
+        "headwords": 5274,
+        "translations": 6024
+      },
+      "src/Adv_rusmyv.xml": {
+        "bytes": 327559,
+        "sha256": "4f3bc4da7b0efa76bbd73a2c1ef55216e0b518333d7ec24934715577227301a9",
+        "entries": 1173,
+        "headwords": 1173,
+        "translations": 1283
+      },
+      "src/CC_rusmyv.xml": {
+        "bytes": 412,
+        "sha256": "a64c9f18fd127f6583ac75cf3d5bbf23091dc1e79b6b077a80aafc5631ef5eea",
+        "entries": 1,
+        "headwords": 1,
+        "translations": 1
+      },
+      "src/CS_rusmyv.xml": {
+        "bytes": 694,
+        "sha256": "95b4b12385c6e6bb4449c4f338e8a73969baac942005ec4632ac48ab2c34db88",
+        "entries": 1,
+        "headwords": 1,
+        "translations": 1
+      },
+      "src/Det_rusmyv.xml": {
+        "bytes": 403,
+        "sha256": "edb814f04c4f648a98c3511ccb67a8348c9eb79512322196e63ffd06bca54593",
+        "entries": 1,
+        "headwords": 1,
+        "translations": 1
+      },
+      "src/Interj_rusmyv.xml": {
+        "bytes": 3228,
+        "sha256": "6c2a9e3fd05bed28f766c9ecdfc1579d56510dd973cd639042715a5c82212438",
+        "entries": 15,
+        "headwords": 15,
+        "translations": 18
+      },
+      "src/N_rusmyv.xml": {
+        "bytes": 2921713,
+        "sha256": "5cf7417b7cf0150737ee3177fb6ac0f657f2dd36dbe1ee3999addf87eb86e774",
+        "entries": 11320,
+        "headwords": 11320,
+        "translations": 12825
+      },
+      "src/Pcle_rusmyv.xml": {
+        "bytes": 4290,
+        "sha256": "511a4e552c0e7bbd0d866b1649ba6919e05a362c2aadfada9aa71b6a57a18dc5",
+        "entries": 8,
+        "headwords": 8,
+        "translations": 11
+      },
+      "src/Pr_rusmyv.xml": {
+        "bytes": 5183,
+        "sha256": "7a361bc7bfc0ccda7a18489916843f4071889a3baf7281362bfc9f42d5c6f582",
+        "entries": 2,
+        "headwords": 2,
+        "translations": 17
+      },
+      "src/Pron_rusmyv.xml": {
+        "bytes": 8767,
+        "sha256": "2a2f9a139e4e4de02b19b8ad57c327e6fa49879a77bbbd8f83b9fef8375ae2bc",
+        "entries": 29,
+        "headwords": 29,
+        "translations": 33
+      },
+      "src/V_rusmyv.xml": {
+        "bytes": 2827661,
+        "sha256": "59a0e708660ae85ccd9e1f34753bb4e32b21fe42fa037f5f93bcc1a06bbfb9a4",
+        "entries": 8905,
+        "headwords": 8905,
+        "translations": 11486
+      }
+    },
+    "unindexed_xml": [],
+    "malformed": [],
+    "embedded_notices": [],
+    "license": "CC BY 4.0"
+  },
+  {
+    "name": "dict-rus-olo",
+    "revision": "83c2e0fcf764a731b630eeac2ac8e9aeb27c19fb",
+    "bytes": 1322774,
+    "sha256": "60e38a92acf6f5dfa90d3d291bffe3ffc62afea81b6c954426956cca3b1ed97a",
+    "notices": {
+      "LICENSE": {
+        "sha256": "9ba9550ad48438d0836ddab3da480b3b69ffa0aac7b7878b5a0039e7ab429411",
+        "bytes": 18657
+      },
+      "README.md": {
+        "sha256": "a5d2e183e8c1b1db5872c32919dcde00e0be5ce9dd5b828ac582701b9e2c6b7e",
+        "bytes": 500
+      }
+    },
+    "files": {
+      "src/A_rusolo.xml": {
+        "bytes": 1712860,
+        "sha256": "1257e606f28c6a95c2afac9ca88d0c307bcaa72c6f9834f031189c75a6752cf6",
+        "entries": 3278,
+        "headwords": 3278,
+        "translations": 6416
+      },
+      "src/Adv_rusolo.xml": {
+        "bytes": 392920,
+        "sha256": "1ca7ec6ee652ef121a4615f2a5f2f9ff72db76add288cb6baf783d249c10a081",
+        "entries": 892,
+        "headwords": 892,
+        "translations": 1951
+      },
+      "src/CC_rusolo.xml": {
+        "bytes": 4830,
+        "sha256": "cda046d65002ac2c8d97702a847b91a92b8cf15e6c42ce223ff5a931dd641f19",
+        "entries": 6,
+        "headwords": 6,
+        "translations": 13
+      },
+      "src/CS_rusolo.xml": {
+        "bytes": 7523,
+        "sha256": "85e4eede819e7a889a91cb3177baf353c5058d7531e52b42b564f69efdb4a906",
+        "entries": 9,
+        "headwords": 9,
+        "translations": 18
+      },
+      "src/Interj_rusolo.xml": {
+        "bytes": 1717,
+        "sha256": "4e73be52cf6f002c1cb80e40070eb7ef65ff790097cb6d754935d4c7eeefe882",
+        "entries": 6,
+        "headwords": 6,
+        "translations": 7
+      },
+      "src/N_Prop_rusolo.xml": {
+        "bytes": 9827,
+        "sha256": "ff092c251ab0a25606c97ca922619c8011862473d0f35e0aa2d9c10e2bc5d660",
+        "entries": 51,
+        "headwords": 51,
+        "translations": 53
+      },
+      "src/N_mwe_rusolo.xml": {
+        "bytes": 582,
+        "sha256": "8063f059bc48dc305fbc20f10c8d4aea1868326678542e2e1471b2203d555aa8",
+        "entries": 1,
+        "headwords": 1,
+        "translations": 1
+      },
+      "src/N_rusolo.xml": {
+        "bytes": 3649911,
+        "sha256": "1626421c85feb71da2f621b11c2d5cc0a61b53a78069806691db11ab2ce0f845",
+        "entries": 7973,
+        "headwords": 7973,
+        "translations": 16497
+      },
+      "src/Num_rusolo.xml": {
+        "bytes": 6362,
+        "sha256": "7a3d6c9dc2eb2dd9df079573deba59aa9a98d87da3a5d2b6560eca08888da294",
+        "entries": 21,
+        "headwords": 21,
+        "translations": 21
+      },
+      "src/Pcle_rusolo.xml": {
+        "bytes": 11764,
+        "sha256": "4c67e0eadccf45bfcc1b5544e67e308eb45b27a6982e670ae7e8431b0df16b91",
+        "entries": 12,
+        "headwords": 12,
+        "translations": 31
+      },
+      "src/Pr_rusolo.xml": {
+        "bytes": 19923,
+        "sha256": "2b5ad70c7ee7328ba84ad4be1b5a76443a4b9e05a3160d92afbf8a31aa08a8ca",
+        "entries": 9,
+        "headwords": 9,
+        "translations": 51
+      },
+      "src/Pron_rusolo.xml": {
+        "bytes": 18647,
+        "sha256": "8b635545dd1a10ae9a963cdc4331d9c220aeb337c3fb4e4db09f9eb415db6dba",
+        "entries": 18,
+        "headwords": 18,
+        "translations": 37
+      },
+      "src/V_rusolo.xml": {
+        "bytes": 3194871,
+        "sha256": "496bca4c5b9cb9c768ba8c0a665340b43718e63166c803cae6f4f7d41cb19e3f",
+        "entries": 4926,
+        "headwords": 4926,
+        "translations": 12103
+      }
+    },
+    "unindexed_xml": [
+      "inc/misc_incoming_rusolo.xml"
+    ],
+    "malformed": [],
+    "embedded_notices": [],
+    "license": "CC BY 4.0"
+  },
+  {
+    "name": "dict-rus-sjd",
+    "revision": "60962eabf61186de34a29b70f5b7f0f52d2cc472",
+    "bytes": 45657,
+    "sha256": "b5af472eabdd338046ac1c54235726e03137311dc6ad350da4bfd8e9b1231cf6",
+    "notices": {
+      "LICENSE": {
+        "sha256": "9ba9550ad48438d0836ddab3da480b3b69ffa0aac7b7878b5a0039e7ab429411",
+        "bytes": 18657
+      },
+      "README.md": {
+        "sha256": "64ba1e1eef400bacb889089839c640b320b94ef9ba2cc0606e453c07504667b9",
+        "bytes": 498
+      }
+    },
+    "files": {
+      "rus.xml": {
+        "bytes": 39891,
+        "sha256": "c6e9a4f858a6dbedde66e8a5bc5ea7d773e989858751e867c0ecbe9664c7ca67",
+        "entries": 162,
+        "headwords": 162,
+        "translations": 226
+      },
+      "rusckt_a.xml": {
+        "bytes": 6040,
+        "sha256": "c261027cb959712d9a666ec1f2fdc469872b065e1bc287a14513cee813ca8da7",
+        "entries": 26,
+        "headwords": 26,
+        "translations": 26
+      },
+      "rusykg.xml": {
+        "bytes": 143088,
+        "sha256": "94444fdbc1dde1ae5c15b829aa9f209b70e0d4bedcc6756485edc6ec1b36f95a",
+        "entries": 761,
+        "headwords": 761,
+        "translations": 896
+      },
+      "src/gtdict_russjd.xml": {
+        "bytes": 220639,
+        "sha256": "d688c5f88bf34e734bfefaa32cd5beb50e382ae73aaef9769af6d45dcb4cbc54",
+        "entries": 833,
+        "headwords": 833,
+        "translations": 1287
+      }
+    },
+    "unindexed_xml": [],
+    "malformed": [],
+    "embedded_notices": [],
+    "license": "CC BY 4.0"
+  },
+  {
+    "name": "dict-rus-sjt",
+    "revision": "cc1ac9e6668eafc82f517fb91a49836cca0c85fa",
+    "bytes": 10113,
+    "sha256": "f81f427f0e3e3025bc86b0d260f423c5dc4f4cb37f20e1ad270e3245b3d26d9e",
+    "notices": {
+      "LICENSE": {
+        "sha256": "9ba9550ad48438d0836ddab3da480b3b69ffa0aac7b7878b5a0039e7ab429411",
+        "bytes": 18657
+      },
+      "README.md": {
+        "sha256": "b5da4b3010ced12bfe952367f1d899ecc80fcbf957b65c6f593d108bad8decb4",
+        "bytes": 495
+      }
+    },
+    "files": {
+      "src/gtdict_russjt.xml": {
+        "bytes": 18067,
+        "sha256": "7bc9fda460ebfb8054b60628318c5020a47bc4bd2853d2751c4c617563a4b206",
+        "entries": 91,
+        "headwords": 91,
+        "translations": 91
+      }
+    },
+    "unindexed_xml": [],
+    "malformed": [],
+    "embedded_notices": [],
+    "license": "CC BY 4.0"
+  },
+  {
+    "name": "dict-rus-sms",
+    "revision": "593cf7f70ab1b8a52df3e366b5afaf8aad7986ad",
+    "bytes": 139253,
+    "sha256": "16a7777f72438e3e0281b44429a05ed02070b046572c578088bb8e72894ce5b3",
+    "notices": {
+      "LICENSE": {
+        "sha256": "9ba9550ad48438d0836ddab3da480b3b69ffa0aac7b7878b5a0039e7ab429411",
+        "bytes": 18657
+      },
+      "README.md": {
+        "sha256": "04ac88bed997627b70c785a7b65c0aedd0229d8b94f530d922d7ae0ff71546bd",
+        "bytes": 497
+      }
+    },
+    "files": {
+      "src/A_russms.xml": {
+        "bytes": 121836,
+        "sha256": "e54732df0c67e8053c5d99e3b7289633c25c11f6ed33c3a0e11d374ce0e5e565",
+        "entries": 669,
+        "headwords": 668,
+        "translations": 842
+      },
+      "src/Adp_russms.xml": {
+        "bytes": 15200,
+        "sha256": "881ba7af7daec19a31aa4689aec9a2a9ebceb890441823a8e47c3042b0ae788b",
+        "entries": 77,
+        "headwords": 77,
+        "translations": 86
+      },
+      "src/Adv_russms.xml": {
+        "bytes": 88101,
+        "sha256": "5672972d1b68e240e23bf85ea4cc71ff953ff9144d76d9494d104402871adf74",
+        "entries": 502,
+        "headwords": 501,
+        "translations": 562
+      },
+      "src/CC_russms.xml": {
+        "bytes": 5817,
+        "sha256": "c6a2aa9c9897a2b74c3c7c4e8147ea786f23fb4608cdc740070ba8b38559fa7e",
+        "entries": 24,
+        "headwords": 24,
+        "translations": 24
+      },
+      "src/CS_russms.xml": {
+        "bytes": 7786,
+        "sha256": "60fa5b7412ac0d6f2ca28c32765dfb9e86fac0380bfeca6ff31b8167e855fdcf",
+        "entries": 36,
+        "headwords": 36,
+        "translations": 36
+      },
+      "src/Det_russms.xml": {
+        "bytes": 11717,
+        "sha256": "2ed6747a74f7078e84d18511d00f5cf242e79477abd3f142e64507a0d1f391c2",
+        "entries": 58,
+        "headwords": 58,
+        "translations": 58
+      },
+      "src/Interj_russms.xml": {
+        "bytes": 6960,
+        "sha256": "a4a29e0f7c2d1bbaa3df3538ebc5ddcde10e812305258b6de7c1cb0517c99dd1",
+        "entries": 33,
+        "headwords": 33,
+        "translations": 33
+      },
+      "src/MWE_russms.xml": {
+        "bytes": 1718,
+        "sha256": "93afdda6de449051a21937c3139fcb68ce0278962200b3e68eeeec939d6cb136",
+        "entries": 2,
+        "headwords": 2,
+        "translations": 2
+      },
+      "src/N_Prop_russms.xml": {
+        "bytes": 20100,
+        "sha256": "e4da6afb30155cde4a4aa049fc8c5911d671f89071fb7a0f92966e2166dff3c4",
+        "entries": 91,
+        "headwords": 91,
+        "translations": 96
+      },
+      "src/N_russms.xml": {
+        "bytes": 644482,
+        "sha256": "534720df74b33cb06a6008e37059579d8c3edac80661d68b4857a0231c50b205",
+        "entries": 3735,
+        "headwords": 3734,
+        "translations": 3927
+      },
+      "src/Num_russms.xml": {
+        "bytes": 10109,
+        "sha256": "bce3c66cc911d37a8a8102dc21435b292274edea6c42038b5b229f0d863e9e0c",
+        "entries": 44,
+        "headwords": 44,
+        "translations": 49
+      },
+      "src/Pcle_russms.xml": {
+        "bytes": 4769,
+        "sha256": "5f73a9f0e5facad875f9e091cac0e38db1a60f1b1557ca86fbaeda66c6ef43c9",
+        "entries": 18,
+        "headwords": 18,
+        "translations": 18
+      },
+      "src/Prefix_russms.xml": {
+        "bytes": 3434,
+        "sha256": "0993e13780de6ca755fecfa29557ee4668ec52ccc7e9a7fd53b8711bc3937289",
+        "entries": 14,
+        "headwords": 14,
+        "translations": 14
+      },
+      "src/Pron_russms.xml": {
+        "bytes": 14137,
+        "sha256": "b068cf31c960815abbf51b58edc62b5fd266610d14b043b5c5d015bef7090a98",
+        "entries": 73,
+        "headwords": 73,
+        "translations": 79
+      },
+      "src/Suf_russms.xml": {
+        "bytes": 1636,
+        "sha256": "023e3c8591f2aae71f81601cdf885fb86e25221200cef0f42ec54ab695fc9273",
+        "entries": 2,
+        "headwords": 2,
+        "translations": 2
+      },
+      "src/V_Copula_russms.xml": {
+        "bytes": 1862,
+        "sha256": "47188096c5fd13e8ea780efa8fefcc21a255d4e20efc98bd90be36a2e64d423c",
+        "entries": 3,
+        "headwords": 3,
+        "translations": 5
+      },
+      "src/V_Ger_russms.xml": {
+        "bytes": 2957,
+        "sha256": "0f87185b48965fa5bf20377c7fd816aa4f1bdb5c88b873339414b660cdb721bd",
+        "entries": 11,
+        "headwords": 11,
+        "translations": 11
+      },
+      "src/V_Neg_russms.xml": {
+        "bytes": 2343,
+        "sha256": "bc68e54594f5161fc062711909b1123f36a48f91f9d4abcef5383a502c33dd6e",
+        "entries": 6,
+        "headwords": 6,
+        "translations": 6
+      },
+      "src/V_russms.xml": {
+        "bytes": 385859,
+        "sha256": "232f58a4808b853bd0105c6ab6b0aee5b8a2753f224704ab1b0ca4981ff11a93",
+        "entries": 2182,
+        "headwords": 2182,
+        "translations": 2427
+      }
+    },
+    "unindexed_xml": [],
+    "malformed": [],
+    "embedded_notices": [
+      "This code is made available under a Creative Commons Attribution license http://creativecommons.org/licenses/by/3.0/no/deed.en. You are free to copy, distribute and adapt the work, as long as you always give proper attribution using the attribution text below. For the full license text, see the link above."
+    ],
+    "license": "CC BY 4.0"
+  },
+  {
+    "name": "dict-rus-vot",
+    "revision": "94aa35bc75c362a972752fb616d383128af4c2ac",
+    "bytes": 22096,
+    "sha256": "fa77f530c7319a638b7ab9ea315da124d331c8a3e06847f69c3d65e44ad33d33",
+    "notices": {
+      "LICENSE": {
+        "sha256": "9ba9550ad48438d0836ddab3da480b3b69ffa0aac7b7878b5a0039e7ab429411",
+        "bytes": 18657
+      },
+      "README.md": {
+        "sha256": "2f1028d3713349112b8c8d4a4832a18eb692f3ff64e36cb51f2fd088a09096b3",
+        "bytes": 491
+      }
+    },
+    "files": {
+      "src/A_rusvot.xml": {
+        "bytes": 18608,
+        "sha256": "31ccdb48aeb64af3a99ecc14a91499ae1e1a4ed71e536c662f02b6dee741e804",
+        "entries": 106,
+        "headwords": 106,
+        "translations": 112
+      },
+      "src/Adv_rusvot.xml": {
+        "bytes": 15816,
+        "sha256": "af8bba98e6869a51c9539d5c92abb0c04049196a10d37a43324f42608b7d85e6",
+        "entries": 87,
+        "headwords": 87,
+        "translations": 102
+      },
+      "src/CC_rusvot.xml": {
+        "bytes": 591,
+        "sha256": "e2af42e098337ebefe73eea8504c2b021672b01210b79c612e5377105ac867dc",
+        "entries": 3,
+        "headwords": 3,
+        "translations": 3
+      },
+      "src/CS_rusvot.xml": {
+        "bytes": 446,
+        "sha256": "a7509c69020eadf7ec1e032989b5abd0ee0efc66eb850c3381d8fea9b81dba35",
+        "entries": 2,
+        "headwords": 2,
+        "translations": 2
+      },
+      "src/Det_rusvot.xml": {
+        "bytes": 1695,
+        "sha256": "f71ca0075d7c5fcfaeda59e72ba6c52a289565ee644f8e7c046643f23f0c4b56",
+        "entries": 9,
+        "headwords": 9,
+        "translations": 9
+      },
+      "src/Interj_rusvot.xml": {
+        "bytes": 1044,
+        "sha256": "c2c44bd7031a35165691c6a5e9e876e264f6c9ce4e9dd9fc79e93165e488804a",
+        "entries": 5,
+        "headwords": 5,
+        "translations": 5
+      },
+      "src/N_Prop_rusvot.xml": {
+        "bytes": 1207,
+        "sha256": "be8e33d6e4c5855719b68e58eb39c32f93999fa6117d402a76b16560ed6a7e91",
+        "entries": 6,
+        "headwords": 6,
+        "translations": 6
+      },
+      "src/N_rusvot.xml": {
+        "bytes": 89272,
+        "sha256": "ac7f9b5df7464a1edfb81f68cbb651f1670637c11f7981dc9b70fa6bd870fde5",
+        "entries": 519,
+        "headwords": 519,
+        "translations": 538
+      },
+      "src/Num_rusvot.xml": {
+        "bytes": 2359,
+        "sha256": "586d8e64c24cb4397da9198553544521bc6784f5271618b48b404e0b30f4fa7d",
+        "entries": 13,
+        "headwords": 13,
+        "translations": 13
+      },
+      "src/Pr_rusvot.xml": {
+        "bytes": 4230,
+        "sha256": "09abc110e7c5324123e78c38f7d4f33489e96a0580eb92b356fb89a540fa15a8",
+        "entries": 23,
+        "headwords": 23,
+        "translations": 30
+      },
+      "src/Pron_rusvot.xml": {
+        "bytes": 5065,
+        "sha256": "e7ae78d8ae515ee6941696033d1f687aa01b82110c2b92acdc27dc384108e811",
+        "entries": 29,
+        "headwords": 29,
+        "translations": 30
+      },
+      "src/V_rusvot.xml": {
+        "bytes": 32033,
+        "sha256": "18f81ac861e47baf3b464b32699e4fcecc73837a58e0ad9d6257c2c82ab275f4",
+        "entries": 182,
+        "headwords": 182,
+        "translations": 193
+      }
+    },
+    "unindexed_xml": [],
+    "malformed": [],
+    "embedded_notices": [],
+    "license": "CC BY 4.0"
+  },
+  {
+    "name": "dict-sjd-mul",
+    "revision": "1923a5869874a38133389aa47fcebcd8cecb4e9c",
+    "bytes": 959748,
+    "sha256": "8a1b669ab4ad43ca4c02814b35e6dfa76ad4ff7afab47e602fd819d731f7436d",
+    "notices": {
+      "LICENSE": {
+        "sha256": "e6bc9e9c474700b708f568bac9e5a8a9bcb2b1dad53442f5ba449fcb848b8e76",
+        "bytes": 19467
+      },
+      "README.md": {
+        "sha256": "621c4af7decb6b9cdb41ec10d12b17054dd8b09c1038b0b2aab075bc3c6cb9dc",
+        "bytes": 509
+      }
+    },
+    "files": {
+      "sjd2x-aa.xml": {
+        "bytes": 256157,
+        "sha256": "e858f53e990b15244991d66a398e4ee22222fa85dca7908c05df0c58a4c3fcea",
+        "entries": 393,
+        "headwords": 393,
+        "translations": 622
+      },
+      "sjd2x-ch.xml": {
+        "bytes": 10351,
+        "sha256": "097af8aa4853b2e201dd695c49bd105c3c28bc1a451ffebaacbb66faca1bbae5",
+        "entries": 5,
+        "headwords": 5,
+        "translations": 18
+      },
+      "sjd2x-dd.xml": {
+        "bytes": 17613,
+        "sha256": "22bae944c259c6ac20c9bca6c019c4f4327d4ad839a4fcdef9520d354a46188d",
+        "entries": 34,
+        "headwords": 34,
+        "translations": 32
+      },
+      "sjd2x-e1.xml": {
+        "bytes": 261997,
+        "sha256": "9df5a02b0c2bc5fce939f257f41adb07e5e7954f5e7acba26bbe688196831316",
+        "entries": 558,
+        "headwords": 558,
+        "translations": 563
+      },
+      "sjd2x-e2.xml": {
+        "bytes": 3975,
+        "sha256": "4f40955179dcd01eaa16195a3a7f36f0f3c00c1d9e2ecff69e68c77d0e7bd377",
+        "entries": 2,
+        "headwords": 2,
+        "translations": 5
+      },
+      "sjd2x-ff.xml": {
+        "bytes": 4272,
+        "sha256": "4f65fc9f78f0912b1b41c64758970fea30befe8ee87c642343db6e0b5aea0927",
+        "entries": 2,
+        "headwords": 2,
+        "translations": 3
+      },
+      "sjd2x-gg.xml": {
+        "bytes": 50162,
+        "sha256": "9b0e07cc71daae18b03f56b7035a4d25bfbaf85e1fbb283fe081f283374b63c7",
+        "entries": 73,
+        "headwords": 73,
+        "translations": 94
+      },
+      "sjd2x-idiom.xml": {
+        "bytes": 6599,
+        "sha256": "1122391acfd7aa9dd77865a6e83271ea5b77e9ef03aec4c374a1e5cf9e26c761",
+        "entries": 15,
+        "headwords": 15,
+        "translations": 20
+      },
+      "sjd2x-ii.xml": {
+        "bytes": 23701,
+        "sha256": "5818fc08f3fc0d1c38ae0957e8b55c9a5fda3fe5c116e627cb5e29adc9bb9c22",
+        "entries": 50,
+        "headwords": 50,
+        "translations": 43
+      },
+      "sjd2x-ja.xml": {
+        "bytes": 2957,
+        "sha256": "bd17619a7eaad8b850577b9a49bad6f0c17bb78a542d0bd03a79470b03dd87ef",
+        "entries": 2,
+        "headwords": 2,
+        "translations": 2
+      },
+      "sjd2x-kk.xml": {
+        "bytes": 347039,
+        "sha256": "db823494355b8c7fb0c473c9f7cb888dfc20dcbb490e09b402741eab04ed3bf8",
+        "entries": 1368,
+        "headwords": 1368,
+        "translations": 846
+      },
+      "sjd2x-ll.xml": {
+        "bytes": 8916,
+        "sha256": "30e6ac151c2b954b282e6e6ef1fc7bf1b8b6c58350d583bc5884309848ecbff6",
+        "entries": 15,
+        "headwords": 15,
+        "translations": 21
+      },
+      "sjd2x-mm.xml": {
+        "bytes": 39428,
+        "sha256": "a28b8393c2e8e4fd13d1dfc4329ae476b20c39e982582e6e9f337e74642a199e",
+        "entries": 12,
+        "headwords": 12,
+        "translations": 61
+      },
+      "sjd2x-nn.xml": {
+        "bytes": 1152,
+        "sha256": "745c8b222d33383dd82e4cf831bb9f19b4eff3a738dbd8ff17b1fe99a89ceb3a",
+        "entries": 1,
+        "headwords": 1,
+        "translations": 1
+      },
+      "sjd2x-oo.xml": {
+        "bytes": 17998,
+        "sha256": "9e87f10e5d7e42c269be048ce128279cc6a4513f738cd94d539b6f8db6c7ad79",
+        "entries": 37,
+        "headwords": 37,
+        "translations": 52
+      },
+      "sjd2x-pp.xml": {
+        "bytes": 17697,
+        "sha256": "88f0cd9a68815855e8a835ff9fb36e48455466a1625088bea2032a474ba94338",
+        "entries": 10,
+        "headwords": 10,
+        "translations": 19
+      },
+      "sjd2x-rr.xml": {
+        "bytes": 14778,
+        "sha256": "23c48ae41c06b79958d58e4225b98cb5d8fc9e83ab35807c835bfba87e2782b6",
+        "entries": 8,
+        "headwords": 8,
+        "translations": 14
+      },
+      "sjd2x-sh.xml": {
+        "bytes": 4808,
+        "sha256": "6e477aa667175dc1a5a34d7c165ef096df9d7ca49f5ff535bb421a29d0aa0049",
+        "entries": 3,
+        "headwords": 3,
+        "translations": 9
+      },
+      "sjd2x-ss.xml": {
+        "bytes": 5904,
+        "sha256": "77462c1b519f723b95938640982d02aedb96ab1cf7d364411371e2bcd70a1420",
+        "entries": 6,
+        "headwords": 6,
+        "translations": 11
+      },
+      "sjd2x-tt.xml": {
+        "bytes": 34685,
+        "sha256": "f5730a9575186799c27c03588810b4b99e3947840f86a66d726f3d3db5909003",
+        "entries": 26,
+        "headwords": 26,
+        "translations": 54
+      },
+      "sjd2x-vv.xml": {
+        "bytes": 1121907,
+        "sha256": "47ce1408ff75cad6942907c232b9067f5a45488c91888729fba1b0a5a15a89af",
+        "entries": 1781,
+        "headwords": 1780,
+        "translations": 2329
+      },
+      "sjd2x-xx.xml": {
+        "bytes": 1968,
+        "sha256": "086ce9526f9112705d9f3b50cda1920c3ad903eb4dda7a7579c09c42a64323de",
+        "entries": 1,
+        "headwords": 1,
+        "translations": 4
+      },
+      "sjd2x-yy.xml": {
+        "bytes": 2426,
+        "sha256": "3c7d89db686908852f26b890663a2446d7b8246876db8c6d9614547db88a14a2",
+        "entries": 1,
+        "headwords": 1,
+        "translations": 1
+      },
+      "sjd2x-zh.xml": {
+        "bytes": 21561,
+        "sha256": "dc96d55a7142cf8044f7ead647dc4279cbb65e1bbf6cceb67f451ce816ffbc27",
+        "entries": 24,
+        "headwords": 24,
+        "translations": 37
+      },
+      "src/sjd2x-Suf.xml": {
+        "bytes": 12316,
+        "sha256": "c43bfba128ed6c7ba0986cb7466f3a25ebe8ec3d354001dcdfd787e9c25d9b8e",
+        "entries": 27,
+        "headwords": 27,
+        "translations": 0
+      },
+      "src/sjd2x-bb.xml": {
+        "bytes": 69126,
+        "sha256": "f9bdbe1f758b3ca6f25e1a3c82c4fc7ec177f842f152915bf3834fc950095b07",
+        "entries": 74,
+        "headwords": 74,
+        "translations": 107
+      }
+    },
+    "unindexed_xml": [
+      "inc/kurutch1985_sjdrus.xml",
+      "inc/sjd2x-incoming-MWE.xml",
+      "inc/sjd2x-incoming.xml"
+    ],
+    "malformed": [],
+    "embedded_notices": [
+      "This code is made available under a Creative Commons Attribution license http://creativecommons.org/licenses/by/3.0/no/deed.en. You are free to copy, distribute and adapt the work, as long as you always giveproper attribution using the attribution text below. For the full license text, see the link above."
+    ],
+    "license": "CC BY 3.0"
+  },
+  {
+    "name": "dict-sjd-rus",
+    "revision": "37267ecf690924dd3320533c6c2b8f91ca9ccbe2",
+    "bytes": 3683723,
+    "sha256": "b58b3df51ab2801d8ec68e26ac51b5835a232c7c8a83cba91270f4ab0c01c964",
+    "notices": {
+      "LICENSE": {
+        "sha256": "e6bc9e9c474700b708f568bac9e5a8a9bcb2b1dad53442f5ba449fcb848b8e76",
+        "bytes": 19467
+      },
+      "README.md": {
+        "sha256": "4251cb40937ef56b907ed041b92993c9b9395a8780bf6dc6300ce782f3b29946",
+        "bytes": 498
+      }
+    },
+    "files": {
+      "rule2_merging_test.xml": {
+        "bytes": 10836,
+        "sha256": "bfc5a16a60829ae8e2b9d95fe0a0194a0f4015084f51201acb96e26309a5d686",
+        "entries": 24,
+        "headwords": 24,
+        "translations": 25
+      },
+      "src/01_interim_kurutch1985_sjdrus.xml": {
+        "bytes": 7088838,
+        "sha256": "cc1ebf1308d26c5b3d9f57ef903968489f8a6e35a933a4655bd5e4782fae364a",
+        "entries": 13273,
+        "headwords": 13273,
+        "translations": 19951
+      },
+      "src/02_sm-unified_kurutch1985_sjdrus.xml": {
+        "bytes": 5648237,
+        "sha256": "c8a8e4c2b60c37537dd8eb98138c70df41965e97797967aaeec88875324a2171",
+        "entries": 7616,
+        "headwords": 7616,
+        "translations": 14294
+      },
+      "src/03_aspect_kurutch1985_sjdrus.xml": {
+        "bytes": 5653417,
+        "sha256": "363f7d10ea703df64ef62dccaacecdf26594dc3e75eeab21715b5e42c6484d2b",
+        "entries": 7616,
+        "headwords": 7616,
+        "translations": 14294
+      },
+      "src/04_gender-number_kurutch1985_sjdrus.xml": {
+        "bytes": 5654118,
+        "sha256": "0ce19ebec46b2526571938b037fc19c90d9191d95f3492468401817dd0b2bceb",
+        "entries": 7616,
+        "headwords": 7616,
+        "translations": 14293
+      },
+      "src/gtdict_sjdrus.xml": {
+        "bytes": 592862,
+        "sha256": "568dc30adc0cdb03e11e000eb340b1da3e343278beb8ee90728655c1822bb17c",
+        "entries": 1998,
+        "headwords": 1997,
+        "translations": 1832
+      }
+    },
+    "unindexed_xml": [
+      "inc/kurutch/kurutch1985_1-1000.xml",
+      "inc/kurutch/kurutch1985_1001-2000.xml",
+      "inc/kurutch/kurutch1985_2001-3000.xml",
+      "inc/kurutch/kurutch1985_3001-4000.xml",
+      "inc/kurutch/kurutch1985_4001-5000.xml",
+      "inc/kurutch/kurutch1985_5001-6000.xml",
+      "inc/kurutch/kurutch1985_6001-7000.xml",
+      "inc/kurutch/kurutch1985_7001-7846.xml",
+      "inc/sjdrus_rdk_unicode.xml",
+      "inc/sjdrus_testDict.xml",
+      "sorting/sjd_letters.xml"
+    ],
+    "malformed": [],
+    "embedded_notices": [
+      "This code is made available under a Creative Commons Attribution license http://creativecommons.org/licenses/by/3.0/no/deed.en. You are free to copy, distribute and adapt the work, as long as you always give proper attribution using the attribution text below. For the full license text, see the link above."
+    ],
+    "license": "CC BY 3.0"
+  },
+  {
+    "name": "dict-sjd-sjt",
+    "revision": "5457bd70364ff7c68f7954c74c158e0add387825",
+    "bytes": 10004,
+    "sha256": "63abf501f5cfdf9556cebf3c687bb228832bf902c7bbe0558cca2165c6c93d6b",
+    "notices": {
+      "LICENSE": {
+        "sha256": "9ba9550ad48438d0836ddab3da480b3b69ffa0aac7b7878b5a0039e7ab429411",
+        "bytes": 18657
+      },
+      "README.md": {
+        "sha256": "759618eaa3c79021bce2cf72e57cc9ace5e44fa42737ab694d1cc3c75875d30b",
+        "bytes": 500
+      }
+    },
+    "files": {
+      "src/gtdict_sjdsjt.xml": {
+        "bytes": 16767,
+        "sha256": "77a5aa189aba007c2ef37403c4728ed505ab639587d94fe567a105f67ac78c64",
+        "entries": 84,
+        "headwords": 84,
+        "translations": 84
+      }
+    },
+    "unindexed_xml": [],
+    "malformed": [],
+    "embedded_notices": [],
+    "license": "CC BY 4.0"
+  },
+  {
+    "name": "dict-sje-mul",
+    "revision": "c4d70b3e02db61afe7f078004a430c05d6c623be",
+    "bytes": 187496,
+    "sha256": "90cd2893beb59f5212c05a51fc3de0bbc09deee853ab3c53f960fe7d1a5aaa1e",
+    "notices": {
+      "LICENSE": {
+        "sha256": "e6bc9e9c474700b708f568bac9e5a8a9bcb2b1dad53442f5ba449fcb848b8e76",
+        "bytes": 19467
+      },
+      "README.md": {
+        "sha256": "1626c308ff3e4ca3fac706e6d210b221b9edb3d77a45fb83b64b4b8435f7ce40",
+        "bytes": 507
+      }
+    },
+    "files": {
+      "src/A_sjemul.xml": {
+        "bytes": 44410,
+        "sha256": "3593a372174acec2cd2603dca9b509cfdd973c49e93ed131f7080745b07efb13",
+        "entries": 204,
+        "headwords": 204,
+        "translations": 592
+      },
+      "src/N_sjemul.xml": {
+        "bytes": 591769,
+        "sha256": "b9473005ddfa9eced310da5cd2977ac891c1d0157b914ac92a04b2b54d1c38e3",
+        "entries": 2748,
+        "headwords": 2748,
+        "translations": 7994
+      },
+      "src/V_sjemul.xml": {
+        "bytes": 415323,
+        "sha256": "97db31d89585a07e9543acc2077af649d210f48cd9ab6ae141181dce51c1aabf",
+        "entries": 1856,
+        "headwords": 1856,
+        "translations": 5385
+      },
+      "src/properN_sjemul.xml": {
+        "bytes": 35449,
+        "sha256": "77a3cf9f63a056cdf4633b8d76d40156608c05e3bfbc645a4657c61ae7d8fb9a",
+        "entries": 166,
+        "headwords": 166,
+        "translations": 251
+      }
+    },
+    "unindexed_xml": [],
+    "malformed": [],
+    "embedded_notices": [
+      "This code is made available under a Creative Commons Attribution license http://creativecommons.org/licenses/by/3.0/no/deed.en. You are free to copy, distribute and adapt the work, as long as you always give proper attribution using the attribution text below. For the full license text, see the link above."
+    ],
+    "license": "CC BY 3.0"
+  }
+]
