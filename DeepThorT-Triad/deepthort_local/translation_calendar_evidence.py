@@ -68,6 +68,11 @@ def mentions(text,code):
 
 def source_code(receipt):
     if not isinstance(receipt,dict):return None
+    explicit=receipt.get('source_language')
+    candidates=receipt.get('source_language_candidates') or ()
+    if explicit and isinstance(explicit,str) and not isinstance(candidates,str):
+        if not candidates or set(candidates)=={explicit}:return explicit
+        return None
     pair=receipt.get('pair','')
     if pair in ('indic-specialist','multilingual','hymt3','translategemma'):
         evidence=receipt.get('source_language_candidates')
@@ -412,6 +417,20 @@ def _normalize_relative_clocks(source,code):
     for a,b,value in sorted(set(replacements),reverse=True):
         source=source[:a]+value+source[b:]
     return source
+
+def compact_clock_hint(source,code):
+    """Prioritize independently parsed clock values before long reference hints.
+
+    Only use the same conservative normalization as specialist inference.
+    Original wording remains authoritative; no AM/PM is guessed.
+    """
+    if code not in ('af','lt','sw','th') or not isinstance(source,str):return ''
+    normalized=normalize_specialist_source(source,code,'en')
+    if normalized==source:return ''
+    return ('Source-only clock notation (same source, explicit temporal expressions '
+            'normalized; not a candidate translation): '+json.dumps(normalized,ensure_ascii=False)+
+            '. Preserve the stated temporal relation and clock value. Do not invent AM/PM. ')
+
 
 def clock_relation_conflicts(source,draft,language,receipt):
     """Reject explicit contradictory clock values/relations, not paraphrases."""

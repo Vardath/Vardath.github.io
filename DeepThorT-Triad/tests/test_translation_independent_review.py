@@ -52,6 +52,19 @@ class IndependentTranslationReview(unittest.TestCase):
         self.assertEqual(b._source_grammar_name_filter('Aliuza ni rafiki yangu.','Aliuza is my friend.',['Aliuza'],{'source_language':'sw'}),['Aliuza'])
         self.assertIsNone(b._source_grammar_name_filter('This morning.','Pagi ini.',None,en))
 
+    def test_clock_prepositions_and_priority_evidence_on_unseen_source(self):
+        lt={'source_language':'lt'}
+        source='Prieš pusę keturių ateik. Po pusės vienuolikos išvyk.'
+        raw='Come before 3:30. Leave after 10:30.'
+        self.assertEqual(b._source_grammar_name_filter(source,raw,['Prieš','Po'],lt),[])
+        self.assertEqual(b._source_grammar_name_filter(source+' Aš sutikau Po.',raw,['Po'],lt),['Po'])
+        self.assertEqual(b._source_grammar_name_filter('Prieš pusę keturių metų.',raw,['Prieš'],lt),['Prieš'])
+        hint=b._lexical_review_hint(source,lt,target='English')
+        self.assertTrue(hint.startswith('Source-only clock notation'))
+        self.assertIn('Prieš 3:30 ateik. Po 10:30 išvyk.',hint)
+        self.assertIn('Po 10:30',b._compact_review_evidence(source,lt,'English'))
+        self.assertNotIn('clock notation',b._lexical_review_hint(source,{'source_language_candidates':['lt','lv']},target='English'))
+
     def test_afrikaans_subject_pronouns_are_not_names(self):
         af={'source_language':'af'}
         self.assertEqual(b._source_grammar_name_filter('Hy kan swem. Sy wil lees.','He can swim. She wants to read.',['Hy','Sy'],af),[])

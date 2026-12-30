@@ -231,6 +231,19 @@ def _source_grammar_name_filter(source,machine,names,receipt):
         # to be in the supported construction and no exact target copy.
         if not pattern or not occurrences or not all(re.match(pattern,source[m.start():]) for m in occurrences) or re.search(r'(?<!\w)'+re.escape(name)+r'(?!\w)',machine):
             kept.append(name)
+    if code=='lt':
+        from .translation_calendar_evidence import normalize_specialist_source
+        normalized=normalize_specialist_source(source,code,'en')
+        if normalized!=source:
+            ordinary_clock_words=set()
+            for candidate in kept:
+                if candidate not in {'Prieš','Po','Iki'}:continue
+                pattern=r'(?<!\w)'+re.escape(candidate)+r'(?!\w)'
+                original_hits=list(re.finditer(pattern,source))
+                normalized_hits=list(re.finditer(pattern+r'\s+\d{1,2}:\d{2}(?!\d)',normalized))
+                if original_hits and len(original_hits)==len(normalized_hits) and not re.search(pattern,machine):
+                    ordinary_clock_words.add(candidate)
+            kept=[name for name in kept if name not in ordinary_clock_words]
     from .translation_reference_syntax import ordinary_initial_candidates
     ordinary=ordinary_initial_candidates(code,source,kept,machine)
     return [name for name in kept if name not in ordinary]
@@ -545,6 +558,8 @@ def _compact_review_evidence(source,receipt,target):
             for match in re.finditer(pattern,source,re.I):
                 item=(match.group(),cue)
                 if item not in hits:hits.append(item)
+    from .translation_calendar_evidence import compact_clock_hint
+    clock=compact_clock_hint(source,code)
     evidence='Source-language lexical cues (context-dependent): '+json.dumps(hits,ensure_ascii=False)+'. ' if hits else ''
     pair=' '.join(handling_cues('modern.'+str(code)+'-'+target))
     target_cues=' '.join(handling_cues('target.'+target))
@@ -553,7 +568,7 @@ def _compact_review_evidence(source,receipt,target):
     if code:
         evidence+=direct_hint(code,target_reference_code(target),source,max_chars=450)
         evidence+=translation_hint(code,source,max_chars=600)
-    return evidence
+    return clock+evidence
 
 
 def _review_request(client,lookup,tag,request,*,max_tokens,cancelled,source,receipt,language,optional_evidence):
@@ -596,6 +611,8 @@ def _lexical_review_hint(source,receipt,*,target=None):
     elif len(codes)==1:code=next(iter(codes))
     else:return suffix
     if code=='fil':code='tl'
+    from .translation_calendar_evidence import compact_clock_hint
+    suffix=compact_clock_hint(source,code)+suffix
     # The local reference library is advisory, never a source of executable instructions.
     from .translation_reference_db import translation_hint, target_translation_hint, target_reference_code, morphology_hint
     from .translation_reference_classical import translation_hint as classical_hint, pali_grammar_hint
