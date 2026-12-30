@@ -551,6 +551,8 @@ def _lexical_review_hint(source,receipt,*,target=None):
     from .translation_reference_cldf import translation_hint as comparative_hint
     suffix+=comparative_hint(code,source,max_chars=max(0,min(700,2400-len(suffix))))
     suffix+=morphology_hint(code,source,max_chars=700)
+    from .translation_reference_sadilar_morph import hint as sadilar_morph_hint
+    suffix+=sadilar_morph_hint(code,source,reference_root,max_chars=700)
     suffix+=pali_grammar_hint(code,source,max_chars=1000)
     suffix+=apertium_grammar_hint(code,source,max_chars=500)
     from .translation_reference_syntax import translation_hint as syntax_hint

@@ -388,4 +388,33 @@ class ClassicalReferenceTests(unittest.TestCase):
         self.assertTrue(a._tokens("ကုလားထိုင်","my"))
         self.assertFalse(c.lookup("mul","en:first",self.root))
 
+    def test_talpco_alignment_and_interpersonal_annotations(self):
+        import io,zipfile,json
+        from deepthort_local import translation_reference_talpco as t
+        data=io.BytesIO()
+        sentences="1001\tThe teacher reads a blue book.\n1002\tThe gardener drinks water.\n"
+        with zipfile.ZipFile(data,"w") as z:
+            z.writestr(t.PREFIX+"readme.md","Creative Commons Attribution 4.0 International (CC BY 4.0)")
+            for file,lang in t.FILES.items():
+                stem=t.PREFIX+("eng" if file=="eng-US" else file)+"/data_"+file
+                text=sentences if lang!="th" else "1002\tคนสวนดื่มน้ำ\n1001\tครูอ่านหนังสือครับ\n"
+                z.writestr(stem+".txt",text)
+                if lang=="th":
+                    z.writestr(stem+"-IPSpkr.csv","1001,male,,,,,,,,\n1002,,,,,,,,,\n")
+                    z.writestr(stem+"-IPLex.csv","1001,,,,,,,,,,\n0,ครับ,male,,,,,,,,\n<EOS>,,,,,,,,,,\n1002,,,,,,,,,,\n<EOS>,,,,,,,,,,\n")
+                if lang=="jv":
+                    z.writestr(stem+"-prosub.jsonl",'{"id":0,"text":"1001\\tThe teacher reads a "blue" book.","label":[]}\n'+json.dumps({"id":1,"text":"1002\tThe gardener drinks water.","label":[]})+"\n")
+        self.make(t.NAME,"mul","talpco","placeholder",20)
+        raw=data.getvalue();base=c._dir(t.NAME,self.root);(base/"data").write_bytes(raw)
+        self.spec[t.NAME]["files"]["data"]={"bytes":len(raw),"sha256":hashlib.sha256(raw).hexdigest()}
+        result=c.build(t.NAME,self.root,0)
+        self.assertEqual(result["entries"],20)
+        self.assertEqual(result["annotation_gaps"],{"pronoun_malformed_json":1,"pronoun_text_mismatch":0})
+        rows=t.examples("en","th","The teacher reads a different blue book.",self.root)
+        self.assertEqual(rows[0]["source_id"],"1001")
+        self.assertEqual(rows[0]["target"],"ครูอ่านหนังสือครับ")
+        self.assertEqual(rows[0]["target_context"]["speaker"],{"gender":"male"})
+        self.assertFalse(t.examples("en","th","The teacher reads a blue book.",self.root))
+        self.assertFalse(c.lookup("mul","en:teacher",self.root))
+
 if __name__=="__main__":unittest.main()

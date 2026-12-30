@@ -1263,5 +1263,426 @@
       "vi": 20105,
       "zh": 20105
     }
+  },
+  "sadilar-morph-nr": {
+    "attribution": "Tanja Gaustad; Centre for Text Technology (North-West University); SADiLaR",
+    "counts": {
+      "SAD-IV.NCHLT_Lemma-Morph-POS.Final_TEST.2026-03-31.nr.txt": 3911,
+      "SAD-IV.NCHLT_Lemma-Morph-POS.Final_TRAIN.2026-03-31.nr.txt": 38427
+    },
+    "documentation": "https://hdl.handle.net/20.500.12185/713",
+    "expected_missing_document_line": 0,
+    "expected_unusable_rows": 0,
+    "files": {
+      "Protocol.SADiLaR.LemmatizationIsiNdebele.Final.2026-03-31.doc": {
+        "bytes": 126976,
+        "sha256": "92f819b23b03c9d1de266ab2744c141860cc5c18dcc678ac93c2161c12fd1261",
+        "url": "https://repo.sadilar.org/server/api/core/bitstreams/252df755-791f-49a5-9380-aeedfbee7641/content"
+      },
+      "Protocol.SADiLaR.PartOfSpeechTaggingIsiNdebele.Final.2026-03-31.docx": {
+        "bytes": 53102,
+        "sha256": "2e976de6ed26a590f12e6aa64548b11c757f1daf5197988925c76e952f6912a9",
+        "url": "https://repo.sadilar.org/server/api/core/bitstreams/87a1da3a-d62b-48cc-a677-18a83b9e0554/content"
+      },
+      "README.SAD-IV.NCHLT_LEMMA-POS_converted.Final.2026-03-31.txt": {
+        "bytes": 5061,
+        "sha256": "9c9dc492a0d739c3e1bd51fd613fcabe282ed1529c013e0d426a787c8989bf3a",
+        "url": "https://repo.sadilar.org/server/api/core/bitstreams/f7c18c51-f9a3-4b9b-9033-4ef4d83a963f/content"
+      },
+      "SAD-IV.NCHLT_Lemma-Morph-POS.Final_TEST.2026-03-31.nr.txt": {
+        "bytes": 220916,
+        "sha256": "95beedac97f2f0f13fb3dba46a50750be6217ed5d6fa4e765d3acc71f4033d2d",
+        "url": "https://repo.sadilar.org/server/api/core/bitstreams/40878d4e-eca4-4e3d-95db-e1afa8016bf9/content"
+      },
+      "SAD-IV.NCHLT_Lemma-Morph-POS.Final_TRAIN.2026-03-31.nr.txt": {
+        "bytes": 2170397,
+        "sha256": "3ecd7299e662b69f2078b7c19df39e0bd6329f4945b1a3c66885952bc795f673",
+        "url": "https://repo.sadilar.org/server/api/core/bitstreams/fbf5df65-69b3-4a12-99a9-fe9b39a2555d/content"
+      }
+    },
+    "format": "sadilar-morph",
+    "language": "nr",
+    "license": "CC BY 4.0",
+    "license_url": "https://creativecommons.org/licenses/by/4.0/",
+    "repo": "CTexT/SADiLaR",
+    "revision": "2026-03-31 7aefad8d-2fd1-4865-86e9-b11b4dcec238"
+  },
+  "sadilar-morph-nso": {
+    "attribution": "Tanja Gaustad; Centre for Text Technology (North-West University); SADiLaR",
+    "counts": {
+      "SAD-IV.NCHLT_Lemma-Morph-POS.Final_TEST.2026-03-31.nso.txt": 7157,
+      "SAD-IV.NCHLT_Lemma-Morph-POS.Final_TRAIN.2026-03-31.nso.txt": 65920
+    },
+    "documentation": "https://hdl.handle.net/20.500.12185/708",
+    "expected_missing_document_line": 18,
+    "expected_unusable_rows": 0,
+    "files": {
+      "Protocol.SADiLaR.LemmatizationSepedi.Final.2026-03-31.doc": {
+        "bytes": 116736,
+        "sha256": "83bfe842f0d24a5daecb4c5522ebbc788316ce9f9f0e842d75fb73c7dab81465",
+        "url": "https://repo.sadilar.org/server/api/core/bitstreams/7548eb99-ebd9-4169-ae4c-2de5ba73d883/content"
+      },
+      "Protocol.SADiLaR.PartOfSpeechTaggingSepedi.Final.2026-03-31.docx": {
+        "bytes": 57327,
+        "sha256": "0d7ab69cd6e6e865be23a584784a03c65408b1b0dafb367bc0318e40fd5cbb2b",
+        "url": "https://repo.sadilar.org/server/api/core/bitstreams/7516f81e-d531-4232-a459-491d7463154f/content"
+      },
+      "README.SAD-IV.NCHLT_LEMMA-POS_converted.Final.2026-03-31.txt": {
+        "bytes": 5061,
+        "sha256": "9c9dc492a0d739c3e1bd51fd613fcabe282ed1529c013e0d426a787c8989bf3a",
+        "url": "https://repo.sadilar.org/server/api/core/bitstreams/9800b4fb-8c2d-403c-8413-93cd4c14a12d/content"
+      },
+      "SAD-IV.NCHLT_Lemma-Morph-POS.Final_TEST.2026-03-31.nso.txt": {
+        "bytes": 247506,
+        "sha256": "221aed1bcedda8192876aa51aead11c2dbae1d49722aa5d69a9f06e824e33e40",
+        "url": "https://repo.sadilar.org/server/api/core/bitstreams/29a5cec2-d816-4a6e-bbc2-5d8815e6ab96/content"
+      },
+      "SAD-IV.NCHLT_Lemma-Morph-POS.Final_TRAIN.2026-03-31.nso.txt": {
+        "bytes": 2293632,
+        "sha256": "ca6b86c8ca41fbc7b8fb419ff91ef2ee60a16e3eb934950b1560fc5495d06cc4",
+        "url": "https://repo.sadilar.org/server/api/core/bitstreams/b7ef0fab-04a7-4388-b6ef-dd46ceee3b5e/content"
+      }
+    },
+    "format": "sadilar-morph",
+    "language": "nso",
+    "license": "CC BY 4.0",
+    "license_url": "https://creativecommons.org/licenses/by/4.0/",
+    "repo": "CTexT/SADiLaR",
+    "revision": "2026-03-31 0f24ba31-c22a-4b66-ac2a-66824c91932f"
+  },
+  "sadilar-morph-ss": {
+    "attribution": "Tanja Gaustad; Centre for Text Technology (North-West University); SADiLaR",
+    "counts": {
+      "SAD-IV.NCHLT_Lemma-Morph-POS.Final_TEST.2026-03-31.ss.txt": 4077,
+      "SAD-IV.NCHLT_Lemma-Morph-POS.Final_TRAIN.2026-03-31.ss.txt": 39486
+    },
+    "documentation": "https://hdl.handle.net/20.500.12185/710",
+    "expected_missing_document_line": 0,
+    "expected_unusable_rows": 0,
+    "files": {
+      "Protocol.SADiLaR.LemmatizationSiswati.Final.2026-03-31.doc": {
+        "bytes": 121344,
+        "sha256": "29f5c47eaf4c3a780599a0279534d3e3ef5bc272f30150a1dfaf56c435b8fe5d",
+        "url": "https://repo.sadilar.org/server/api/core/bitstreams/93eefd7a-0e21-42e4-9b9e-bee3db7e4ae0/content"
+      },
+      "Protocol.SADiLaR.PartOfSpeechTaggingSiswati.Final.2026-03-31.docx": {
+        "bytes": 55498,
+        "sha256": "be9d1cee7bf6c3e2a7d8b634d29801e8ad321ca9c3d0430a5b3219a493346cae",
+        "url": "https://repo.sadilar.org/server/api/core/bitstreams/55360cb8-9424-4c61-a7db-f48674f6c66c/content"
+      },
+      "README.SAD-IV.NCHLT_LEMMA-POS_converted.Final.2026-03-31.txt": {
+        "bytes": 5061,
+        "sha256": "9c9dc492a0d739c3e1bd51fd613fcabe282ed1529c013e0d426a787c8989bf3a",
+        "url": "https://repo.sadilar.org/server/api/core/bitstreams/021c42ac-4d11-466f-a642-0e7d10c636b8/content"
+      },
+      "SAD-IV.NCHLT_Lemma-Morph-POS.Final_TEST.2026-03-31.ss.txt": {
+        "bytes": 220062,
+        "sha256": "81b9d5b54b49e6a57c8b6f0f24ce628dc9d12612b98c57fb63100396e7296543",
+        "url": "https://repo.sadilar.org/server/api/core/bitstreams/12f0ce53-2e09-4bbe-a6ff-b2aa463e44e5/content"
+      },
+      "SAD-IV.NCHLT_Lemma-Morph-POS.Final_TRAIN.2026-03-31.ss.txt": {
+        "bytes": 2107962,
+        "sha256": "d2f58420cc07ca621267441ce243b7a8183869a5dcbb07a647a9b64af27bc481",
+        "url": "https://repo.sadilar.org/server/api/core/bitstreams/33d03f76-256b-4217-82b0-0d6728277db4/content"
+      }
+    },
+    "format": "sadilar-morph",
+    "language": "ss",
+    "license": "CC BY 4.0",
+    "license_url": "https://creativecommons.org/licenses/by/4.0/",
+    "repo": "CTexT/SADiLaR",
+    "revision": "2026-03-31 165fad00-645d-4144-bcb1-d9d7f1b18589"
+  },
+  "sadilar-morph-st": {
+    "attribution": "Tanja Gaustad; Centre for Text Technology (North-West University); SADiLaR",
+    "counts": {
+      "SAD-IV.NCHLT_Lemma-Morph-POS.Final_TEST.2026-03-31.st.txt": 6849,
+      "SAD-IV.NCHLT_Lemma-Morph-POS.Final_TRAIN.2026-03-31.st.txt": 66881
+    },
+    "documentation": "https://hdl.handle.net/20.500.12185/709",
+    "expected_missing_document_line": 0,
+    "expected_unusable_rows": 0,
+    "files": {
+      "Protocol.SADiLaR.LemmatizationSesotho.Final.2026-03-31.doc": {
+        "bytes": 116736,
+        "sha256": "e8783371432475e2070278cecbed00283b24db990a15b0f33b08e184ea2e17a3",
+        "url": "https://repo.sadilar.org/server/api/core/bitstreams/117142da-db86-40f1-ae48-bb4b3c01c66d/content"
+      },
+      "Protocol.SADiLaR.PartOfSpeechTaggingSesotho.Final.2026-03-31.docx": {
+        "bytes": 59868,
+        "sha256": "a130c056a1c8f9030e12d23f625c15a92d53d869cb2ba18553d339a79eac14a6",
+        "url": "https://repo.sadilar.org/server/api/core/bitstreams/5e613471-167f-4fcb-9bdc-09ffb5d82d1f/content"
+      },
+      "README.SAD-IV.NCHLT_LEMMA-POS_converted.Final.2026-03-31.txt": {
+        "bytes": 5061,
+        "sha256": "9c9dc492a0d739c3e1bd51fd613fcabe282ed1529c013e0d426a787c8989bf3a",
+        "url": "https://repo.sadilar.org/server/api/core/bitstreams/f17fdabc-d1c2-4b74-80f2-4730e3998934/content"
+      },
+      "SAD-IV.NCHLT_Lemma-Morph-POS.Final_TEST.2026-03-31.st.txt": {
+        "bytes": 239960,
+        "sha256": "7c9466a302065c4db2e4ad689f448c3e1d4fe855802401995b54e0eca8f7a29f",
+        "url": "https://repo.sadilar.org/server/api/core/bitstreams/e857fe96-53b3-43ba-ad81-e9c36f371c41/content"
+      },
+      "SAD-IV.NCHLT_Lemma-Morph-POS.Final_TRAIN.2026-03-31.st.txt": {
+        "bytes": 2332758,
+        "sha256": "edff6c6168838c02b3e90cd6c10e8508e3c20b36be081e90e99c172d0ef5dcef",
+        "url": "https://repo.sadilar.org/server/api/core/bitstreams/cf199f5d-46bb-4191-8aae-c718deaa2fca/content"
+      }
+    },
+    "format": "sadilar-morph",
+    "language": "st",
+    "license": "CC BY 4.0",
+    "license_url": "https://creativecommons.org/licenses/by/4.0/",
+    "repo": "CTexT/SADiLaR",
+    "revision": "2026-03-31 87fd793b-232b-45ad-82a1-9dcb23d48d83"
+  },
+  "sadilar-morph-tn": {
+    "attribution": "Tanja Gaustad; Centre for Text Technology (North-West University); SADiLaR",
+    "counts": {
+      "SAD-IV.NCHLT_Lemma-Morph-POS.Final_TEST.2026-03-31.tn.txt": 6808,
+      "SAD-IV.NCHLT_Lemma-Morph-POS.Final_TRAIN.2026-03-31.tn.txt": 65802
+    },
+    "documentation": "https://hdl.handle.net/20.500.12185/707",
+    "expected_missing_document_line": 0,
+    "expected_unusable_rows": 0,
+    "files": {
+      "Protocol.SADiLaR.LemmatizationSetswana.Final.2026-03-31.doc": {
+        "bytes": 112640,
+        "sha256": "9183de88208c57096b193bfcf991671343e4c4d09047ce50b110203fa77d5668",
+        "url": "https://repo.sadilar.org/server/api/core/bitstreams/ca623a0b-8fd0-4aad-8680-7734a9590027/content"
+      },
+      "Protocol.SADiLaR.PartOfSpeechTaggingSetswana.Final.2026-03-31.docx": {
+        "bytes": 56815,
+        "sha256": "8e88d9566c44643f920e40baa1706ed19426783a280b0b304524e80be1d45f9b",
+        "url": "https://repo.sadilar.org/server/api/core/bitstreams/5741fcc9-b8cc-451b-b07e-02af1c186524/content"
+      },
+      "README.SAD-IV.NCHLT_LEMMA-POS_converted.Final.2026-03-31.txt": {
+        "bytes": 5061,
+        "sha256": "9c9dc492a0d739c3e1bd51fd613fcabe282ed1529c013e0d426a787c8989bf3a",
+        "url": "https://repo.sadilar.org/server/api/core/bitstreams/44195e65-e2ee-44ac-b462-4739a9315319/content"
+      },
+      "SAD-IV.NCHLT_Lemma-Morph-POS.Final_TEST.2026-03-31.tn.txt": {
+        "bytes": 237717,
+        "sha256": "3bc2798d60948f3a4956bb076ffc8da447992dcfda06ac6adbef9e71eec0c18b",
+        "url": "https://repo.sadilar.org/server/api/core/bitstreams/234c3256-d0c8-4053-8113-b022ee56bfa5/content"
+      },
+      "SAD-IV.NCHLT_Lemma-Morph-POS.Final_TRAIN.2026-03-31.tn.txt": {
+        "bytes": 2296463,
+        "sha256": "6c25e14d313b5dbd0b826ca09e5555475de9f0534b488bdbf8b56f0093f44cc4",
+        "url": "https://repo.sadilar.org/server/api/core/bitstreams/fdadbcc9-3567-4129-b39f-d84644c36027/content"
+      }
+    },
+    "format": "sadilar-morph",
+    "language": "tn",
+    "license": "CC BY 4.0",
+    "license_url": "https://creativecommons.org/licenses/by/4.0/",
+    "repo": "CTexT/SADiLaR",
+    "revision": "2026-03-31 3c3e9eec-86e9-48ac-8ff8-b2482fe4543c"
+  },
+  "sadilar-morph-ts": {
+    "attribution": "Tanja Gaustad; Centre for Text Technology (North-West University); SADiLaR",
+    "counts": {
+      "SAD-IV.NCHLT_Lemma-Morph-POS.Final_TEST.2026-03-31.ts.txt": 6494,
+      "SAD-IV.NCHLT_Lemma-Morph-POS.Final_TRAIN.2026-03-31.ts.txt": 63091
+    },
+    "documentation": "https://hdl.handle.net/20.500.12185/705",
+    "expected_missing_document_line": 0,
+    "expected_unusable_rows": 0,
+    "files": {
+      "Protocol.SADiLaR.LemmatizationXitsonga.Final.2026-03-31.doc": {
+        "bytes": 115712,
+        "sha256": "79e0a80e3a262cdcc4d9bf1ece34636cf43b75d3a0598405a71b537cca6c0af8",
+        "url": "https://repo.sadilar.org/server/api/core/bitstreams/64e5f6ee-2e4c-4778-b4e9-f128fff74d57/content"
+      },
+      "Protocol.SADiLaR.PartOfSpeechTaggingXitsonga.Final.2026-03-31.docx": {
+        "bytes": 58672,
+        "sha256": "0b1bfb7f204aba4f60237fe0ab83ad0e17807dcee4ebabe50421f53826e5a687",
+        "url": "https://repo.sadilar.org/server/api/core/bitstreams/bdcfa318-8a1d-4d85-8a7d-fb4f79acc621/content"
+      },
+      "README.SAD-IV.NCHLT_LEMMA-POS_converted.Final.2026-03-31.txt": {
+        "bytes": 5061,
+        "sha256": "9c9dc492a0d739c3e1bd51fd613fcabe282ed1529c013e0d426a787c8989bf3a",
+        "url": "https://repo.sadilar.org/server/api/core/bitstreams/7af8cd6a-9266-46d1-ad27-1eeb079cd8c1/content"
+      },
+      "SAD-IV.NCHLT_Lemma-Morph-POS.Final_TEST.2026-03-31.ts.txt": {
+        "bytes": 224111,
+        "sha256": "be730912a0b3065d257818332aa5b5fe6ecbc430471c33020260f688daeca592",
+        "url": "https://repo.sadilar.org/server/api/core/bitstreams/bf4dd02c-76fe-4d52-89c7-f497e426636c/content"
+      },
+      "SAD-IV.NCHLT_Lemma-Morph-POS.Final_TRAIN.2026-03-31.ts.txt": {
+        "bytes": 2190624,
+        "sha256": "1e267a0cd938a6f3ea90fa49d4975152cfc065d6dd0d8f3ea5c8a2c0fb886d25",
+        "url": "https://repo.sadilar.org/server/api/core/bitstreams/15402ca0-48e6-4640-9c16-ae660d11175f/content"
+      }
+    },
+    "format": "sadilar-morph",
+    "language": "ts",
+    "license": "CC BY 4.0",
+    "license_url": "https://creativecommons.org/licenses/by/4.0/",
+    "repo": "CTexT/SADiLaR",
+    "revision": "2026-03-31 4f112ef4-90f4-4107-a658-ff199962cde7"
+  },
+  "sadilar-morph-ve": {
+    "attribution": "Tanja Gaustad; Centre for Text Technology (North-West University); SADiLaR",
+    "counts": {
+      "SAD-IV.NCHLT_Lemma-Morph-POS.Final_TEST.2026-03-31.ve.txt": 6676,
+      "SAD-IV.NCHLT_Lemma-Morph-POS.Final_TRAIN.2026-03-31.ve.txt": 59814
+    },
+    "documentation": "https://hdl.handle.net/20.500.12185/706",
+    "expected_missing_document_line": 13,
+    "expected_unusable_rows": 0,
+    "files": {
+      "Protocol.SADiLaR.LemmatizationTshivenda.Final.2026-03-31.doc": {
+        "bytes": 119808,
+        "sha256": "22d4dd20fed0c36bb1c36fd8bd280342ee459a16f7589b5482178ede2043d949",
+        "url": "https://repo.sadilar.org/server/api/core/bitstreams/31ae9610-871f-4545-ae7f-5bac4fecb68c/content"
+      },
+      "Protocol.SADiLaR.PartOfSpeechTaggingTshivenda.Final.2026-03-31.docx": {
+        "bytes": 57907,
+        "sha256": "60a008dd97533819f34c8d5f09095e691e844dbed2c4ec0ad430e9f0fb0bc2ac",
+        "url": "https://repo.sadilar.org/server/api/core/bitstreams/037358a9-6987-4382-8d49-729f17fbda5a/content"
+      },
+      "README.SAD-IV.NCHLT_LEMMA-POS_converted.Final.2026-03-31.txt": {
+        "bytes": 5061,
+        "sha256": "9c9dc492a0d739c3e1bd51fd613fcabe282ed1529c013e0d426a787c8989bf3a",
+        "url": "https://repo.sadilar.org/server/api/core/bitstreams/448f4ec4-f178-4ef3-a864-f3aff15a0bfb/content"
+      },
+      "SAD-IV.NCHLT_Lemma-Morph-POS.Final_TEST.2026-03-31.ve.txt": {
+        "bytes": 230096,
+        "sha256": "afa846023202f47d78673445d6145beb0cb9b5a507fd30a7b649f3fbdea8872e",
+        "url": "https://repo.sadilar.org/server/api/core/bitstreams/9a3473cf-550b-40b8-9b09-24679d813375/content"
+      },
+      "SAD-IV.NCHLT_Lemma-Morph-POS.Final_TRAIN.2026-03-31.ve.txt": {
+        "bytes": 2060303,
+        "sha256": "2fddf1c62f4a88191576c95c610a29a8db546f7a6151661250e8e8dd2b20b679",
+        "url": "https://repo.sadilar.org/server/api/core/bitstreams/5704c168-893e-425a-910d-8e9a6a453ecf/content"
+      }
+    },
+    "format": "sadilar-morph",
+    "language": "ve",
+    "license": "CC BY 4.0",
+    "license_url": "https://creativecommons.org/licenses/by/4.0/",
+    "repo": "CTexT/SADiLaR",
+    "revision": "2026-03-31 f81cd0e9-6d43-40bf-803d-11ea1a2d9221"
+  },
+  "sadilar-morph-xh": {
+    "attribution": "Tanja Gaustad; Centre for Text Technology (North-West University); SADiLaR",
+    "counts": {
+      "SAD-IV.NCHLT_Lemma-Morph-POS.Final_TEST.2026-03-31.xh.txt": 4408,
+      "SAD-IV.NCHLT_Lemma-Morph-POS.Final_TRAIN.2026-03-31.xh.txt": 42049
+    },
+    "documentation": "https://hdl.handle.net/20.500.12185/711",
+    "expected_missing_document_line": 0,
+    "expected_unusable_rows": 1,
+    "files": {
+      "Protocol.SADiLaR.LemmatizationIsiXhosa.Final.2026-03-31.doc": {
+        "bytes": 140288,
+        "sha256": "053662dbfdae4361573b3601ec7f13edfd2abdf35ef2e7e4e354c03fd5166196",
+        "url": "https://repo.sadilar.org/server/api/core/bitstreams/96002b3b-fddf-43b7-bc4d-0e2fac4da05a/content"
+      },
+      "Protocol.SADiLaR.PartOfSpeechTaggingIsiXhosa.Final.2026-03-31.docx": {
+        "bytes": 54355,
+        "sha256": "621b49984fc07acb7da23a7f9a2a7538fdf03c60076322ef567edb96a72078ba",
+        "url": "https://repo.sadilar.org/server/api/core/bitstreams/2a807ebc-8d18-41b6-ab20-11f457e27d6c/content"
+      },
+      "README.SAD-IV.NCHLT_LEMMA-POS_converted.Final.2026-03-31.txt": {
+        "bytes": 5061,
+        "sha256": "9c9dc492a0d739c3e1bd51fd613fcabe282ed1529c013e0d426a787c8989bf3a",
+        "url": "https://repo.sadilar.org/server/api/core/bitstreams/ba40e542-5d82-4651-ad1c-196d478af31a/content"
+      },
+      "SAD-IV.NCHLT_Lemma-Morph-POS.Final_TEST.2026-03-31.xh.txt": {
+        "bytes": 249039,
+        "sha256": "196decab499b2a02bf59d92a5d37f99e273f78c5e02830e2615ee46bb21320ba",
+        "url": "https://repo.sadilar.org/server/api/core/bitstreams/bdab890b-cc6d-454f-ad38-12b1a74c764c/content"
+      },
+      "SAD-IV.NCHLT_Lemma-Morph-POS.Final_TRAIN.2026-03-31.xh.txt": {
+        "bytes": 2392580,
+        "sha256": "ae4e75a7e8fe86cd953a0d96a8ddb43b6743148fe3cdf3058e95edc388a6d9b3",
+        "url": "https://repo.sadilar.org/server/api/core/bitstreams/8361995c-53e3-49e1-9489-bc4b286a3c5d/content"
+      }
+    },
+    "format": "sadilar-morph",
+    "language": "xh",
+    "license": "CC BY 4.0",
+    "license_url": "https://creativecommons.org/licenses/by/4.0/",
+    "repo": "CTexT/SADiLaR",
+    "revision": "2026-03-31 cc42fd87-e823-4f9e-894d-48ef5c22716a"
+  },
+  "sadilar-morph-zu": {
+    "attribution": "Tanja Gaustad; Centre for Text Technology (North-West University); SADiLaR",
+    "counts": {
+      "SAD-IV.NCHLT_Lemma-Morph-POS.Final_TEST.2026-03-31.zu.txt": 4341,
+      "SAD-IV.NCHLT_Lemma-Morph-POS.Final_TRAIN.2026-03-31.zu.txt": 41580
+    },
+    "documentation": "https://hdl.handle.net/20.500.12185/712",
+    "expected_missing_document_line": 0,
+    "expected_unusable_rows": 0,
+    "files": {
+      "Protocol.SADiLaR.LemmatizationIsiZulu.Final.2026-03-31.doc": {
+        "bytes": 130560,
+        "sha256": "32548f32f1b2038637165f72682739253771d6463b3190f55f5292043a89e22d",
+        "url": "https://repo.sadilar.org/server/api/core/bitstreams/b1eefd4e-8898-4123-94de-e03b84bb634e/content"
+      },
+      "Protocol.SADiLaR.PartOfSpeechTaggingIsiZulu.Final.2026-03-31.docx": {
+        "bytes": 54720,
+        "sha256": "dcbb77449f11cf3740d6a5606abab4a8e48265ea7170298fe116212279df085d",
+        "url": "https://repo.sadilar.org/server/api/core/bitstreams/8879b70f-bbd5-46d0-8b17-aed0a491076f/content"
+      },
+      "README.SAD-IV.NCHLT_LEMMA-POS_converted.Final.2026-03-31.txt": {
+        "bytes": 5061,
+        "sha256": "9c9dc492a0d739c3e1bd51fd613fcabe282ed1529c013e0d426a787c8989bf3a",
+        "url": "https://repo.sadilar.org/server/api/core/bitstreams/253deda6-8927-46e1-b238-412fa5990b51/content"
+      },
+      "SAD-IV.NCHLT_Lemma-Morph-POS.Final_TEST.2026-03-31.zu.txt": {
+        "bytes": 239041,
+        "sha256": "cd388a7a6a388724a775df7764379e0c10afe4f52548bf05e943380f40b13599",
+        "url": "https://repo.sadilar.org/server/api/core/bitstreams/d9539828-35eb-4647-9847-f45e62df958d/content"
+      },
+      "SAD-IV.NCHLT_Lemma-Morph-POS.Final_TRAIN.2026-03-31.zu.txt": {
+        "bytes": 2278261,
+        "sha256": "75f44335dfa8ee33cbf389d97da84148bdf80f0d2ebc94f4911d543b47956b81",
+        "url": "https://repo.sadilar.org/server/api/core/bitstreams/adc5969c-01c8-4a92-b818-d63aec63a98f/content"
+      }
+    },
+    "format": "sadilar-morph",
+    "language": "zu",
+    "license": "CC BY 4.0",
+    "license_url": "https://creativecommons.org/licenses/by/4.0/",
+    "repo": "CTexT/SADiLaR",
+    "revision": "2026-03-31 6a64d931-b6d2-4f07-900a-bcd2c7a63670"
+  },
+  "tufs-asian-parallel": {
+    "citation": "Nomoto et al. TUFS Asian Language Parallel Corpus 2018/2019; Lestari and Miyake 2022 Javanese; Nomoto 2022 parallel treebank; full citations and license in archive readme.md; https://github.com/matbahasa/TALPCo",
+    "counts": {
+      "TALPCo-eb47462.zip": 13720
+    },
+    "expected_annotation_gaps": {
+      "pronoun_malformed_json": 26,
+      "pronoun_text_mismatch": 1
+    },
+    "expected_usable_rows": {
+      "en": 1372,
+      "en-us": 1372,
+      "id": 1372,
+      "ja": 1372,
+      "jv": 1372,
+      "ko": 1372,
+      "ms": 1372,
+      "my": 1372,
+      "th": 1372,
+      "vi": 1372
+    },
+    "files": {
+      "TALPCo-eb47462.zip": {
+        "bytes": 1203232,
+        "sha256": "96e743e5864f093ad38e4c2278e5dd3f9b90772d77356f58c4a69df78eff782a"
+      }
+    },
+    "format": "talpco",
+    "index_bytes_estimate": 16000000,
+    "language": "mul",
+    "license": "CC BY 4.0",
+    "repo": "matbahasa/TALPCo",
+    "revision": "eb4746249830e2c0a8b192a464a74616da3e0453"
   }
 }

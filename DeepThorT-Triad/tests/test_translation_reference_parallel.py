@@ -103,3 +103,52 @@ class ParallelReferenceTests(unittest.TestCase):
             self.assertEqual(rows[0]["provider"],"autshumato")
             self.assertFalse(p.examples("en","zu","Please bring 3 blue chairs.",self.root))
             self.assertEqual(p.verify("en-zu",self.root)["raw_pairs"],2)
+
+    def test_publisher_multiple_groups_and_separate_source_files(self):
+        # Synthetic aligned files verified independently; a duplicate remains
+        # in the raw source but not in the retrieval index.
+        src=self.root/"autshumato-en-xh.source";src.mkdir()
+        files={"first.en":"A teacher reads the blue book.\n","first.xh":"Utitshala ufunda incwadi eluhlaza.\n",
+               "second.en":"A teacher reads the blue book.\nThe teacher reads a red book.\n","second.xh":"Utitshala ufunda incwadi eluhlaza.\nUtitshala ufunda incwadi ebomvu.\n",
+               "notice":"Creative Commons Attribution 4.0 English and isiXhosa"}
+        manifest={}
+        for name,val in files.items():
+            data=val.encode();(src/name).write_bytes(data)
+            manifest[name]={"bytes":len(data),"sha256":hashlib.sha256(data).hexdigest()}
+        spec={"provider":"autshumato","files":manifest,"raw_pairs":3,"pairs":2,"members":["first.en","first.xh","second.en","second.xh"],
+              "groups":[{"label":"crawled","count":1},{"label":"translated","count":2}],"readme":"notice","readme_language_marker":"English and isiXhosa","revision":"fixture","license":"CC BY 4.0"}
+        with patch.dict(p.SOURCES,{"en-xh":spec}):
+            self.assertTrue(p.source_present("en-xh",self.root))
+            self.assertEqual(p.build("en-xh",self.root)["pairs"],2)
+            rows=p.examples("en","xh","The teacher reads a different red book.",self.root)
+            self.assertEqual(rows[0]["line"],3)
+            self.assertEqual(rows[0]["source_group"],"translated")
+            self.assertEqual(rows[0]["source_group_line"],2)
+            (src/"second.en").write_text("changed")
+            self.assertFalse(p.source_present("en-xh",self.root))
+            with self.assertRaises(ValueError):p.verify("en-xh",self.root)
+
+    def test_no_obviously_misaligned_publisher_sentence(self):
+        self.assertFalse(p._usable_publisher_example("school neat wheel children","intwala abentwana ubuntwana","The school teacher gave the children books."))
+        self.assertFalse(p._usable_publisher_example("They visit her grandparents. / It will rain tomorrow.","Isikhathi sanje.","Visit her grandparents tomorrow."))
+        self.assertFalse(p._usable_publisher_example("The cost is 45000.","Kubiza 4500.","What is the cost?"))
+        self.assertTrue(p._usable_publisher_example("The teacher reads a blue book.","Utitshala ufunda incwadi eluhlaza.","The teacher reads another book."))
+
+    def test_same_language_pair_two_providers_with_reversed_archive_order(self):
+        p.build("en-swh",self.root)
+        src=self.root/"autshumato-en-swh@second.source"
+        with zipfile.ZipFile(src,"w") as z:
+            z.writestr("sw.txt","Viti vya mbao vimefika.\n")
+            z.writestr("en.txt","Wooden chairs have arrived.\n")
+            z.writestr("notice","Creative Commons Attribution 4.0 English and Swahili")
+        data=src.read_bytes()
+        spec={"provider":"autshumato","bytes":len(data),"sha256":hashlib.sha256(data).hexdigest(),
+              "raw_pairs":1,"pairs":1,"members":["sw.txt","en.txt"],"readme":"notice",
+              "readme_language_marker":"English and Swahili","max_member_bytes":4096,
+              "license":"CC BY 4.0","revision":"test","languages":["swh","en"]}
+        with patch.dict(p.SOURCES,{"en-swh@second":spec}):
+            p.build("en-swh@second",self.root)
+            rows=p.examples("en","sw","Three wooden chairs have arrived today.",self.root)
+            self.assertEqual({r["archive"] for r in rows},{"en-swh","en-swh@second"})
+            self.assertIn("Viti vya mbao vimefika.",[r["target"] for r in rows])
+            self.assertIn("Wooden chairs have arrived.",[r["target"] for r in p.examples("sw","en","Viti vya mbao vimefika leo.",self.root)])
