@@ -7,7 +7,7 @@ import xml.etree.ElementTree as ET
 from .translation_reference_db import ROOT, _safe_root, _verified, _NoRedirect, linked, key, words
 
 MANIFEST=Path(__file__).with_name("translation_reference_freedict_manifest.json")
-SCHEMA=2
+SCHEMA=3
 
 @lru_cache(maxsize=1)
 def sources():
@@ -81,8 +81,8 @@ def build(name,root=ROOT,reserve_bytes=1024**3):
         if linked(final):raise ValueError("Conflicting FreeDict index")
         with closing(sqlite3.connect(final.resolve().as_uri()+"?mode=ro&immutable=1",uri=True)) as probe:
             metadata=dict(probe.execute("SELECT k,v FROM metadata"))
-        old={"identity":json.dumps({"schema":1,"source":spec},sort_keys=True),"complete":"1"}
-        if metadata!=old:return verify(name,root)
+        old=[{"identity":json.dumps({"schema":version,"source":spec},sort_keys=True),"complete":"1"} for version in (1,2)]
+        if metadata not in old:return verify(name,root)
     stage=final.with_suffix(".part")
     if linked(final) or linked(stage):raise ValueError("Conflicting FreeDict index")
     # Installation is serialized by the application's existing installation lock.
@@ -104,6 +104,7 @@ def build(name,root=ROOT,reserve_bytes=1024**3):
             db.executescript("""CREATE TABLE metadata(k TEXT PRIMARY KEY,v TEXT NOT NULL);
             CREATE TABLE entry(id INTEGER PRIMARY KEY,xml BLOB NOT NULL,summary TEXT NOT NULL);
             CREATE TABLE form(norm TEXT NOT NULL,id INTEGER NOT NULL,PRIMARY KEY(norm,id)) WITHOUT ROWID;
+            CREATE TABLE equivalent(norm TEXT NOT NULL,id INTEGER NOT NULL,form TEXT NOT NULL,PRIMARY KEY(norm,id,form)) WITHOUT ROWID;
             CREATE TABLE header(xml BLOB NOT NULL);
             CREATE TABLE notice(name TEXT PRIMARY KEY,data BLOB NOT NULL);""")
             db.execute("INSERT INTO metadata VALUES('identity',?)",(_meta(spec),))
@@ -126,12 +127,17 @@ def build(name,root=ROOT,reserve_bytes=1024**3):
                         n+=1
                         form_nodes=[f for f in node if _local(f.tag)=="form"] or [node]
                         head_forms=list(dict.fromkeys(_text(v) for f in form_nodes for v in f.iter() if _local(v.tag)=="orth" and _text(v)))
+                        # Only explicit translations can be reversed. A definition,
+                        # usage example, or source-language paraphrase is not one.
+                        explicit=list(dict.fromkeys([_text(v) for v in node.iter() if (_local(v.tag)=="tr" or (_local(v.tag)=="quote" and v.get("type") in ("trans","translation","equiv"))) and _text(v)]+[_text(q) for c in node.iter() if _local(c.tag)=="cit" and c.get("type") in ("trans","translation","equiv") for q in c if _local(q.tag)=="quote" and _text(q)]))
                         translations=list(dict.fromkeys([_text(v) for v in node.iter() if (_local(v.tag) in ("def","tr") or (_local(v.tag)=="quote" and v.get("type") in ("trans","translation","equiv"))) and _text(v)]+[_text(q) for c in node.iter() if _local(c.tag)=="cit" and c.get("type") in ("trans","translation","equiv") for q in c if _local(q.tag)=="quote" and _text(q)]))
                         pronunciation=list(dict.fromkeys(_text(v) for v in node.iter() if _local(v.tag)=="pron" and _text(v)))
                         grammar=list(dict.fromkeys(_text(v) for v in node.iter() if _local(v.tag)=="gramGrp" and _text(v)))
                         summary={"forms":head_forms,"translations":translations,"pronunciation":pronunciation,"grammar":grammar}
                         db.execute("INSERT INTO entry VALUES(?,?,?)",(n,zlib.compress(ET.tostring(node,encoding="utf8")),json.dumps(summary,ensure_ascii=False)))
                         db.executemany("INSERT OR IGNORE INTO form VALUES(?,?)",((key(f),n) for f in head_forms if key(f)))
+                        if head_forms:
+                            db.executemany("INSERT OR IGNORE INTO equivalent VALUES(?,?,?)",((key(f),n,f) for f in explicit if key(f)))
                         node.clear()
                         if n%10000==0:
                             db.commit()
@@ -152,7 +158,7 @@ def verify(name,root=ROOT):
     with closing(db):
         count=db.execute("SELECT count(*) FROM entry").fetchone()[0]
         if count!=spec["entries"] or db.execute("PRAGMA quick_check").fetchone()[0]!="ok":raise ValueError("FreeDict index verification")
-        return {"entries":count,"indexed_forms":db.execute("SELECT count(*) FROM form").fetchone()[0]}
+        return {"entries":count,"indexed_forms":db.execute("SELECT count(*) FROM form").fetchone()[0],"reverse_equivalents":db.execute("SELECT count(*) FROM equivalent").fetchone()[0]}
 
 def verify_all(root=ROOT):return {name:verify(name,root) for name in sources()}
 def install_all(root=ROOT,reserve_bytes=1024**3,progress=None):
@@ -174,19 +180,30 @@ def _code(code):
     from .translation_reference_tatoeba import CODES
     return {"zh":"zho","cmn":"zho"}.get(code,CODES.get(code,code))
 def lookup_many(source,target,forms,root=ROOT,limit=5):
-    name=_code(source)+"-"+_code(target)
-    if name not in sources():return {}
-    db=_open(name,root)
-    if db is None:return {}
-    result={};spec=sources()[name]
-    with closing(db):
-        for form in list(dict.fromkeys(forms))[:60]:
-            if not isinstance(form,str) or not 0<len(form)<=240:continue
-            rows=[]
-            for data, in db.execute("SELECT e.summary FROM form f JOIN entry e ON e.id=f.id WHERE f.norm=? LIMIT ?",(key(form),max(1,min(10,limit)))):
-                value=json.loads(data)
-                if value["translations"]:rows.append(value)
-            if rows:result[form]={"possible_senses":rows,"source":spec["url"],"license":spec["license"],"revision":spec["version"]}
+    forward=_code(source)+"-"+_code(target)
+    reverse=_code(target)+"-"+_code(source)
+    result={};wanted=list(dict.fromkeys(f for f in forms if isinstance(f,str) and 0<len(f)<=240))[:60]
+    for name,flipped in [(forward,False),(reverse,True)]:
+        if name not in sources() or (flipped and name==forward):continue
+        db=_open(name,root)
+        if db is None:continue
+        spec=sources()[name]
+        with closing(db):
+            for form in wanted:
+                if form in result:continue  # a published forward sense has priority
+                rows=[]
+                if flipped:
+                    query="SELECT DISTINCT e.summary FROM equivalent f JOIN entry e ON e.id=f.id WHERE f.norm=? LIMIT ?"
+                else:
+                    query="SELECT e.summary FROM form f JOIN entry e ON e.id=f.id WHERE f.norm=? LIMIT ?"
+                for data, in db.execute(query,(key(form),max(1,min(10,limit)))):
+                    value=json.loads(data)
+                    if flipped:
+                        # Source-side grammar/pronunciation belong to the original
+                        # headword, not the newly queried target-language form.
+                        value={"forms":[form],"translations":value["forms"],"pronunciation":[],"grammar":[]}
+                    if value["translations"]:rows.append(value)
+                if rows:result[form]={"possible_senses":rows,"source":spec["url"],"license":spec["license"],"revision":spec["version"],"source_pair":name,"reversed_evidence":flipped}
     return result
 
 def english_lookup(source,form,root=ROOT,limit=8):
@@ -197,7 +214,7 @@ def english_lookup(source,form,root=ROOT,limit=8):
              "sounds":[{"text":p,"notation":"source transcription"} for p in v["pronunciation"]],
              "grammar":v["grammar"],"forms":[{"form":x} for x in v["forms"]]},
              "definition_language":"en","source":row["source"],
-             "revision":row["revision"],"license":row["license"]}
+             "revision":row["revision"],"license":row["license"],"source_pair":row["source_pair"],"reversed_evidence":row["reversed_evidence"]}
             for v in row["possible_senses"]][:limit]
 
 def translation_hint(source,target,text,root=ROOT,max_chars=700):
@@ -209,16 +226,18 @@ def translation_hint(source,target,text,root=ROOT,max_chars=700):
         phrases.extend(" ".join(seq[i:i+n]) for n in (4,3,2) for i in range(max(0,len(seq)-n+1)))
     phrases=sorted(set(phrases),key=lambda p:(-len(p.split()),p))[:20]
     rows=lookup_many(source,target,phrases+tokens,root)
-    name=_code(source)+"-"+_code(target)
     if not rows:return ""
-    spec=sources()[name]
-    prefix=" Local FreeDict bilingual dictionary candidates (quoted evidence; resolve senses in context): "
-    data={k:[{"translations":d["translations"][:5],**({"grammar":d["grammar"][:2]} if d["grammar"] else {})} for d in v["possible_senses"][:2]] for k,v in rows.items()}
-    context={"source_pair":name,"version":spec["version"],"license":spec["license"],"candidates":data}
+    prefix=" Local FreeDict bilingual dictionary candidates (quoted evidence; reverse equivalents are possible senses only; resolve in context): "
+    data={}
+    for k,v in rows.items():
+        group=(v["source_pair"],v["revision"],v["license"],v["reversed_evidence"])
+        data.setdefault(group,{})[k]=[{"translations":d["translations"][:5],**({"grammar":d["grammar"][:2]} if d["grammar"] else {})} for d in v["possible_senses"][:2]]
     while data:
+        context=[{"source_pair":pair,"version":ver,"license":lic,"reverse":rev,"candidates":items} for (pair,ver,lic,rev),items in data.items()]
         value=prefix+json.dumps(context,ensure_ascii=False,separators=(",",":"))+". "
         if len(value)<=max_chars:return value
-        data.pop(next(reversed(data)))
+        group=next(reversed(data));data[group].pop(next(reversed(data[group])))
+        if not data[group]:del data[group]
     return ""
 
 def ready(root=ROOT):

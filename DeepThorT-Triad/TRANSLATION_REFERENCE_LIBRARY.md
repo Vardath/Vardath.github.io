@@ -117,7 +117,7 @@ SHA-256. Raw TEI (including articles, grammar, pronunciation, usage, source
 bibliography and non-indexed passages) and accompanying rights notices remain
 in the downloaded archive. The index preserves each article's XML and makes
 headwords and available translated senses searchable, including explicit
-source/target language-pair advice during translation. The records are
+source/target language-pair advice during translation. Explicit bilingual equivalents are also indexed in reverse, including the 135 source archives with no separately published opposite direction. A direct forward sense takes priority; reverse candidates carry their original dictionary provenance, never borrow the original headword grammar or pronunciation, and exclude ordinary definitions and examples. The records are
 candidate meanings, never predetermined translation answers. The data remain
 separate from Cobble code. Licence terms vary by release: CC BY-SA, CC BY, GPL,
 AGPL and GFDL combinations; complete original source and publication notices
@@ -382,3 +382,19 @@ keeps distinct contextual analyses. Credit MTAAC contributors and Chiarcos
 et al. (2018); original ETCSRI: Gábor Zólyomi, Bálint Tanos and Szilvia
 Sövegjártó (2008–). The larger ePSD2 downloads returned HTTP 503 from
 publisher hosts during acquisition and are not claimed as installed.
+
+
+### Complete Zurich Rigveda annotations
+
+VedaWeb's Zurich layer is a separate CC BY 4.0 source: the complete
+`vedaweb_zurich.xlsx` from the pinned publisher revision, with the original
+edition metadata. The 164,758 token rows cover 10,552 verses in all ten
+books, including surface forms, lemmas, grammar, German glosses, source
+comments and Grassmann dictionary identifiers. The reference index retains
+source worksheet row and verse/pāda/token identifiers, including duplicate
+published token IDs rather than silently discarding alternatives.
+Retrieval distinguishes exact and accent-insensitive candidates, preserving
+phonemic diacritics. It quotes German glosses as German, not English or
+verified new translations. The ordinary offline reference installation
+includes this specific layer; unrelated VedaWeb translations with
+noncommercial terms are not imported.

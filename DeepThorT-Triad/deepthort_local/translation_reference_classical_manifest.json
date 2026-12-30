@@ -664,5 +664,30 @@
     "expected_lookup_links": 180033,
     "expected_annotated_tokens": 24401,
     "index_bytes_estimate": 83886080
+  },
+  "vedaweb-zurich": {
+    "repo": "VedaWebProject/vedaweb-data",
+    "revision": "d3eb8af7324338161520d2d35eae8f7e985a19a5",
+    "language": "sa",
+    "format": "vedaweb-context",
+    "license": "CC BY 4.0",
+    "citation": "Rigveda - University of Zurich, Paul Widmer and Salvatore Scarlata, based on A. Lubotsky’s Rigveda; revised by Jakob Halfmann, Natalie Korobzow, Antje Casaretto, Anna Fischer and Pascal Coenen, VedaWeb (CCeH, 2020–2024); https://github.com/VedaWebProject/vedaweb-data",
+    "files": {
+      "rigveda/versions/vedaweb_zurich.xlsx": {
+        "bytes": 10868036,
+        "sha256": "d667b62625ca1f4f4df5edcaba0a7487294bf57f69e0262e451388db93a98e8e"
+      },
+      "rigveda/TEI/vedaweb_corpus.tei": {
+        "bytes": 111892,
+        "sha256": "7ba145d984d5a669318e144fbd1b7154adf982827a5385f323ea7ef4e797a15b"
+      }
+    },
+    "counts": {
+      "rigveda/versions/vedaweb_zurich.xlsx": 164758
+    },
+    "index_bytes_estimate": 140000000,
+    "expected_verses": 10552,
+    "expected_german_glossed_tokens": 164758,
+    "expected_lookup_links": 1047011
   }
 }

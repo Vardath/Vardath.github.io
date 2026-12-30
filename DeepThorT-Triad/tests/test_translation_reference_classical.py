@@ -143,6 +143,40 @@ class ClassicalReferenceTests(unittest.TestCase):
         self.assertFalse(sux.hint("Sumerian","unknownform",self.root,1200))
         self.assertFalse(sux.hint("French","lugal",self.root,1200))
 
+    def test_vedic_corpus_preserves_script_and_source_context(self):
+        import zipfile,xml.etree.ElementTree as E
+        from deepthort_local import translation_reference_vedic_context as vedic
+        root=self.root/"classical-lexica"/vedic.NAME;root.mkdir(parents=True)
+        path=root/"source.xlsx"
+        shared=E.Element(vedic._NS+"sst");worksheet=E.Element(vedic._NS+"worksheet");data=E.SubElement(worksheet,vedic._NS+"sheetData")
+        rows=[dict(zip(vedic._COLUMNS,vedic._COLUMNS)),
+              {"VERS_NR":"01.001.01","PADA_NR":"a","TOKEN_NR_VERS":"1.0","FORM":"agním","LEMMA_ZÜRICH":"agní-","LEMMA_ZÜRICH_BEDEUTUNG":"Feuer","KASUS":"Akk.","LEMMA_GRASSMANN_ID":"agni_79"},
+              {"VERS_NR":"01.001.01","PADA_NR":"a","TOKEN_NR_VERS":"1.0","FORM":"agnim","LEMMA_ZÜRICH":"agni-","LEMMA_ZÜRICH_BEDEUTUNG":"Gott","KASUS":"Akk."},
+              {"VERS_NR":"01.001.02","PADA_NR":"b","TOKEN_NR_VERS":"2.0","FORM":"āgnim","LEMMA_ZÜRICH":"āgni-","LEMMA_ZÜRICH_BEDEUTUNG":"Anderer","KASUS":"Gen."}]
+        ix=0
+        for rownum,record in enumerate(rows,1):
+            row=E.SubElement(data,vedic._NS+"row",r=str(rownum))
+            for col,key in enumerate(vedic._COLUMNS,1):
+                if key not in record:continue
+                cell=E.SubElement(row,vedic._NS+"c",r=vedic._column(col)+str(rownum),t="s")
+                E.SubElement(cell,vedic._NS+"v").text=str(ix);ix+=1
+                E.SubElement(E.SubElement(shared,vedic._NS+"si"),vedic._NS+"t").text=record[key]
+        with zipfile.ZipFile(path,"w") as z:
+            z.writestr("xl/sharedStrings.xml",E.tostring(shared));z.writestr("xl/worksheets/sheet1.xml",E.tostring(worksheet))
+        self.spec[vedic.NAME]={"repo":"test/reference","revision":"test","language":"sa","format":"vedaweb-context","license":"CC BY 4.0","citation":"Test VedaWeb","files":{"source.xlsx":{"bytes":path.stat().st_size,"sha256":hashlib.sha256(path.read_bytes()).hexdigest()}},"counts":{"source.xlsx":3}}
+        self.assertEqual(c.build(vedic.NAME,self.root,0)["entries"],3)
+        hits=vedic.lookup("agním",self.root)
+        self.assertEqual(hits[0]["match"],"surface")
+        self.assertEqual(hits[0]["definition_language"],"de")
+        self.assertEqual(hits[0]["grassmann_id"],"agni_79")
+        self.assertEqual(hits[0]["verse"],"01.001.01")
+        self.assertEqual({h["worksheet_row"] for h in hits},{2,3})
+        self.assertNotIn("Anderer",str(hits))
+        self.assertFalse(c.lookup("sa","agním",self.root))
+        self.assertIn("German glosses",vedic.hint("Sanskrit","agním",self.root,1500))
+        self.assertFalse(vedic.hint("French","agním",self.root,1500))
+        self.assertEqual(vedic.accentless("āgním"),"āgnim")
+
     def test_corrupt_source_refused(self):
         path=c._dir("greek",self.root)/"data";path.write_bytes(path.read_bytes()+b"corrupt")
         with self.assertRaises(ValueError):c.build("greek",self.root,0)

@@ -128,7 +128,24 @@ def install(pair):
             syntax_remaining=sum(v['bytes']*3 for k,v in reference_syntax.SOURCES.items() if not (base/('ud-'+k+'.sqlite')).is_file())
             comparative_remaining=sum(sum(x['bytes'] for x in v['files'].values())*9 for k,v in reference_cldf.sources().items() if not (reference_cldf._dir(k,base)/'reference.sqlite').is_file())
             classical_remaining=sum(max(sum(x['bytes'] for x in v['files'].values())*5,sum(x['bytes'] for x in v['files'].values())+v.get('index_bytes_estimate',0)) for k,v in reference_classical.sources().items() if not (reference_classical._dir(k,base)/'reference.sqlite').is_file())
-            freedict_remaining=sum(v["bytes"]*12 for k,v in reference_freedict.sources().items() if not reference_freedict._paths(base,k)[1].is_file())
+            freedict_remaining=0
+            freedict_migration_peak=0
+            for k,v in reference_freedict.sources().items():
+                db=reference_freedict._open(k,base)
+                if db is not None:
+                    db.close()
+                    continue
+                source,index=reference_freedict._paths(base,k)
+                if index.is_file() and not reference_freedict.linked(index):
+                    # A reverse-index migration retains the old DB until the
+                    # replacement verifies; account for temporary peak and growth.
+                    old_size=index.stat().st_size
+                    replacement=max(v["bytes"]*12,old_size*2)
+                    freedict_remaining+=replacement-old_size
+                    freedict_migration_peak=max(freedict_migration_peak,old_size)
+                else:
+                    freedict_remaining+=v["bytes"]*12
+            freedict_remaining+=freedict_migration_peak
             cldr_remaining=0 if reference_cldr.ready(base) else sum(v["bytes"]*15 for v in reference_cldr.MANIFEST.values())
             apertium_remaining=sum(v["bytes"]*14 for k,v in reference_apertium.sources().items() if not reference_apertium._paths(base,k)[1].is_file())
             giella_remaining=sum(v["bytes"]*14 for k,v in reference_giella.sources().items() if not reference_giella._paths(base,k)[1].is_file())

@@ -494,6 +494,10 @@ def _lexical_review_hint(source,receipt,*,target=None):
         from .translation_reference_egyptian_context import hint as egyptian_context
         from .translation_reference_db import ROOT as reference_root
         suffix+=egyptian_context(code,source,reference_root,max_chars=1400)
+    if code=="sa":
+        from .translation_reference_vedic_context import hint as vedic_context
+        from .translation_reference_db import ROOT as reference_root
+        suffix+=vedic_context(code,source,reference_root,max_chars=1400)
     if code=="sux":
         from .translation_reference_sumerian import hint as sumerian_context
         from .translation_reference_db import ROOT as reference_root

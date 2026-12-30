@@ -101,6 +101,9 @@ def _pali_grammar_entries(path):
 def _entries(path,fmt,lang):
     if fmt=="pali-grammar":
         yield from _pali_grammar_entries(path)
+    elif fmt=="vedaweb-context":
+        from .translation_reference_vedic_context import entries
+        yield from entries(path)
     elif fmt=="mtaac-archive":
         from .translation_reference_sumerian import entries
         yield from entries(path)
@@ -278,6 +281,12 @@ def verify(name,root=ROOT):
             for field in ("lookup_links","annotated_tokens"):
                 expected=spec.get("expected_"+field)
                 if expected is not None and result[field]!=expected:raise ValueError("Sumerian index "+field+" count mismatch")
+        if spec["format"]=="vedaweb-context":
+            result["verses"],result["german_glossed_tokens"]=db.execute("SELECT COUNT(DISTINCT json_extract(gloss,'$.verse')),SUM(json_extract(gloss,'$.has_german_gloss')) FROM entries").fetchone()
+            result["lookup_links"]=db.execute("SELECT COUNT(*) FROM mentions").fetchone()[0]
+            for field in ("verses","german_glossed_tokens","lookup_links"):
+                expected=spec.get("expected_"+field)
+                if expected is not None and result[field]!=expected:raise ValueError("VedaWeb index "+field+" count mismatch")
         return result
 def verify_all(root=ROOT):return {name:verify(name,root) for name in sources()}
 
@@ -326,7 +335,7 @@ def lookup(language,term,root=ROOT,limit=6):
         except ValueError:return []
     cap=max(1,min(20,limit));by_source=[]
     for name,spec in sources().items():
-        if spec["format"] in {"pali-grammar","aes-context","mtaac-archive"}:continue # separate contextual/grammatical evidence
+        if spec["format"] in {"pali-grammar","aes-context","mtaac-archive","vedaweb-context"}:continue # separate contextual/grammatical evidence
         if code!=spec["language"] and not (spec["language"]=="he-arc" and code in {"he","arc"}):continue
         db=_open(name,root)
         if db is None:continue

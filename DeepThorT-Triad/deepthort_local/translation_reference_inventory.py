@@ -64,7 +64,7 @@ def coverage(root=ROOT):
     result['classical']={}
     for name,spec in classical.sources().items():
         item=_query(classical._open,(name,root),'SELECT file,COUNT(*) FROM entries GROUP BY file ORDER BY file',('file','records'))
-        category={'pali-grammar':'grammar','slp1-thesaurus':'synonym-group source verse','aes-context':'editor-annotated sentence','mtaac-archive':'attested corpus token'}.get(spec['format'],'lexical article')
+        category={'pali-grammar':'grammar','slp1-thesaurus':'synonym-group source verse','aes-context':'editor-annotated sentence','mtaac-archive':'attested corpus token','vedaweb-context':'annotated Vedic token'}.get(spec['format'],'lexical article')
         for row in item['rows']:row.update(language=spec['language'],category=category)
         item.update(language=spec['language'],category=category)
         if spec["format"]=="aed-lexicon":
@@ -77,6 +77,10 @@ def coverage(root=ROOT):
                     SUM(json_extract(gloss,'$.complete_hieroglyph_tokens')),
                     SUM(json_extract(gloss,'$.has_editor_translation')) FROM entries""",
                 ("tokens","complete_hieroglyph_tokens","editor_translated_sentences"))["rows"]
+            item["lookup_links"]=_query(classical._open,(name,root),"SELECT COUNT(*) FROM mentions",("links",))["rows"]
+        if spec["format"]=="vedaweb-context":
+            item["annotations"]=_query(classical._open,(name,root),
+                "SELECT COUNT(DISTINCT json_extract(gloss,'$.verse')),SUM(json_extract(gloss,'$.has_german_gloss')) FROM entries",("verses","german_glossed_tokens"))["rows"]
             item["lookup_links"]=_query(classical._open,(name,root),"SELECT COUNT(*) FROM mentions",("links",))["rows"]
         if spec["format"]=="mtaac-archive":
             item["annotations"]=_query(classical._open,(name,root),

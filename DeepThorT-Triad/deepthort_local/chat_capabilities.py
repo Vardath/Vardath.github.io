@@ -718,6 +718,12 @@ def interactive_attachment_packet(original, attachments, *, budget=6500, records
             available=min(1250,budget-len(head)-len(source)-len(tail)-lex_reserved-2)
             support=egyptian_context("egy",record.get("content",""),scholarly_root if reference_root is None else reference_root,max_chars=available)
             if support:source+="\n\n"+support
+    if attachment_advice_output_budget(original)>256 and lexical_language(original) in {"sanskrit","vedic sanskrit"}:
+        from .translation_reference_vedic_context import hint as vedic_context
+        for record in source_records:
+            available=min(1250,budget-len(head)-len(source)-len(tail)-lex_reserved-2)
+            support=vedic_context("sa",record.get("content",""),scholarly_root if reference_root is None else reference_root,max_chars=available)
+            if support:source+="\n\n"+support
     if attachment_advice_output_budget(original)>256 and lexical_language(original)=="sumerian":
         from .translation_reference_sumerian import hint as sumerian_context
         for record in source_records:
