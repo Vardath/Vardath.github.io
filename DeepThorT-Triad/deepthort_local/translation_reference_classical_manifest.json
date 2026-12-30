@@ -2025,5 +2025,55 @@
         "zh": 14146
       }
     }
+  },
+  "wright-english-dialect-1898-1905": {
+    "repo": "Internet Archive, university library scans",
+    "revision": "1898–1905 six-volume OCR snapshot",
+    "language": "en",
+    "format": "historical-edd",
+    "license": "Public domain original (Joseph Wright, 1855–1930)",
+    "citation": "Joseph Wright, The English Dialect Dictionary (1898–1905), all six volumes, Internet Archive scans; OCR unverified",
+    "files": {
+      "englishdialectdi01wrig_djvu.txt": {
+        "bytes": 8386513,
+        "sha256": "ba60d847f08e25ff36ab9fa4927c4b09357834e5d4ca34bc2838772adc189406",
+        "url": "https://ia601609.us.archive.org/21/items/englishdialectdi01wrig/englishdialectdi01wrig_djvu.txt"
+      },
+      "englishdialectdi02wrig_djvu.txt": {
+        "bytes": 7843422,
+        "sha256": "b3d102493b420060ee1938a666c33fccd1742a73b3e578bf4ea33fd07cf1bf9f",
+        "url": "https://ia601608.us.archive.org/25/items/englishdialectdi02wrig/englishdialectdi02wrig_djvu.txt"
+      },
+      "englishdialectdi03wrig_djvu.txt": {
+        "bytes": 7155752,
+        "sha256": "391471180637aca4e4e72ff569ba4d7bf0fa980892caf734b468824e000fb84d",
+        "url": "https://ia601603.us.archive.org/20/items/englishdialectdi03wrig/englishdialectdi03wrig_djvu.txt"
+      },
+      "englishdialectdi04wrig_djvu.txt": {
+        "bytes": 6967654,
+        "sha256": "07aca99d88b51fe311b7bde0d978cab673cdc1df797ef34f56d3b68384916b5c",
+        "url": "https://ia601608.us.archive.org/25/items/englishdialectdi04wrig/englishdialectdi04wrig_djvu.txt"
+      },
+      "englishdialectdi05wrig_djvu.txt": {
+        "bytes": 8865547,
+        "sha256": "10686f0f1139ccfd4a598133d32009b78af02ba834aa6d9e59bb507bd3488f61",
+        "url": "https://ia601509.us.archive.org/12/items/englishdialectdi05wrig/englishdialectdi05wrig_djvu.txt"
+      },
+      "englishdialectdi06wrig_djvu.txt": {
+        "bytes": 9670664,
+        "sha256": "0ecbcf0155e17544cfabb43dfd1509aa743f24f12487c8030f1de24629f1555c",
+        "url": "https://ia601508.us.archive.org/3/items/englishdialectdi06wrig/englishdialectdi06wrig_djvu.txt"
+      }
+    },
+    "counts": {
+      "englishdialectdi01wrig_djvu.txt": 6064,
+      "englishdialectdi02wrig_djvu.txt": 5137,
+      "englishdialectdi03wrig_djvu.txt": 4573,
+      "englishdialectdi04wrig_djvu.txt": 4538,
+      "englishdialectdi05wrig_djvu.txt": 6065,
+      "englishdialectdi06wrig_djvu.txt": 8029
+    },
+    "expected_ocr_lines": 1100906,
+    "expected_headword_candidates": 35364
   }
 }

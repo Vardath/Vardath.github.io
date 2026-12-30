@@ -645,3 +645,34 @@ class ClassicalReferenceTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError,"formula"):list(v.entries(broken))
 
 if __name__=="__main__":unittest.main()
+
+
+class WrightDialectTests(unittest.TestCase):
+    def test_full_ocr_blocks_and_explicit_dialect_lookup(self):
+        from deepthort_local import translation_reference_edd as e
+        from deepthort_local.translation_reference_db import reference_question
+        with TemporaryDirectory() as directory:
+            root=Path(directory)
+            name="englishdialectdi01wrig_djvu.txt"
+            raw=("front matter\n"*31+"BAIRN, sb. Sc. A child.\n"
+                 "Dialect examples include wee bairns and dreich weather.\n"
+                 "BIDE, v. To wait.\n").encode()
+            spec={e.NAME:{"repo":"test","revision":"test","language":"en","format":"historical-edd","license":"Public domain","citation":"Wright","files":{name:{"bytes":len(raw),"sha256":hashlib.sha256(raw).hexdigest(),"url":e.source_url(name)}},"counts":{name:2},"expected_ocr_lines":34,"expected_headword_candidates":2}}
+            base=root/"classical-lexica"/e.NAME
+            base.mkdir(parents=True);(base/name).write_bytes(raw)
+            with patch.object(c,"sources",return_value=spec):
+                audit=c.build(e.NAME,root,0)
+                self.assertEqual(audit["ocr_lines"],34)
+                self.assertEqual(audit["headword_candidates"],2)
+                hit=e.lookup("bairn",root)[0]
+                self.assertEqual(hit["ocr_line"],32)
+                self.assertEqual(hit["volume"],1)
+                self.assertIn("dreich weather",hit["excerpt"])
+                self.assertNotIn("BIDE",hit["excerpt"])
+                self.assertIn("text occurrence",e.lookup("dreich",root)[0]["match"])
+                self.assertEqual(e.lookup("notaword",root),[])
+                self.assertIn("A child",reference_question('What does "bairn" mean in Scots?',root))
+                self.assertEqual(e.question('What does "bairn" mean in French?',root),"")
+                self.assertEqual(e.question('What does "bairn" mean in Scots?',root,20),"")
+                self.assertEqual(c.lookup("en","bairn",root),[])
+            with self.assertRaises(ValueError):e.source_url("../../untrusted")

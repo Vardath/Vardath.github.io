@@ -718,6 +718,9 @@ def reference_question(question, root=ROOT, max_chars=4500):
     from .translation_reference_conlangs import question as eldamo_question
     conlang=eldamo_question(question,root,max_chars)
     if conlang:return conlang
+    from .translation_reference_edd import question as dialect_question
+    dialect=dialect_question(question,root,max_chars)
+    if dialect:return dialect
     if not re.search(r"\b(?:dictionary|thesaurus|idioms?|proverbs?|collocations?|meaning|mean|etymology|colexification|pronunciation|phonetic|synonyms?|antonyms?|grammar|syntax|word order|tense|plural|negation|word forms?|inflection|letter|name)\b",question,re.I):
         return ""
     match=re.search(r"""["“']([^"”']{1,150})["”']""",question)

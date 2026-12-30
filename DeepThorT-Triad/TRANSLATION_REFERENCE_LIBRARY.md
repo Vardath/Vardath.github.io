@@ -547,3 +547,14 @@ Eleven additional pinned Wikibooks chapters cover phonology, nouns, pronouns, ad
 
 ### Dothraki and High Valyrian (Wiktionary appendix snapshots)
 The bundled, hash-pinned derived CC BY-SA 4.0 archive contains every entry returned by the official English Wiktionary Appendix namespace enumeration for `Dothraki/` (58 pages, 59 senses) and `High Valyrian/` (281 pages, 373 senses), acquired 30 December 2026. Individual records retain revision attribution, source length and SHA-256, lexical definitions, grammatical form markers, available IPA and short etymology. No longer quotations or external media are included. Attribution: English Wiktionary contributors; adapted records under https://creativecommons.org/licenses/by-sa/4.0/ with history at https://en.wiktionary.org/wiki/Special:PermanentLink/<revision>. This is the full enumerated snapshot of these two Wiktionary appendices, **not** a complete dictionary of either constructed language. Licensed larger resources remain to be assessed. Exact lexical, reverse gloss and bounded translation-context lookups are supported; sentence accuracy is not verified.
+
+### Historical regional English and Scots
+The full six-volume OCR snapshot of Joseph Wright's *English Dialect Dictionary*
+(1898–1905) is pinned by byte count and SHA-256. All 1,100,906 OCR lines are
+retained in 34,406 blocks; 35,364 conservative headings are indexed as
+**unverified candidates**, with full-text fallback for variant spellings and
+damaged headings. Explicit dialect word, grammar, pronunciation and etymology
+questions can retrieve source excerpts with volume and OCR line. OCR may be
+incorrect; historical regional labels and examples must not be generalized to
+current usage, and this is not a modern bilingual dialect translator. Original
+published works are public domain; source scan references remain attached.
