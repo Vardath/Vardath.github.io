@@ -36,6 +36,12 @@ class LexicalEvidenceTests(unittest.TestCase):
         self.assertFalse(lexical_conflicts('Dada na shangazi walifika.', 'My sister and aunt arrived.', 'English', sw))
         self.assertFalse(lexical_conflicts('Vitabu viko katika vikapu.', 'Books are in the baskets.', 'English', sw))
 
+    def test_swahili_umbrella_not_shade(self):
+        sw={'source_language':'sw'}
+        self.assertTrue(lexical_conflicts('Nunua miavuli.', 'Buy shade.', 'English', sw))
+        self.assertFalse(lexical_conflicts('Nunua miavuli.', 'Buy umbrellas.', 'English', sw))
+        self.assertFalse(lexical_conflicts('Mwavuli unatoa kivuli.', 'The umbrella provides shade.', 'English', sw))
+
     def test_swahili_explicit_sibling_and_burmese_daypart(self):
         sw={'source_language':'sw'}
         en={'source_language':'en'}

@@ -168,6 +168,11 @@ def lexical_conflicts(source,target,language,receipt,*,context=None):
             contradiction(r'\b(?:kaka|makaka)\b',r'\bsisters?\b',
                           'kaka denotes a male sibling or male form of address',
                           except_source=r'\b(?:dada|madada|ndugu|shemeji)\b')
+            # University of Kansas Kiswahili lesson 9: mwavuli/miavuli.
+            if not find(r'\b(?:umbrellas?|parasols?|sunshades?)\b',target):
+                contradiction(r'\b(?:mwavuli|miavuli)\b',r'\bshade\b',
+                              'umbrella is a concrete object, not merely shade',
+                              except_source=r'\b(?:uvuli|kivuli|vivuli)\b')
             contradiction(r'\b(?:kitabu|vitabu)\b',r'\bbaskets?\b',
                           'book is not a basket',except_source=r'\b(?:kikapu|vikapu)\b',except_context=False)
             contradiction(r'\b(?:dada|madada)\b',r'\baunts?\b',

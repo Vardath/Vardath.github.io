@@ -234,6 +234,8 @@ def _source_grammar_name_filter(source,machine,names,receipt):
             'Dada':r'Dada\s+(?:yangu|yako|yake|yetu|yenu|yao)\b',
             'Kaka':r'Kaka\s+(?:yangu|yako|yake|yetu|yenu|yao)\b',
             'Kesho':r'Kesho[ ,]+(?:kabla|baada|asubuhi|mchana|jioni|usiku)\b',
+            'Baada':r'Baada\s+ya\s+(?:saa|asubuhi|mchana|jioni|usiku)\b',
+            'Kabla':r'Kabla\s+ya\s+(?:saa|asubuhi|mchana|jioni|usiku)\b',
             'Aliuza':r'Aliuza\s+(?:vitatu|viwili|vinne|vitano|kimoja|miwili|mitatu|minne|matatu|mawili)\b',
         },
     }.get(code,{})

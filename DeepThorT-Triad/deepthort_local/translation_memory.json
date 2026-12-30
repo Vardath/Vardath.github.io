@@ -666,6 +666,10 @@
         "cue": "Kitabu/vitabu denotes book/books, distinct from kikapu/vikapu (basket/baskets). Verify noun-class numerals and object identity against the source."
       },
       {
+        "pattern": "(?<!\\w)(?:mwavuli|miavuli)(?!\\w)",
+        "cue": "Mwavuli/miavuli denotes umbrella/umbrellas, a concrete object, not simply shade. Retain the object and number. Reference: University of Kansas Kiswahili Lesson 9."
+      },
+      {
         "pattern": "\\b(?:kabla ya|baada ya)\\s+saa\\b",
         "cue": "Swahili traditional clock is counted from sunrise/sunset. In explicit clock phrases with a daypart, calculate actual clock values using the source temporal evidence. Kabla ya means before and baada ya after. University of Kansas Kiswahili Lesson 17."
       }

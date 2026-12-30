@@ -55,6 +55,10 @@ class TranslationHandlingTests(unittest.TestCase):
         self.assertIn("occupation", hint)
         self.assertIn("finite verbs", hint)
         self.assertNotIn("guava", book._lexical_review_hint("Mkulima aliuza mapera.", {"source_language":"en"}, target="English"))
+    def test_swahili_umbrella_cue(self):
+        self.assertIn("umbrella/umbrellas",book._lexical_review_hint("Nunua miavuli.",{"source_language":"sw"},target="English"))
+        self.assertNotIn("umbrella/umbrellas",book._lexical_review_hint("Nunua miavuli.",{"source_language":"en"},target="English"))
+
     def test_fruit_cue_does_not_treat_unrelated_colours_as_fruit(self):
         self.assertNotIn("Fruit names", book._lexical_review_hint(
             "She placed three green bottles on the shelf.", {"source_language":"en"}, target="French"))

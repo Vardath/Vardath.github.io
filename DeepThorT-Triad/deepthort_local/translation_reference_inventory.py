@@ -61,6 +61,14 @@ def coverage(root=ROOT):
     result['klingon']=_query(klingon._open,(root,),"SELECT section,COUNT(*) FROM entry GROUP BY section ORDER BY section",('section','lexical_records'))
     result['klingon']['gloss_languages']=_query(klingon._open,(root,),"SELECT language,COUNT(*) FROM gloss GROUP BY language ORDER BY language",('language','gloss_links'))
     result['klingon']['warning']='Case-sensitive lexical evidence, not validated sentence translation; extra entries have mixed provenance.'
+    from . import translation_reference_linku as linku, translation_reference_lojban as lojban
+    result['linku']=_query(linku._open,(root,),"SELECT section,COUNT(*) FROM entry GROUP BY section ORDER BY section",('usage_category','lexical_records'))
+    result['linku']['gloss_languages']=_query(linku._open,(root,),"SELECT language,COUNT(*) FROM gloss GROUP BY language ORDER BY language",('language','gloss_links'))
+    result['linku']['glyphs']=_query(linku._open,(root,),"SELECT COUNT(*) FROM glyph",('ucsur_links',))
+    result['linku']['warning']='Community data, not validated translation; derived data CC BY-SA 4.0; usage categories distinguish established from experimental words.'
+    result['lojban']=_query(lojban._open,(root,),"SELECT section,COUNT(*) FROM entry GROUP BY section ORDER BY section",('source_section','records'))
+    result['lojban']['gloss_languages']=_query(lojban._open,(root,),"SELECT language,COUNT(*) FROM gloss GROUP BY language ORDER BY language",('language','gloss_links'))
+    result['lojban']['warning']='Historic public-domain LLG files; draft compounds and argument-place glosses are not validated sentence translations.'
     result['tatoeba']=_query(tat._open,(root,),'''SELECT lang,COUNT(*) FROM sentence GROUP BY lang ORDER BY lang''',('language','sentences'))
     result['geonames']=_query(geo._open,(root,),'''SELECT lang,COUNT(*) FROM alias GROUP BY lang ORDER BY lang''',('language','name_aliases'))
     result['wikidata_lexemes']=_query(lex._open,(root,),'''SELECT code,COUNT(*),COUNT(DISTINCT lexeme) FROM form GROUP BY code ORDER BY code''',('language','forms','distinct_lexemes'))

@@ -50,6 +50,8 @@ class IndependentTranslationReview(unittest.TestCase):
         self.assertEqual(b._source_grammar_name_filter('This afternoon Ana leaves.','Cet après-midi Ana part.',['This','Ana'],{'source_language_candidates':['en','fr']}),['This','Ana'])
         self.assertEqual(b._source_grammar_name_filter('Aliuza viwili sokoni.','They sold two at the market.',['Aliuza'],{'source_language':'sw'}),[])
         self.assertEqual(b._source_grammar_name_filter('Aliuza ni rafiki yangu.','Aliuza is my friend.',['Aliuza'],{'source_language':'sw'}),['Aliuza'])
+        self.assertEqual(b._source_grammar_name_filter('Baada ya saa tano, Amina alifika.','After eleven, Amina arrived.',['Baada','Amina'],{'source_language':'sw'}),['Amina'])
+        self.assertEqual(b._source_grammar_name_filter('Baada ni rafiki yangu.','Baada is my friend.',['Baada'],{'source_language':'sw'}),['Baada'])
         self.assertIsNone(b._source_grammar_name_filter('This morning.','Pagi ini.',None,en))
 
     def test_clock_prepositions_and_priority_evidence_on_unseen_source(self):

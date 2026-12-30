@@ -980,9 +980,11 @@ def install_receipt(downloaded):
     from .translation_reference_phonology import FILES as phonology_sources
     from .translation_reference_eldamo import REVISION as eldamo_revision
     from .translation_reference_klingon import REVISION as klingon_revision
+    from .translation_reference_linku import REVISION as linku_revision
+    from .translation_reference_lojban import REVISION as lojban_revision
     from .translation_reference_thai_runtime import VERSION as thai_reference_version
     from .translation_reference_dbnary import DATE as dbnary_reference_date
-    return {"pair":PACK,"manifest_sha256":MANIFEST_SHA256,"packs":len(packs()),"thai_reference_version":thai_reference_version,"dbnary_reference_date":dbnary_reference_date,"grammar_revision":grammar_revision,"grambank_revision":grambank_revision,"cldf_revisions":{k:v["revision"] for k,v in cldf_sources().items()},"classical_revisions":{k:v["revision"] for k,v in classical_sources().items()},"freedict_revisions":{k:v["sha256"] for k,v in freedict_sources().items()},"cldr_sources":{k:v["sha256"] for k,v in cldr_sources.items()},"apertium_sources":{k:v["sha256"] for k,v in apertium_sources().items()},"giella_sources":{k:v["sha256"] for k,v in giella_sources().items()},"syntax_sources":{k:v["sha256"] for k,v in syntax_sources.items()},"parallel_sources":{k:({n:f["sha256"] for n,f in v["files"].items()} if "files" in v else v["sha256"]) for k,v in parallel_sources.items()},"thesaurus_sha256":thesaurus_source["sha256"],"conceptnet_sha256":conceptnet_source["sha256"],"wikipron_sha256":wikipron_source["sha256"],"etymdb_revision":etymdb_source["revision"],"glottolog_revision":glottolog_source["revision"],"dictionaria_revisions":{k:v["revision"] for k,v in dictionaria_sources().items()},"unihan_sha256":script_sources["Unihan.zip"][1],"phoible_sha256":phonology_sources["phoible.csv"][1],"eldamo_revision":eldamo_revision,"klingon_revision":klingon_revision,"downloaded":downloaded}
+    return {"pair":PACK,"manifest_sha256":MANIFEST_SHA256,"packs":len(packs()),"thai_reference_version":thai_reference_version,"dbnary_reference_date":dbnary_reference_date,"grammar_revision":grammar_revision,"grambank_revision":grambank_revision,"cldf_revisions":{k:v["revision"] for k,v in cldf_sources().items()},"classical_revisions":{k:v["revision"] for k,v in classical_sources().items()},"freedict_revisions":{k:v["sha256"] for k,v in freedict_sources().items()},"cldr_sources":{k:v["sha256"] for k,v in cldr_sources.items()},"apertium_sources":{k:v["sha256"] for k,v in apertium_sources().items()},"giella_sources":{k:v["sha256"] for k,v in giella_sources().items()},"syntax_sources":{k:v["sha256"] for k,v in syntax_sources.items()},"parallel_sources":{k:({n:f["sha256"] for n,f in v["files"].items()} if "files" in v else v["sha256"]) for k,v in parallel_sources.items()},"thesaurus_sha256":thesaurus_source["sha256"],"conceptnet_sha256":conceptnet_source["sha256"],"wikipron_sha256":wikipron_source["sha256"],"etymdb_revision":etymdb_source["revision"],"glottolog_revision":glottolog_source["revision"],"dictionaria_revisions":{k:v["revision"] for k,v in dictionaria_sources().items()},"unihan_sha256":script_sources["Unihan.zip"][1],"phoible_sha256":phonology_sources["phoible.csv"][1],"eldamo_revision":eldamo_revision,"klingon_revision":klingon_revision,"linku_revision":linku_revision,"lojban_revision":lojban_revision,"downloaded":downloaded}
 
 
 def main():
@@ -1063,6 +1065,8 @@ def setup_components(app_root):
     starter=starter and eldamo.ready(root)
     from . import translation_reference_klingon as klingon
     starter=starter and klingon.ready(root)
+    from . import translation_reference_linku as linku, translation_reference_lojban as lojban
+    starter=starter and linku.ready(root) and lojban.ready(root)
     from . import translation_reference_classical as classical
     starter=starter and classical.ready(root)
     from . import translation_reference_thai_runtime as thai_runtime
