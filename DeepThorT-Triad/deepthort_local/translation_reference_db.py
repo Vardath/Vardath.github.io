@@ -746,6 +746,9 @@ def reference_question(question, root=ROOT, max_chars=4500):
         wd+=mow_hint(language,term,root,max_chars=max(0,min(1400,max_chars//2-len(wd))),category=category)
         from .translation_reference_historical_ocr import hint as historical_ocr_hint
         wd+=historical_ocr_hint(language,term,root,max_chars=max(0,min(1000,max_chars//2-len(wd))))
+    if category in {"senses","forms","sounds","etymology_text"}:
+        from .translation_reference_steere import hint as steere_hint
+        wd+=steere_hint(language,term,root,max_chars=max(0,min(900,max_chars//2-len(wd))),grammar=category!="senses")
     if category in {"senses","sounds"}:
         from .translation_reference_sinitic import hint as sinitic_hint
         wd+=sinitic_hint(language,term,root,max_chars=max(0,min(1400,max_chars//2-len(wd))),category=category)

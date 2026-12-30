@@ -539,6 +539,8 @@ def _lexical_review_hint(source,receipt,*,target=None):
     from .translation_reference_thesaurus import translation_hint as thesaurus_hint
     direct+=thesaurus_hint(code,target_code,source,max_chars=500)
     suffix+=direct
+    from .translation_reference_steere import translation_hint as steere_hint
+    suffix+=steere_hint(code,target_code,source,reference_root,max_chars=650)
     # Fallible graph relations are a secondary lead, not a replacement for
     # bilingual dictionaries, established semantic IDs, or independent review.
     if not direct:

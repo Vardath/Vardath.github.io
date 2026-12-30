@@ -34,6 +34,10 @@ def acquire(name,root=ROOT,reserve_bytes=1024**3):
              else "https://codeload.github.com/"+spec["repo"]+"/zip/"+spec["revision"]
              if (spec["format"]=="oshb-context" and rel=="morphhb.zip") or (spec["format"]=="talpco" and rel=="TALPCo-eb47462.zip")
              else "https://raw.githubusercontent.com/"+spec["repo"]+"/"+spec["revision"]+"/"+rel)
+        if spec["format"]=="historical-steere":
+            from .translation_reference_steere import URLS
+            if rel not in URLS:raise ValueError("Unknown Steere source")
+            url=URLS[rel]
         if spec["format"]=="my-wiktionary-native":
             from .translation_reference_my_wiktionary import URLS
             if rel not in URLS:raise ValueError("Unknown Myanmar Wiktionary source")
@@ -113,6 +117,9 @@ def _entries(path,fmt,lang):
         yield from _pali_grammar_entries(path)
     elif fmt=="sadilar-morph":
         from .translation_reference_sadilar_morph import entries
+        yield from entries(path)
+    elif fmt=="historical-steere":
+        from .translation_reference_steere import entries
         yield from entries(path)
     elif fmt=="historical-ocr":
         from .translation_reference_historical_ocr import entries
@@ -338,9 +345,12 @@ def verify(name,root=ROOT):
             result.update(dict(zip(("headwords","definitions","romanizations","ipa","classifiers"), db.execute("SELECT COUNT(DISTINCT head),SUM(COALESCE(json_array_length(gloss,'$.definitions'),0)),SUM(CASE WHEN json_type(gloss,'$.mlcts')='text' THEN 1 ELSE 0 END),SUM(CASE WHEN json_type(gloss,'$.ipa')='text' THEN 1 ELSE 0 END),SUM(CASE WHEN json_type(gloss,'$.classifier')='text' THEN 1 ELSE 0 END) FROM entries").fetchone())))
             for field in ("headwords","definitions","romanizations","ipa","classifiers"):
                 if result[field]!=spec["expected_"+field]:raise ValueError("Myanmar native dictionary audit count mismatch: "+field)
-        if spec["format"]=="historical-ocr":
+        if spec["format"] in {"historical-ocr","historical-steere"}:
             result["word_count"]=db.execute("SELECT SUM(json_extract(gloss,'$.word_count')) FROM entries").fetchone()[0]
             if result["word_count"]!=spec["expected_word_count"]:raise ValueError("Historical OCR word count mismatch")
+        if spec["format"]=="historical-steere":
+            result["headword_candidates"]=dict(db.execute("SELECT json_extract(gloss,'$.direction'),SUM(json_array_length(gloss,'$.headword_candidates')) FROM entries GROUP BY 1"))
+            if result["headword_candidates"]!=spec["expected_headword_candidates"]:raise ValueError("Steere candidate count mismatch")
         if spec["format"]=="mow-semantic":
             result["source_rows"]=db.execute("SELECT SUM(json_extract(gloss,'$.source_rows')) FROM entries").fetchone()[0]
             if result["source_rows"]!=spec["expected_source_rows"]:raise ValueError("MOW source row count mismatch")
@@ -432,7 +442,7 @@ def lookup(language,term,root=ROOT,limit=6):
         except ValueError:return []
     cap=max(1,min(20,limit));by_source=[]
     for name,spec in sources().items():
-        if spec["format"] in {"pali-grammar","aes-context","mtaac-archive","vedaweb-context","oshb-context","oshb-lexicon","hellwig-rigveda","historical-asv","historical-griffith","historical-muller","pali-dhammapada-root","cedict","canto","canto-readings","african-wordnet","alt-parallel","talpco","sadilar-morph","salt-parallel","mow-semantic","historical-ocr","mwspc-register","my-wiktionary-native"}:continue # separate contextual/grammatical evidence
+        if spec["format"] in {"pali-grammar","aes-context","mtaac-archive","vedaweb-context","oshb-context","oshb-lexicon","hellwig-rigveda","historical-asv","historical-griffith","historical-muller","pali-dhammapada-root","cedict","canto","canto-readings","african-wordnet","alt-parallel","talpco","sadilar-morph","salt-parallel","mow-semantic","historical-ocr","historical-steere","mwspc-register","my-wiktionary-native"}:continue # separate contextual/grammatical evidence
         if code!=spec["language"] and not (spec["language"]=="he-arc" and code in {"he","arc"}):continue
         db=_open(name,root)
         if db is None:continue

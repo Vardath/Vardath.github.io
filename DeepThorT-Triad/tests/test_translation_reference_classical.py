@@ -486,6 +486,22 @@ class ClassicalReferenceTests(unittest.TestCase):
         self.assertEqual(ocr.lookup("sw","observe",self.root),[])
         self.assertEqual(c.lookup("sw","angalia",self.root),[])
 
+    def test_steere_complete_pages_direction_and_advisory_context(self):
+        from deepthort_local import translation_reference_steere as steere
+        raw='<DjVuXML><BODY><OBJECT usemap="handbookswahili00stee_0051.djvu"><LINE><WORD>Anchor,</WORD><WORD>nanga.</WORD></LINE></OBJECT><OBJECT usemap="handbookswahili00stee_0275.djvu"><LINE><WORD>Ahidi</WORD><WORD>ku-,</WORD><WORD>to</WORD><WORD>promise.</WORD></LINE></OBJECT><OBJECT usemap="handbookswahili00stee_0027.djvu"><LINE><WORD>Plural</WORD><WORD>forms.</WORD></LINE></OBJECT></BODY></DjVuXML>'
+        self.make(steere.NAME,"sw","historical-steere",raw,3)
+        self.spec[steere.NAME].update(expected_word_count=8,expected_headword_candidates={"en-sw":1,"sw-en":1,"grammar-context":0})
+        result=c.build(steere.NAME,self.root,0)
+        self.assertEqual(result["entries"],3)
+        self.assertEqual(steere.lookup("en","anchor",self.root)[0]["direction"],"en-sw")
+        self.assertIn("promise",steere.lookup("sw","ahidi",self.root)[0]["excerpt"])
+        self.assertEqual(steere.lookup("sw","anchor",self.root),[])
+        self.assertTrue(steere.lookup("sw","plural",self.root,grammar=True)[0]["ocr_unverified"])
+        self.assertEqual(c.lookup("sw","ahidi",self.root),[])
+        self.assertIn("uncertain",steere.translation_hint("sw","en","Ahidi jambo",self.root))
+        self.assertEqual(steere.translation_hint("sw","fr","Ahidi",self.root),"")
+        self.assertEqual(steere.hint("sw","ahidi",self.root,max_chars=10),"")
+
     def test_complete_native_myanmar_dictionary_preserves_senses_and_nulls(self):
         from deepthort_local import translation_reference_my_wiktionary as m
         import json

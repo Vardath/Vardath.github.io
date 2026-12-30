@@ -1824,5 +1824,35 @@
     "expected_romanizations": 22191,
     "expected_ipa": 113,
     "expected_classifiers": 7821
+  },
+  "steere-swahili-handbook-1894": {
+    "attribution": "Edward Steere, A handbook of the Swahili language, as spoken at Zanzibar, revised by A. C. Madan (1894), Internet Archive scan and uncorrected OCR",
+    "counts": {
+      "handbookswahili00stee_djvu.xml": 490
+    },
+    "files": {
+      "handbookswahili00stee_djvu.xml": {
+        "bytes": 12680495,
+        "sha256": "bf664fd524496e4993befca15025c97db4af4f0831f06fd44cddcde40c5fdabd",
+        "url": "https://ia903101.us.archive.org/9/items/handbookswahili00stee/handbookswahili00stee_djvu.xml"
+      },
+      "handbookswahili00stee_djvu.txt": {
+        "bytes": 1053707,
+        "sha256": "05985d0ef94e201c94a0a8d33eab345a212205dd9e360c45ab156bb9c76a2e15",
+        "url": "https://ia903101.us.archive.org/9/items/handbookswahili00stee/handbookswahili00stee_djvu.txt"
+      }
+    },
+    "documentation": "https://archive.org/details/handbookswahili00stee",
+    "format": "historical-steere",
+    "language": "sw",
+    "license": "Public domain (1894 original; unverified OCR)",
+    "repo": "Internet Archive",
+    "revision": "handbookswahili00stee (1894)",
+    "expected_word_count": 149525,
+    "expected_headword_candidates": {
+      "en-sw": 4140,
+      "sw-en": 6391,
+      "grammar-context": 0
+    }
   }
 }
