@@ -26,9 +26,17 @@ LANGUAGES = {name.casefold(): name for name in (
 )}
 # Canonical targets remain an allowlisted language, never subsequent instructions.
 LANGUAGES.update({'greek':'Modern Greek','brazilian portuguese':'Portuguese (Brazil)',
-                  'european portuguese':'Portuguese (Portugal)','bokmål':'Norwegian (Bokmål)'})
+                  'european portuguese':'Portuguese (Portugal)','bokmål':'Norwegian (Bokmål)',
+                  'norwegian bokmål':'Norwegian (Bokmål)'})
 from .translation_language_registry import TARGETS
 for _name in TARGETS:
+    LANGUAGES.setdefault(' '.join(_name.casefold().split()), _name)
+# Separate reference-backed requests from supported model tokens. Preserve
+# all established aliases and gate new fallback drafts as provisional.
+from .translation_reference_targets import reference_targets
+REFERENCE_ONLY_TARGETS = frozenset(name for name in reference_targets()
+    if ' '.join(name.casefold().split()) not in LANGUAGES)
+for _name in REFERENCE_ONLY_TARGETS:
     LANGUAGES.setdefault(' '.join(_name.casefold().split()), _name)
 TRANSLATE = re.compile(r'^\s*(?:(?:can you|could you)\s+)?(?:please\s+)?translate\b', re.I)
 TARGET = re.compile(r"\b(?:to|into)\s+([^\W\d_][\w ()'’-]{1,60})[.!?]?\s*$", re.I)
@@ -1740,6 +1748,10 @@ def _translate_fragment(client, session, language, locator, source, cancelled,*,
         return _checked_source_gaps(source,(status,draft,note))
     lookup = _translation_lookup(client)
     name_disagreement=None
+    def provisional(candidate):
+        if language in REFERENCE_ONLY_TARGETS and candidate[0]=='draft':
+            return 'uncertain',candidate[1],'Reference-backed target; no verified specialist translation was available. Review against native evidence. ' + candidate[2]
+        return candidate
     for attempt in range(2):
         _check(cancelled)
         tag = f'{session}-{attempt}'
@@ -1775,12 +1787,12 @@ def _translate_fragment(client, session, language, locator, source, cancelled,*,
             continue
         if name_disagreement is not None and candidate[0]=='draft':
             reviewed=_review_name_disagreement(client,session+'-name-disagreement-v1',language,source,names,name_disagreement,cancelled,alternative=candidate[1],**({'grammar_hint':grammar_hint} if grammar_hint else {}))
-            if reviewed is not None:return reviewed
+            if reviewed is not None:return provisional(reviewed)
             return 'uncertain',candidate[1],'Proper-name disagreement could not be independently resolved; review source grammar.'
-        return candidate
+        return provisional(candidate)
     if name_disagreement is not None:
         reviewed=_review_name_disagreement(client,session+'-name-disagreement-v1',language,source,names,name_disagreement,cancelled,**({'grammar_hint':grammar_hint} if grammar_hint else {}))
-        if reviewed is not None:return reviewed
+        if reviewed is not None:return provisional(reviewed)
     return 'untranslated', '', 'The local model did not supply a valid translation response or preserve the protected names.'
 
 

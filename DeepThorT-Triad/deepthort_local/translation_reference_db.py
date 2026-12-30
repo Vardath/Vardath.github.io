@@ -405,7 +405,8 @@ def reverse_lookup(code,english_form,root=ROOT,limit=6):
 def target_reference_code(target):
     if not isinstance(target,str) or not target.strip():return ""
     from .translation_multilingual import CODES
-    target_code=CODES.get(target,{key(name):code for name,code in CODES.items()}.get(key(target),key(target)))
+    from .translation_reference_targets import reference_target_code
+    target_code=CODES.get(target,{key(name):code for name,code in CODES.items()}.get(key(target),reference_target_code(target) or key(target)))
     if not any(spec.get("code")==target_code for spec in packs().values()):
         matching={spec["code"] for spec in packs().values() if spec.get("code") and key(spec.get("name",""))==key(target)}
         if len(matching)==1:target_code=matching.pop()

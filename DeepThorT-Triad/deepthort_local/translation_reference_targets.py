@@ -1,0 +1,48 @@
+"""Reference-backed language names, independent of neural model token sets.
+
+A pinned reference pack is not proof of installed data, model coverage, or
+translation accuracy. No arbitrary user-supplied names become model tokens.
+"""
+from functools import lru_cache
+import re
+from .translation_language_registry import TARGETS
+
+
+def _key(name):
+    return ' '.join(name.casefold().split())
+
+
+@lru_cache(maxsize=1)
+def reference_targets():
+    from .translation_reference_db import packs
+    from .translation_reference_syntax import SOURCES
+    by_name={}
+    for spec in (*packs().values(), *SOURCES.values()):
+        code,name=spec.get('code'),spec.get('name')
+        if not isinstance(code,str) or not isinstance(name,str):continue
+        # Local pseudo-codes for mixed speech, sign-language corpora and
+        # identifiers with no ordinary written target are not text MT targets.
+        if not re.fullmatch(r'[a-z]{2,3}',code) or code.startswith('q') and code in {'qaf','qfn','qte','qti'}:continue
+        if 'sign language' in name.casefold():continue
+        if not re.fullmatch(r"[^\W\d_][\w ()'’.-]{1,56}",name):continue
+        by_name.setdefault(_key(name),set()).add((name,code))
+    by_name.setdefault('nigerian pidgin',set()).add(('Nigerian Pidgin','pcm'))
+    model_names={_key(name) for name in TARGETS}
+    model_codes=set(TARGETS.values())
+    result={}
+    for normalized,entries in sorted(by_name.items()):
+        codes={code for _,code in entries}
+        if len(codes)!=1 or normalized in model_names:continue
+        name,code=sorted(entries)[0]
+        if code in model_codes or code=='nb':continue
+        # Require a qualified choice for a broad name rather than silently
+        # giving a specific variety the status of a whole language family.
+        if normalized in {'naga','karo','northern kurdish','yupik','mandarin'}:
+            name=f'{name} ({code})'
+        result[name]=code
+    return result
+
+
+def reference_target_code(name):
+    normalized=_key(name) if isinstance(name,str) else ''
+    return next((code for label,code in reference_targets().items() if _key(label)==normalized),'')
