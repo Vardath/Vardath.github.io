@@ -197,6 +197,21 @@ def specialist_terminology(source,src,dst):
                 ('tisa','nine'),('kumi','ten')) if word.endswith(suffix)),None)
             if value:
                 terms.append((word,value+' (numeral component; preserve quantity and compound context)'))
+        # Phrase-level terminology binds a numeral to its own object.
+        # Raw isolated word glosses can confuse the model when two objects
+        # with different counts appear together. Use concise glossary
+        # equivalents, not prose instructions or an expected sentence.
+        from .translation_lexical_evidence import swahili_utensil_phrases,_EN_COUNTS
+        phrases=swahili_utensil_phrases(source)
+        if phrases:
+            # Avoid contradictory or redundant individual hints when a complete
+            # atomic phrase is available; retain numeric hints for occurrences
+            # elsewhere (notably compound numbers).
+            remaining=source.casefold()
+            for phrase,_,_ in phrases:
+                remaining=re.sub(r'\b'+re.escape(phrase)+r'\b',' ',remaining)
+            terms=[(word,gloss) for word,gloss in terms if re.search(r'\b'+re.escape(word)+r'\b',remaining)]
+            terms.extend((phrase,_EN_COUNTS[count]+" "+gloss) for phrase,count,gloss in phrases)
         return tuple(terms)
     if src!='af':return ()
     if re.search(r'[“”«»"`]|\b(?:aanhaling|woord|betekenis)\b',source,re.I):
@@ -231,6 +246,10 @@ def dictionary_candidates(source,src,dst,*,root=None):
     # named entities or inflections from substring matches.
     tokens=list(dict.fromkeys(t for t in re.findall(r'[^\W\d_]+',source,re.UNICODE)
                               if len(t)>=5 and t.islower()))[:36]
+    if src=='sw' and dst=='en':
+        from .translation_lexical_evidence import swahili_utensil_phrases
+        covered={w for phrase,_,_ in swahili_utensil_phrases(source) for w in phrase.split()}
+        tokens=[t for t in tokens if t not in covered]
     if not tokens:return ()
     try:rows=lookup_many(src,dst,tokens,root=reference_root if root is None else root,limit=10)
     except (OSError,ValueError,sqlite3.Error):return ()

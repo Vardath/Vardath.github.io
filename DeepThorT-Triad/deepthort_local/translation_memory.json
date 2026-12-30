@@ -696,6 +696,10 @@
       {
         "pattern": "\\b(?:kabla ya|baada ya)\\s+saa\\b",
         "cue": "Swahili traditional clock is counted from sunrise/sunset. In explicit clock phrases with a daypart, calculate actual clock values using the source temporal evidence. Kabla ya means before and baada ya after. University of Kansas Kiswahili Lesson 17."
+      },
+      {
+        "pattern": "\\b(?:kikombe|vikombe|kijiko|vijiko|bakuli|mabakuli)\\b",
+        "cue": "TUKI (2000): kikombe/vikombe = cup(s), also trophy in sports; kijiko/vijiko = spoon(s); bakuli = bowl. In mixed counted utensils, bind each numeral to its own noun, retain the active wash action (osha) and preserve a named subject rather than translating their name as an abstract noun. Use complete lexical chunks, not isolated numbers. https://swahili-dictionary.com/"
       }
     ],
     "ka": [
@@ -1066,7 +1070,8 @@
       "Swahili numeral concord prefixes change with noun class; -tatu denotes three and -wili/-bili two. Check the full phrase and use neutral English personal references unless sex is established.",
       "Distinguish embe/maembe (mangoes) from apples or a generic fruit. Keep the type and count of each container, what it contains, and the sold versus retained quantities tied to the right participant.",
       "Identify sentence-initial occupations and finite verbs as words to translate, not proper names. Validate fruit names, container nouns and noun-class numerals independently, and preserve sold versus kept-for-recipient quantities and unstated human sex.",
-      "For alipeleka (took/carried to), preserve destination rather than picking up from the vendor. A basket count is not a count of individual fruit. Aliuza is the finite verb sold, not a person; English must supply a contextually neutral subject rather than omit the subject in a complete declarative sentence. Kubakiza means leave/retain a remainder, not necessarily already give it away."
+      "For alipeleka (took/carried to), preserve destination rather than picking up from the vendor. A basket count is not a count of individual fruit. Aliuza is the finite verb sold, not a person; English must supply a contextually neutral subject rather than omit the subject in a complete declarative sentence. Kubakiza means leave/retain a remainder, not necessarily already give it away.",
+      "When independently translated drafts contain different concrete objects or quantities, compare each source noun-numeral phrase and action separately, not a bag of numerals. Do not select a semantically wrong draft solely because it uses the preferred specialist model. Preserve disagreement if none is defensible."
     ],
     "target.georgian": [
       "Check weekdays individually and preserve corrections and negative contrasts. A different day of the week is not equivalent even if an independent reverse looks fluent. Reject malformed target output.",

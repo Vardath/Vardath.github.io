@@ -441,6 +441,26 @@ class OccupationalTitleEvidence(unittest.TestCase):
         self.assertEqual(f('Wat beteken die woord "apteker"?','af','en'),())
         self.assertEqual(f('Die apteker lees die verslag.','af','de'),())
 
+class SwahiliCountedObjectEvidence(unittest.TestCase):
+    def test_mixed_counted_objects_and_action(self):
+        from deepthort_local.translation_lexical_evidence import lexical_conflicts,swahili_utensil_phrases
+        from deepthort_local.translation_neural import specialist_terminology
+        src="Neema aliosha vijiko vinne na vikombe vitatu."
+        rec={"source_language":"sw"}
+        self.assertEqual(swahili_utensil_phrases(src),(("vijiko vinne",4,"spoons"),("vikombe vitatu",3,"cups")))
+        self.assertEqual(specialist_terminology(src,"sw","en"),(("vijiko vinne","four spoons"),("vikombe vitatu","three cups")))
+        self.assertFalse(lexical_conflicts(src,"Neema washed four spoons and three cups.","English",rec))
+        self.assertTrue(lexical_conflicts(src,"Neema washed four bowls and three cups.","English",rec))
+        self.assertTrue(lexical_conflicts(src,"Neema washed three spoons and four cups.","English",rec))
+        self.assertTrue(lexical_conflicts(src,"Neema set down four spoons and three cups.","English",rec))
+    def test_ambiguity_and_compounds(self):
+        from deepthort_local.translation_lexical_evidence import swahili_utensil_phrases
+        self.assertFalse(swahili_utensil_phrases("Alishinda vikombe vitatu katika mashindano."))
+        self.assertFalse(swahili_utensil_phrases("Osha vijiko vitano na viwili."))
+        self.assertFalse(swahili_utensil_phrases("Osha vijiko vitano na nusu."))
+        self.assertFalse(swahili_utensil_phrases("Osha vikombe ishirini na vitatu."))
+        self.assertFalse(swahili_utensil_phrases('Neno "vijiko vinne" lina maana gani?'))
+
 class SwahiliLocativeEvidence(unittest.TestCase):
     def test_location_preservation(self):
         from deepthort_local.translation_lexical_evidence import lexical_conflicts as f

@@ -15,6 +15,52 @@ def _source_code(receipt):
     if codes and codes <= {'id','ms'}:return 'id'
     return next(iter(codes)) if len(codes)==1 else None
 
+# TUKI (University of Dar es Salaam, 2000) entries kijiko, kikombe,
+# bakuli and osha (wash), plus KU Kiswahili number concord. Contextual
+# utensil meanings only: kikombe can also be a trophy.
+_SW_UTENSILS={"kijiko":"spoon","vijiko":"spoons","kikombe":"cup","vikombe":"cups","bakuli":"bowl","mabakuli":"bowls"}
+_SW_COUNTS={"kimoja":1,"moja":1,"viwili":2,"mawili":2,"mbili":2,"vitatu":3,"matatu":3,"tatu":3,"vinne":4,"manne":4,"nne":4,"vitano":5,"matano":5,"tano":5,"sita":6,"saba":7,"vinane":8,"manane":8,"nane":8,"tisa":9,"kumi":10}
+_EN_COUNTS=("", "one","two","three","four","five","six","seven","eight","nine","ten")
+def swahili_utensil_phrases(source):
+    """Source-only lexical chunks; abstain from compounds and unusual contexts."""
+    if re.search(r'[“”«»"`]|\b(?:neno|maneno|nukuu|maana|tafsiri|mashindano|tuzo|kombe)\b',source,re.I):return ()
+    if not re.search(r'\b(?:\w*osha|\w*oshe|\w*oshwa|\w*weka|kabatini|jikoni|mezani|vyombo)\b',source,re.I):return ()
+    nouns="|".join(_SW_UTENSILS);numbers="|".join(_SW_COUNTS)
+    result=[]
+    for m in re.finditer(r'\b('+nouns+r')\s+('+numbers+r')\b(?!\s+na\s+(?:'+numbers+r'|nusu)\b)',source,re.I):
+        noun,num=m[1].casefold(),m[2].casefold()
+        count=_SW_COUNTS[num];gloss=_SW_UTENSILS[noun]
+        if noun=="bakuli" and count>1:gloss="bowls"
+        if count==1 and gloss.endswith("s"):continue
+        if count>1 and not gloss.endswith("s"):continue
+        result.append((m[0].casefold(),count,gloss))
+    return tuple(dict.fromkeys(result))
+
+def swahili_utterance_conflicts(source,target):
+    hits=[]
+    def find(pattern,text):return re.search(pattern,text,re.I)
+    phrases=swahili_utensil_phrases(source)
+    for phrase,count,gloss in phrases:
+        # Match the quantity to its own noun, not any other number in the
+        # sentence. Permit common count/noun arrangements and qualifiers.
+        noun=gloss.removesuffix("s")
+        variants={"cup":r"(?:cups?|mugs?|teacups?)","spoon":r"(?:spoons?|teaspoons?|tablespoons?)","bowl":r"(?:bowls?|dishes?)"}[noun]
+        if not find(r'\b'+variants+r'\b',target):
+            hits.append(f'Swahili counted object {phrase!r} is missing ({gloss}); retain its identity and quantity.')
+            continue
+        # A conclusive conflict is a different explicit count before that
+        # same noun; do not reject less common legitimate paraphrases.
+        observed=set()
+        for m in re.finditer(r'\b('+"|".join(_EN_COUNTS[1:])+r'|[1-9]|10)\s+(?:(?!(?:'+"|".join(_EN_COUNTS[1:])+r'|and|or)\b)[a-z-]+\s+)?'+variants+r'\b',target,re.I):
+            v=m[1].casefold();observed.add(int(v) if v.isdigit() else _EN_COUNTS.index(v))
+        noun_counts={n for _,n,g in phrases if g.removesuffix("s")==noun}
+        if observed and not noun_counts.issubset(observed):
+            hits.append(f'Swahili counted object {phrase!r} requires quantity {count}; check the noun-number alignment.')
+    if phrases and find(r'\b(?:\w*osha|\w*oshe|\w*oshwa)\b',source) and not find(r'\b(?:wash\w*|clean\w*|rinse\w*|scrub\w*)\b',target):
+        hits.append('The source contains a wash/clean verb; retain the action.')
+    return hits
+
+
 def lexical_conflicts(source,target,language,receipt,*,context=None):
     """Return diagnostic evidence for narrow contrasts, never a replacement."""
     code=_source_code(receipt)
@@ -178,6 +224,7 @@ def lexical_conflicts(source,target,language,receipt,*,context=None):
                           'afternoon is not morning or midnight',
                           except_source=r'နံနက်|မနက်|သန်းခေါင်')
         elif code=='sw':
+            hits.extend(swahili_utterance_conflicts(source,target))
             # TUKI (University of Dar es Salaam), ufunguo/keys noun.
             contradiction(r'\b(?:ufunguo|funguo)\b',r'\b(?:functions?|books?)\b',
                           'keys are not functions or books',

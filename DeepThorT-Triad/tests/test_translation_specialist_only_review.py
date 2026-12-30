@@ -80,6 +80,14 @@ class SpecialistOnlyReview(unittest.TestCase):
         self.assertEqual(result[0],'uncertain')
         self.assertIn('All available candidates',result[2])
 
+    def test_flagged_candidates_prefer_fewer_source_contradictions_without_pass(self):
+        p=self.receipt('hymt3','a','Veuillez laisser six tasses près de la fenêtre.', 'Please leave six cups beside the window.')
+        q=self.receipt('multilingual','b','Veuillez laisser trois tasses près de la fenêtre.', 'Please leave three cups beside the window.')
+        with patch('deepthort_local.translation_lexical_evidence.lexical_conflicts',side_effect=lambda src,draft,*args,**kw: ['count','action'] if draft==p['draft'] else ['count']):
+            result=self.compare(p,{'multilingual':q})
+        self.assertEqual(result[:2],('uncertain',q['draft']))
+        self.assertIn('not validated',result[2])
+
     def test_production_multilingual_receipt_does_not_call_receptionist(self):
         import tempfile
         from pathlib import Path

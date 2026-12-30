@@ -243,8 +243,8 @@ else:
 
     def test_swahili_numeral_component_and_utensil_cues(self):
         terms=dict(n.specialist_terminology('Osha vijiko vinne na viti ishirini na viwili.','sw','en'))
-        self.assertEqual(terms['vijiko'],'spoons')
-        self.assertTrue(terms['vinne'].startswith('four '))
+        self.assertEqual(terms['vijiko vinne'],'four spoons')
+        self.assertNotIn('vinne',terms)
         self.assertTrue(terms['viwili'].startswith('two '))
         self.assertFalse(n.specialist_terminology('Neno "vinne" lina maana gani?','sw','en'))
 

@@ -1462,7 +1462,11 @@ def _specialist_only_review(client,session,language,source,primary,cancelled,*,s
     if clean:
         return 'uncertain',clean[0][1],prefix+'Different specialist outputs could not be reconciled using local source evidence; first intact candidate retained. '+all_notes
     if flagged:
-        return 'uncertain',flagged[0][1],prefix+'All available candidates have unresolved discrepancies; original candidate retained. '+all_notes
+        # Keep the least contradicted raw specialist output for inspection,
+        # rather than always preferring the first model. Discrepancy count
+        # cannot certify correctness: this status remains uncertain.
+        best=min(flagged,key=lambda entry:len(entry[2]))
+        return 'uncertain',best[1],prefix+'All available candidates have unresolved discrepancies; original candidate with fewest detected discrepancies retained, not validated. '+all_notes
     return 'untranslated','',prefix+'No exact-source specialist receipt was validated.'
 
 
