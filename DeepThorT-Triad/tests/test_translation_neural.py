@@ -162,6 +162,11 @@ else:
         self.assertFalse(n.specialist_terminology('Neno "funguo" lina maana gani?','sw','en'))
         self.assertFalse(n.specialist_terminology('Fungua mlango.','sw','en'))
 
+    def test_swahili_relative_daypart_terms(self):
+        self.assertEqual(n.specialist_terminology('Tulifika jana jioni.','sw','en'),(('jana jioni','yesterday evening'),))
+        self.assertEqual(n.specialist_terminology('Alisoma jana asubuhi.','sw','en'),(('jana asubuhi','yesterday morning'),))
+        self.assertFalse(n.specialist_terminology('Neno "jana jioni" lina maana gani?','sw','en'))
+
     def test_native_failure_diagnostic_does_not_expose_input(self):
         with patch.object(n, "_STAGE","forward"):
             marker=n._error_marker(ValueError("private source text"))

@@ -171,6 +171,30 @@ def lexical_conflicts(source,target,language,receipt,*,context=None):
             contradiction(r'\b(?:ufunguo|funguo)\b',r'\b(?:functions?|books?)\b',
                           'keys are not functions or books',
                           except_source=r'\b(?:kazi|shughuli|majukumu|kitabu|vitabu)\b',except_context=False)
+            # TUKI jana/jioni: retain the relative day and daypart. Last
+            # night may idiomatically cover evening, so do not reject it
+            # solely for that phrase; do flag actual daypart swaps.
+            contradiction(r'\bjana\s+jioni\b',r'\b(?:afternoon|morning)\b',
+                          'yesterday evening is not morning or afternoon',
+                          except_source=r'\b(?:mchana|asubuhi|alfajiri)\b',except_context=False)
+            contradiction(r'\bjana\s+asubuhi\b',r'\b(?:afternoon|evening|night)\b',
+                          'yesterday morning is not afternoon or night',
+                          except_source=r'\b(?:mchana|jioni|usiku)\b',except_context=False)
+            # A recipient immediately after an inflected give verb is a
+            # distinct participant. Case is deliberate: do not label
+            # ordinary lowercase noun phrases as names.
+            if not re.search(r'[“”«»"`]|\b(?:neno|maneno|nukuu|maana)\b',source,re.I):
+                for person in re.finditer(r'(?<!\w)(?i:(?:ni|u|a|tu|m|wa)(?:li|na|ta|me|ka)m(?:pa|pe))\s+([A-Z][^\W\d_]+)\b',source):
+                    name=person.group(1)
+                    if not find(r'(?<!\w)'+re.escape(name)+r'(?!\w)',target):
+                        hits.append(f'Explicit named recipient {name!r} is missing; preserve the participant in the translation.')
+            # Number contrast when only one form occurs, unless the target
+            # uses an alternative term. Do not infer clause alignment for
+            # text which mentions singular and plural keys together.
+            contradiction(r'\bufunguo\b',r'\bkeys\b','ufunguo is singular',
+                          except_source=r'\bfunguo\b',except_context=False)
+            if find(r'\bfunguo\b',source) and not find(r'\bufunguo\b',source) and find(r'\b(?:a|one|the)\s+key\b',target) and not find(r'\bkeys\b',target):
+                hits.append('Funguo is plural; the draft has reduced it to one key.')
             # Student reference: University of Kansas Kiswahili lesson 10.
             # Dada and kaka encode the sibling's sex, not the possessor's.
             # Only reject opposite-sex lexical substitutions when there

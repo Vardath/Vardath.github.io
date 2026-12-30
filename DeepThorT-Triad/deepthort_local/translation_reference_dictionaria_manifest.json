@@ -187,7 +187,10 @@
       "senses": 9046,
       "examples": 9686
     },
-    "definition_language": "en"
+    "definition_language": "en",
+    "additional_definition_fields": {
+      "alt_translation1": "es"
+    }
   },
   {
     "name": "diidxaza",
@@ -249,7 +252,10 @@
       "senses": 952,
       "examples": 368
     },
-    "definition_language": "en"
+    "definition_language": "en",
+    "additional_definition_fields": {
+      "alt_translation1": "es"
+    }
   },
   {
     "name": "guarayu",
@@ -541,7 +547,7 @@
       }
     },
     "license": "https://creativecommons.org/licenses/by/4.0/",
-    "citation": "Visser, Eline. 2020. Kalamang dictionary. Dictionaria 13. 1-2737 (Available online at http://dictionaria.clld.org/contributions/kalamang)",
+    "citation": "Jesse Stewart with Gabriela Prado Ayala and Lucia Gonza Inlago. Media Lengua dictionary. https://dictionaria.clld.org/contributions/medialengua",
     "languages": [
       {
         "ID": "mue",
@@ -559,7 +565,11 @@
       "senses": 3216,
       "examples": 2610
     },
-    "definition_language": "en"
+    "definition_language": "en",
+    "additional_definition_fields": {
+      "alt_translation1": "es",
+      "alt_translation2": "qvi"
+    }
   },
   {
     "name": "nen",

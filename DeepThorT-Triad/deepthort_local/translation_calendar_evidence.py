@@ -400,7 +400,7 @@ def _normalize_relative_clocks(source,code):
     replacements=[]
     for hit in clock_relation_mentions(source,code):
         form=hit['form']
-        if code=='af' and not re.search(r'\bhalf',form):continue
+        if code=='af' and not re.search(r'\bhalf|uur$',form):continue
         if code=='lt' and not re.search(r'\bpus[ęės]',form):continue
         if code=='sw' and not hit['clock_24h']:continue
         matches=list(re.finditer(r'(?<!\w)'+re.escape(form)+r'(?!\w)',source,re.I))
@@ -412,7 +412,7 @@ def _normalize_relative_clocks(source,code):
         # unit or non-clock ordinal. Match the complete source clock phrase.
         tail=source[m.end():]
         if code=='lt' and re.match(r'\s+(?:metų|dienų|mėnesių|kilogramų|valandų)\b',tail,re.I):continue
-        clock=hit['clock_24h'] if code=='sw' else hit['clock_modulo_12']
+        clock=hit['clock_24h'] or hit['clock_modulo_12'] if code in ('af','sw') else hit['clock_modulo_12']
         if code=='sw':
             # Keep the explicit source daypart alongside the Western clock
             # notation. Without it a model may emit an ambiguous 10:00 or
@@ -449,6 +449,11 @@ def clock_relation_conflicts(source,draft,language,receipt):
     # translations can legitimately reorder clauses. Allow compatible deadline
     # paraphrases, and only diagnose when no complete matching is possible.
     incompatible={'before':{'at','after'},'after':{'at','before'},'at':{'before','after'}}
+    if code=='af' and len(a)==1 and re.search(r'\bmoet\b',source,re.I) and not re.search(r'\b(?:nie|geen)\b[^.!?]{0,35}\bvoor\b',source,re.I):
+        # A mandatory positive task with an explicit voor deadline excludes
+        # the endpoint. Keep ordinary conversational arrival paraphrases
+        # compatible and do not apply to prohibitions (not before = until).
+        incompatible['before'].add('by')
     def equivalent(x,y):
         return (x['clock_modulo_12']==y['clock_modulo_12'] and
                 not (x['clock_24h'] and x['clock_24h']!=y['clock_24h'] and (y['clock_24h'] or code in ('th','sw'))) and

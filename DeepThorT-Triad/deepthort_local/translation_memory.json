@@ -9,7 +9,7 @@
       },
       {
         "pattern": "(?<!\\w)(?:voor|ná|na|om)\\s+(?:[a-z-]+uur|\\d{1,2}:\\d{2})(?!\\w)",
-        "cue": "Afrikaans joined numeral plus uur denotes a clock time, not a duration. Voor means before, ná after, and om at in these explicit clock phrases. Decode the numeral accurately; middernag alone means midnight. Check the temporal relation and value separately against both candidates."
+        "cue": "Joined Afrikaans numeral plus uur often marks a clock. Voor means before, ná after, om at. Decode the numeral; middernag means midnight. For a positive mandatory deadline preserve before, not an inclusive deadline. Do not impose strict exclusivity on conversational paraphrases or negative commands."
       },
       {
         "pattern": "(?<!\\w)nog nie(?!\\w)",
@@ -624,6 +624,10 @@
       {
         "pattern": "\\b(?:ufunguo|funguo)\\b",
         "cue": "Ufunguo is a key and funguo is its plural, keys. In concrete-object contexts preserve key identity and number, not generic items or books. Reference: University of Kansas Open Language Resource Center Swahili glossary."
+      },
+      {
+        "pattern": "\\bjana\\s+(?:jioni|asubuhi|usiku)\\b",
+        "cue": "For jana with a daypart, preserve both; retain named recipients and distinguish singular ufunguo from plural funguo. Subject and object concord does not establish sex. Sources: https://swahili-dictionary.com/swahili-english/jana_jana ; https://swahili-dictionary.com/swahili-english/jioni_jioni ; University of Kansas Hujambo Book 2."
       },
       {
         "pattern": "(?<!\\w)(?:mgeni|wageni|yeye|lake|yake)(?!\\w)",

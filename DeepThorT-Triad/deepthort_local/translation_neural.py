@@ -170,7 +170,13 @@ def specialist_terminology(source,src,dst):
         # Ordinary, figurative and technical keys share this noun; avoid
         # conditioning a quotation or a metalinguistic discussion.
         if re.search(r'[“”«»"`]|\b(?:neno|maneno|maana|nukuu|tafsiri)\b',source,re.I):return ()
-        return tuple((word,gloss) for word,gloss in (('ufunguo','key'),('funguo','keys'))
+        return tuple((word,gloss) for word,gloss in (
+                         ('ufunguo','key'),('funguo','keys'),
+                         # TUKI entries jana and jioni establish relative
+                         # date and daypart; conditioning is lexical only.
+                         ('jana jioni','yesterday evening'),
+                         ('jana asubuhi','yesterday morning'),
+                         ('jana usiku','last night'))
                      if re.search(r'\b'+word+r'\b',source,re.I))
     if src!='af':return ()
     if re.search(r'[“”«»"`]|\b(?:aanhaling|woord|betekenis|lêer|lêers|internet|webwerf|aanlyn|rekenaar|afhaal|oplaai|ophaal|opraap|gehaal|laai op|haal af|haal op)\b',source,re.I):

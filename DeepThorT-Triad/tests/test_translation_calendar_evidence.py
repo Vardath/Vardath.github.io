@@ -30,6 +30,16 @@ class CalendarEvidenceTests(unittest.TestCase):
         for code,source in [('af','Die woord "voor halfvyf".'),('lt','Prieš pusę penkių metų.'),('sw','Nilikaa saa sita.'),('sw','Neno baada ya saa saba mchana.')]:
             self.assertEqual(normalize_specialist_source(source,code,'en'),source)
 
+    def test_afrikaans_joined_whole_hours_preserve_time_and_mandatory_deadline(self):
+        from deepthort_local.translation_calendar_evidence import normalize_specialist_source
+        r={'source_language':'af'}
+        self.assertEqual(normalize_specialist_source('Lees dit voor negeuur.','af','en'),'Lees dit voor 9:00.')
+        self.assertEqual(normalize_specialist_source('Ons vertrek ná twintiguur.','af','en'),'Ons vertrek ná 20:00.')
+        self.assertEqual(normalize_specialist_source('Dit duur drie uur.','af','en'),'Dit duur drie uur.')
+        self.assertFalse(conflict('Jy moet die hek voor negeuur sluit.','You must close the gate before nine.','English',r))
+        self.assertTrue(conflict('Jy moet die hek voor negeuur sluit.','You must close the gate by nine.','English',r))
+        self.assertFalse(conflict('Ons kom voor negeuur.','We will arrive by nine.','English',r))
+
     def test_swahili_normalization_preserves_explicit_dayparts(self):
         from deepthort_local.translation_calendar_evidence import normalize_specialist_source
         for phrase,expected in [

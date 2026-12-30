@@ -44,6 +44,18 @@ class LexicalEvidenceTests(unittest.TestCase):
         self.assertFalse(lexical_conflicts('Aliweka funguo na vitabu mezani.',
             'She put the keys and books on the table.','English',sw))
 
+    def test_swahili_daypart_and_named_recipient_checks(self):
+        sw={'source_language':'sw'}
+        source='Nilimpa Neema kalamu jana jioni.'
+        self.assertTrue(lexical_conflicts(source,'I gave a pen yesterday evening.','English',sw))
+        self.assertTrue(lexical_conflicts(source,'I gave Neema a pen yesterday afternoon.','English',sw))
+        self.assertFalse(lexical_conflicts(source,'I gave Neema a pen yesterday evening.','English',sw))
+        self.assertFalse(lexical_conflicts('Nilimpa mwalimu kalamu.', 'I gave the teacher a pen.','English',sw))
+        self.assertTrue(lexical_conflicts('Weka ufunguo mezani.', 'Put the keys on the table.','English',sw))
+        self.assertFalse(lexical_conflicts('Weka ufunguo na funguo mezani.', 'Put the key and keys on the table.','English',sw))
+        self.assertTrue(lexical_conflicts('Alifika jana asubuhi.', 'They arrived yesterday evening.','English',sw))
+        self.assertFalse(lexical_conflicts('Alifika jana jioni.', 'They arrived last night.','English',sw))
+
     def test_relative_days_direction_and_meal_identity(self):
         af={'source_language':'af'}
         en={'source_language':'en'}

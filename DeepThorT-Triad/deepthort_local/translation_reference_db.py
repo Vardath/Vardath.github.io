@@ -429,8 +429,32 @@ def bilingual_translation_hint(source_code,target_code,source,root=ROOT,max_char
         seq=chunk.split()[:24]
         phrases.extend(" ".join(seq[i:i+n]) for n in (3,2) for i in range(max(0,len(seq)-n+1)))
     evidence=[]
-    for form in sorted(set(phrases),key=lambda x:(-len(x.split()),x))[:16]+tokens:
+    forms=sorted(set(phrases),key=lambda x:(-len(x.split()),x))[:16]+tokens
+    from .translation_reference_dictionaria import reverse_lookup_many as direct_reverse, lookup as direct_lookup
+    reverse=direct_reverse(target_code,forms,root,3,source_language=source_code)
+    definition_target={"spa":"es","eng":"en"}.get(target_code,target_code)
+    for form in forms:
         hits=[];seen=set()
+        for hit in reverse.get(key(form),[]):
+            gloss=hit.get("source_gloss",hit.get("english_gloss",""))
+            ident=(key(hit["target_form"]),key(gloss))
+            if ident not in seen:
+                seen.add(ident)
+                hits.append({"target_form":hit["target_form"],"source_sense":gloss[:160],
+                             **{k:hit[k] for k in ("source","revision","license","definition_language")}})
+        for row in direct_lookup(source_code,form,root,3):
+            for sense in row["data"].get("senses",[]):
+                for gloss in sense.get("localized_glosses",[]):
+                    if gloss["language"]!=definition_target or not 0<len(gloss["text"])<=240:continue
+                    ident=(key(gloss["text"]),key(form))
+                    if ident not in seen and len(hits)<3:
+                        seen.add(ident)
+                        hits.append({"target_form":gloss["text"],"source_sense":form,
+                                     **{k:row[k] for k in ("source","revision","license")},"definition_language":definition_target})
+        if len(hits)>=3:
+            evidence.append({"source_form":form,"candidates":hits[:3]})
+            if len(evidence)>=4:break
+            continue
         for row in lookup(source_code,form,root,4,category="translations"):
             data=row["data"]
             groups=[("",data.get("translations",[]))]
