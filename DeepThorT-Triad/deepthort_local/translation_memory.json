@@ -4,6 +4,10 @@
   "languages": {
     "af": [
       {
+        "pattern": "(?<!\\w)(?:voor|ná|na|om)\\s+(?:[a-z-]+uur|\\d{1,2}:\\d{2})(?!\\w)",
+        "cue": "Afrikaans joined numeral plus uur denotes a clock time, not a duration. Voor means before, ná after, and om at in these explicit clock phrases. Decode the numeral accurately; middernag alone means midnight. Check the temporal relation and value separately against both candidates."
+      },
+      {
         "pattern": "(?<!\\w)nog nie(?!\\w)",
         "cue": "not yet; preserve incomplete aspect and any clause-final negation"
       },
@@ -573,6 +577,10 @@
       }
     ],
     "is": [
+      {
+        "pattern": "(?<!\\w)(?:(?:fyrir|eftir|um)\\s+)?(?:klukkan|kl\\.)\\s*(?:\\d|[a-záéíóúýþæö])",
+        "cue": "Icelandic fyrir klukkan denotes before a clock time, eftir klukkan after it, and unqualified klukkan denotes at that clock time, not the earlier/later boundary. Preserve each source numeral and daypart; do not replace before with at. Check explicit time evidence before accepting a candidate."
+      },
       {
         "pattern": "(?<!\\w)(?:skila|skilum|skilið|skilaði|skilað)(?!\\w)",
         "cue": "In a library, loan, or possession context, skila means return or hand back; distinguish it from skilja (understand). Check the noun's case and governing verb."

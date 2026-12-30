@@ -60,7 +60,7 @@ def source_code(receipt):
         evidence=receipt.get('source_language_candidates')
         return evidence[0] if isinstance(evidence,(tuple,list)) and len(evidence)==1 else None
     token=pair.partition('-')[0]
-    return token if token in _data() or token in ALIASES else None
+    return token if token in _data() or token in ALIASES or token in ('af','is') else None
 
 # Explicit clock expressions: hours are modulo twelve, because an
 # unqualified clock time does not establish AM/PM. Reject bare numbers.
@@ -198,6 +198,74 @@ def clock_mentions(text,code):
             hits=[row for row in hits if not (exact['start']<row[1] and row[0]<exact['end'])]
             hits.append((exact['start'],exact['end'],exact['form'],exact['clock_modulo_12']))
     return [{'form':form,'clock_modulo_12':clock} for _,_,form,clock in sorted(hits)]
+
+# Source-bound clock relations, separate from bare calendar tokens.
+# Afrikaans clock compounds: Stellenbosch University Language Centre,
+# Afrikaans Module Guide (2022), p. 15; Icelandic clock grammar: University
+# of Iceland, Ég fíla íslensku, Klukkan (2025). These are original bounded
+# parsers, not reproduced dictionary entries. A number spaced from "uur"
+# without a time cue may be a duration and is deliberately excluded.
+_AF_CLOCK_WORDS={w:i for i,w in enumerate(
+    'een twee drie vier vyf ses sewe agt nege tien elf twaalf dertien veertien vyftien sestien sewentien agtien negentien twintig'.split(),1)}
+_AF_CLOCK_WORDS.update({'een-en-twintig':21,'twee-en-twintig':22,'drie-en-twintig':23,'vier-en-twintig':24})
+_IS_CLOCK_WORDS={w:i for i,w in enumerate(
+    'eitt tvö þrjú fjögur fimm sex sjö átta níu tíu ellefu tólf þrettán fjórtán fimmtán sextán sautján átján nítján tuttugu'.split(),1)}
+_IS_CLOCK_WORDS.update({'tuttugu og eitt':21,'tuttugu og tvö':22,'tuttugu og þrjú':23,'tuttugu og fjögur':24})
+_EN_CLOCK_WORDS={w:i for i,w in enumerate(CLOCK_WORDS['en'].split(),1)}
+_CLOCK_REL={'af':{'voor':'before','ná':'after','na':'after','om':'at'},
+            'is':{'fyrir':'before','eftir':'after','um':'at',None:'at'},
+            'en':{'before':'before','after':'after','at':'at','by':'by','until':'until',
+                  'no later than':'by','no earlier than':'after'}}
+def clock_relation_mentions(text,code):
+    """Decode explicit whole clock phrases without assuming a daypart."""
+    if not isinstance(text,str) or len(text)>2600:return []
+    table={'af':_AF_CLOCK_WORDS,'is':_IS_CLOCK_WORDS,'en':_EN_CLOCK_WORDS}.get(code)
+    if table is None:return []
+    hours=r'(?:'+ '|'.join(map(re.escape,sorted(table,key=len,reverse=True)))+r'|[0-9]{1,2})'
+    if code=='af':
+        pattern=r'(?P<rel>voor|ná|na|om)\s+(?:(?P<h>'+hours+r')-?uur|(?P<n>[0-9]{1,2}):(?P<m>[0-9]{2}))'
+    elif code=='is':
+        pattern=r'(?:(?P<rel>fyrir|eftir|um)\s+)?(?:klukkan|kl\.)\s*(?:(?P<n>[0-9]{1,2}):(?P<m>[0-9]{2})|(?P<h>'+hours+r'))'
+        # A standalone "klukkan þrjú" is at three; "klukkan er þrjú" is
+        # a clock reading, not a temporal argument. The latter won't match.
+    else:
+        pattern=r'(?P<rel>no later than|no earlier than|before|after|at|by|until)\s+(?:(?P<special>midnight|noon)|(?P<n>[0-9]{1,2}):(?P<m>[0-9]{2})|(?P<h>'+hours+r')\s+o[’\']clock|(?P<bare>'+hours+r')(?=\s*(?:[.!?,;]|$|a\.?m\.?|p\.?m\.?|in the (?:morning|afternoon|evening))))(?:\s+(?P<period>a\.?m\.?|p\.?m\.?|in the (?:morning|afternoon|evening)))?'
+    results=[]
+    for m in re.finditer(r'(?<!\w)'+pattern+r'(?![\w:]|\s+(?:og|en)\s+)',_normalize(text)):
+        g=m.groupdict()
+        token=g.get('h') or g.get('n') or g.get('bare')
+        special=g.get('special')
+        h=(0 if special=='midnight' else 12) if special else int(token) if token.isdigit() else table[token]
+        minute=int(g.get('m') or 0)
+        if not 0<=h<=24 or not 0<=minute<=59 or (h==24 and minute):continue
+        # English at/before eight can also refer to age; only compare when
+        # the other language explicitly marks a clock phrase.
+        period=(g.get('period') or '').replace('.','')
+        hour24=None
+        if special or h==0 or h>12:hour24=h%24
+        elif period in ('am','pm') or (period.startswith('in the') and h!=12):
+            hour24=(h%12)+(12 if period in ('pm','in the afternoon','in the evening') else 0)
+        results.append({'form':m.group(),'relation':_CLOCK_REL[code][g.get('rel')],
+                        'clock_modulo_12':f'{h%12 or 12}:{minute:02d}',
+                        'clock_24h':f'{hour24:02d}:{minute:02d}' if hour24 is not None else None})
+    return results
+
+def clock_relation_conflicts(source,draft,language,receipt):
+    """Reject explicit contradictory clock values/relations, not paraphrases."""
+    code=source_code(receipt)
+    if code not in ('af','is') or language.casefold()!='english':return []
+    a,b=clock_relation_mentions(source,code),clock_relation_mentions(draft,'en')
+    if len(a)!=1 or len(b)!=1:return []
+    x,y=a[0],b[0]
+    mismatch=x['clock_modulo_12']!=y['clock_modulo_12'] or bool(x['clock_24h'] and y['clock_24h'] and x['clock_24h']!=y['clock_24h'])
+    # "not before" may be rendered "not until"; by is a deadline
+    # paraphrase, and absence of a recognized form is not proof of omission.
+    incompatible={'before':{'at','after'},'after':{'at','before'},'at':{'before','after'}}
+    relation=y['relation'] in incompatible.get(x['relation'],set())
+    if not (mismatch or relation):return []
+    return [f"Explicit source clock {x['form']!r} means {x['relation']} {x['clock_24h'] or x['clock_modulo_12']}; "
+            f"target {y['form']!r} instead means {y['relation']} {y['clock_24h'] or y['clock_modulo_12']}. "
+            "Preserve the actual clock value and temporal relation."]
 
 # Only explicit date-preposition forms in languages with clear full-day
 # tokens justify detecting an omitted weekday. Never infer that a bare
@@ -348,6 +416,7 @@ def calendar_evidence(source,language,receipt):
     if not code or not target:return None
     hits=mentions(source,code)
     clocks=clock_mentions(source,code)
+    clock_relations=clock_relation_mentions(source,code) if code in ('af','is') else []
     full_clocks=[{k:x[k] for k in ('form','clock_24h')} for x in explicit_english_clocks(source)] if code=='en' else []
     restrictive=bool(code in _TEMPORAL_RESTRICT and re.search(_TEMPORAL_RESTRICT[code],_normalize(source)))
     deictic_period=bool(code in _DEICTIC_PERIOD and re.search(_DEICTIC_PERIOD[code],_normalize(source)))
@@ -355,8 +424,8 @@ def calendar_evidence(source,language,receipt):
     thresholds=threshold_candidates(source,code)
     weeks=relative_week_mentions(source,code)
     relative_days=relative_weekday_mentions(source,code)
-    if not (hits or clocks or restrictive or restricted or thresholds or weeks or relative_days or deictic_period):return None
-    return {'source_weekday_lexical_candidates':hits,'explicit_weekdays':explicit_days(source,code,hits),'source_clock_candidates':clocks,'explicit_24h_clock_candidates':full_clocks,'restrictive_temporal_qualifier':restrictive,'nonpresent_deictic_period':deictic_period,'restrictive_quantity_expressions':restricted,'quantitative_threshold_candidates':thresholds,'target_language_code':target,'explicit_relative_weeks':weeks,'explicit_relative_weekdays':sorted(relative_days)}
+    if not (hits or clocks or clock_relations or restrictive or restricted or thresholds or weeks or relative_days or deictic_period):return None
+    return {'source_weekday_lexical_candidates':hits,'explicit_weekdays':explicit_days(source,code,hits),'source_clock_candidates':clocks,'source_clock_relations':clock_relations,'explicit_24h_clock_candidates':full_clocks,'restrictive_temporal_qualifier':restrictive,'nonpresent_deictic_period':deictic_period,'restrictive_quantity_expressions':restricted,'quantitative_threshold_candidates':thresholds,'target_language_code':target,'explicit_relative_weeks':weeks,'explicit_relative_weekdays':sorted(relative_days)}
 
 def roundtrip_fact_diagnostics(source,receipt):
     """Exact-source English diagnostic for low-resource translation candidates.
@@ -457,6 +526,7 @@ def review_hint(source,language,receipt):
             'Check weekday context and preserve explicit weekdays and relative weeks, restrictions (only after/not until; explicit restrictive quantity or action means only that amount or action; Japanese だけを restricts the direct object, not the destination, time, instrument or recipient), numeric thresholds (inclusive boundaries are not strict comparisons), and each clock value. Clock values are modulo twelve unless explicit_24h_clock_candidates gives an unambiguous daypart; preserve its 24-hour value and distinguish a duration from a clock time. Do not infer a time from a name or unrelated number. ')
 
 def conflict(source,draft,language,receipt):
+    if clock_relation_conflicts(source,draft,language,receipt):return True
     # An unchanged draft with a concrete reverse discrepancy warrants a
     # focused review/alternate route, not silent acceptance. An edited draft
     # cannot be assessed using the old draft's reverse translation.

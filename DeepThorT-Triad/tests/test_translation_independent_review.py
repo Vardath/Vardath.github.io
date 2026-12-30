@@ -328,6 +328,28 @@ class IndependentTranslationReview(unittest.TestCase):
             result=b._sentence_postedits(self.client,'name-fallback','English',source,raw,None,[],lambda:False,disputed_names=['Bäckerei'],calendar_receipt={'pair':'de-en'})
         self.assertEqual(result[0],'uncertain')
 
+    def test_source_clock_evidence_prevents_adjudicator_reversing_correct_candidate(self):
+        source='Ons vertrek voor sesuur.'
+        wrong='We leave before midnight.'
+        faithful='We leave before six.'
+        receipt={'pair':'hymt3','source_language_candidates':['af']}
+        self.client.chat.side_effect=[
+            json.dumps({'status':'draft','draft':'A','note':'sesuur means midnight.'}),
+            json.dumps({'status':'draft','draft':'B','note':'voor sesuur means before six.'})]
+        self.assertEqual(b._adjudicate_edit(self.client,'clock','English',source,wrong,faithful,faithful,[],lambda:False,calendar_receipt=receipt,force_source_review=True)[:2],('draft',faithful))
+        self.assertIn('source lexical evidence',self.client.chat.call_args.args[1])
+        self.client.reset_mock()
+        self.client.chat.side_effect=None
+        self.client.chat.return_value=json.dumps({'status':'draft','draft':'A','note':'sesuur means midnight.'})
+        result=b._adjudicate_edit(self.client,'clock','English',source,wrong,faithful,faithful,[],lambda:False,calendar_receipt=receipt,force_source_review=True)
+        self.assertEqual(result[:2],('uncertain',faithful))
+
+    def test_icelandic_personal_pronouns_are_not_names_in_finite_clause(self):
+        source='Hann má ekki fara. Hún þarf að bíða. Jón kemur seinna.'
+        target='He may not go. She needs to wait. Jón arrives later.'
+        self.assertEqual(b._source_grammar_name_filter(source,target,['Hann','Hún','Jón'],{'pair':'multilingual','source_language_candidates':['is']}),['Jón'])
+        self.assertEqual(b._source_grammar_name_filter('Hann er hér. Ég hitti Hann.','He is here. I met Hann.',['Hann'],{'pair':'multilingual','source_language_candidates':['is']}),['Hann'])
+
 if __name__=='__main__':unittest.main()
 
 

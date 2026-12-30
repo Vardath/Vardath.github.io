@@ -203,6 +203,10 @@ def _source_grammar_name_filter(source,machine,names,receipt):
             'Sy':r'Sy\s+(?:het|sal|is|was|kan|kon|moet|mag|wil|sou)\b',
             'Hy':r'Hy\s+(?:het|sal|is|was|kan|kon|moet|mag|wil|sou)\b',
         },
+        'is':{
+            'Hann':r'Hann\s+(?:er|var|hefur|hafði|má|mun|skal|getur|gat|vill|vildi|þarf|þurfti)\b',
+            'Hún':r'Hún\s+(?:er|var|hefur|hafði|má|mun|skal|getur|gat|vill|vildi|þarf|þurfti)\b',
+        },
         'sw':{
             'Aliuza':r'Aliuza\s+(?:vitatu|viwili|vinne|vitano|kimoja|miwili|mitatu|minne|matatu|mawili)\b',
         },
@@ -858,7 +862,10 @@ def _adjudicate_edit(client,session,language,source,raw,proposed,independent,
                               +'; '.join(selected_conflicts)+'. The other candidate lacks that specific contradiction; '
                               'check its complete meaning and grammar independently.')
                 continue
-            if selected_conflicts:status='uncertain'
+            if selected_conflicts:
+                if not alternative_conflicts and draft==raw.strip():
+                    return 'uncertain',proposed,'Independent review selected a source-conflicting candidate; retained the other draft for further verification. '+'; '.join(selected_conflicts)
+                status='uncertain'
             # A model can emit a label that contradicts its own explicit
             # conclusion. Do not interpret that as a verified endorsement.
             conclusions=re.findall(r"\b(?:therefore|thus|hence|overall)[, ]+candidate\s+([AB])\s+(?:is|would be|should be)\s+(?:the\s+)?(?:more\s+)?(?:faithful|accurate|correct|better)",note,re.I)

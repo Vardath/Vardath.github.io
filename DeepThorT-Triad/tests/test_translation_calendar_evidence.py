@@ -177,3 +177,23 @@ class CalendarEvidenceTests(unittest.TestCase):
         self.assertFalse(conflict(source,'edited candidate','Khmer',r))
         self.assertTrue(conflict(source,'ចេញនៅម៉ោង១៧:៣០។','Khmer',r))
         self.assertFalse(conflict(source,'ចេញនៅម៉ោង១៦:៣០។','Khmer',r))
+
+    def test_clock_relations_from_real_grammar(self):
+        for source,code,good,bad in [
+            ('Kom asseblief voor seweuur terug.','af','Please come back before seven.','Please come back before midnight.'),
+            ('Ons moet die hek ná tienuur sluit.','af',"We must close the gate after ten o'clock.",'We must close the gate at ten.'),
+            ('Skilið bókinni fyrir klukkan fjögur.','is','Return the book before four.','Return the book at four.'),
+            ('Við komum eftir klukkan níu.','is','We will arrive after nine.','We will arrive before nine.'),
+            ('Fundurinn hefst klukkan 14:15.','is','The meeting starts at 14:15.','The meeting starts at 14:50.'),
+        ]:
+            with self.subTest(source=source):
+                r={'pair':'hymt3','source_language_candidates':[code]}
+                self.assertFalse(conflict(source,good,'English',r))
+                self.assertTrue(conflict(source,bad,'English',r))
+                self.assertIn('source_clock_relations',review_hint(source,'English',r))
+    def test_clock_relations_do_not_mistake_durations_or_multiple_clocks(self):
+        r={'pair':'af-en'}
+        self.assertFalse(conflict('Ons wag vir agt uur.','We wait for eight hours.','English',r))
+        self.assertFalse(conflict('Ons werk om seweuur en om tienuur.','We work at seven and ten.','English',r))
+        self.assertFalse(conflict('Hy mag nie voor twaalfuur eet nie.','He must not eat until noon.','English',r))
+        self.assertFalse(conflict('Ons kom voor seweuur.','We will arrive by seven.','English',r))

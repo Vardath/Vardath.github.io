@@ -20,7 +20,8 @@ def lexical_conflicts(source,target,language,receipt,*,context=None):
     code=_source_code(receipt)
     lang=language.casefold().strip()
     surrounding=' '.join((context or '',source))
-    hits=[]
+    from .translation_calendar_evidence import clock_relation_conflicts
+    hits=clock_relation_conflicts(source,target,language,receipt)
     def find(pattern,text):
         return re.search(pattern,text,re.I)
     def contradiction(pattern,wrong,explanation,*,except_source=None,except_context=True):
