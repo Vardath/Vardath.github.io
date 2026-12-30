@@ -1312,22 +1312,41 @@
    "tokens": 1441
   },
   "UD_Afrikaans-AfriBooms": {
-   "status": "already included (prior pinned revision)"
+   "status": "new splits indexed; other files match previous pinned data",
+   "files": 2,
+   "tokens": 15380,
+   "unchanged_prior_files": [
+    "af_afribooms-ud-train.conllu"
+   ]
   },
   "UD_Akkadian-PISANDUB": {
-   "status": "already included (prior pinned revision)"
+   "status": "all released files match previous pinned data",
+   "unchanged_prior_files": [
+    "akk_pisandub-ud-test.conllu"
+   ]
   },
   "UD_Akkadian-RIAO": {
-   "status": "already included (prior pinned revision)"
+   "status": "all released files match previous pinned data",
+   "unchanged_prior_files": [
+    "akk_riao-ud-test.conllu"
+   ]
   },
   "UD_Albanian-TSA": {
-   "status": "already included (prior pinned revision)"
+   "status": "all released files match previous pinned data",
+   "unchanged_prior_files": [
+    "sq_tsa-ud-test.conllu"
+   ]
   },
   "UD_Ancient_Greek-PROIEL": {
    "status": "license or complete text not suitable: CC BY-NC-SA 3.0 / yes"
   },
   "UD_Ancient_Greek-PTNK": {
-   "status": "already included (prior pinned revision)"
+   "status": "all released files match previous pinned data",
+   "unchanged_prior_files": [
+    "grc_ptnk-ud-dev.conllu",
+    "grc_ptnk-ud-test.conllu",
+    "grc_ptnk-ud-train.conllu"
+   ]
   },
   "UD_Ancient_Greek-Perseus": {
    "status": "license or complete text not suitable: CC BY-NC-SA 2.5 / yes"
@@ -1348,13 +1367,19 @@
    "status": "license or complete text not suitable: CC BY-NC-SA 3.0 / yes"
   },
   "UD_Bengali-BRU": {
-   "status": "already included (prior pinned revision)"
+   "status": "all released files match previous pinned data",
+   "unchanged_prior_files": [
+    "bn_bru-ud-test.conllu"
+   ]
   },
   "UD_Bulgarian-BTB": {
    "status": "license or complete text not suitable: CC BY-NC-SA 3.0 / yes"
   },
   "UD_Buryat-BDT": {
-   "status": "failed ValueError('archive documentation mismatch README.md')"
+   "status": "full corpus indexed and checked",
+   "files": 2,
+   "tokens": 10187,
+   "unchanged_prior_files": []
   },
   "UD_Chechen-MottDT": {
    "status": "license or complete text not suitable: CC BY-NC 4.0 / yes"
@@ -1381,7 +1406,7 @@
    "status": "license or complete text not suitable: CC BY-NC-SA 4.0 / yes"
   },
   "UD_Classical_Chinese-Kyoto": {
-   "status": "already included (prior pinned revision)"
+   "status": "prior pinned version retained; release metadata PD conflicts with CC BY-SA annotation notice, requires review"
   },
   "UD_Coptic-Scriptorium": {
    "status": "underlying-text rights require additional review"
@@ -1396,7 +1421,10 @@
    "status": "license or complete text not suitable: CC BY-NC-SA 4.0 / yes"
   },
   "UD_Dutch-Alpino": {
-   "status": "failed ValueError('archive documentation mismatch README.md')"
+   "status": "full corpus indexed and checked",
+   "files": 3,
+   "tokens": 208613,
+   "unchanged_prior_files": []
   },
   "UD_Dutch-LassySmall": {
    "status": "license restriction or mismatch"
@@ -1423,7 +1451,10 @@
    "status": "license or complete text not suitable: CC BY-NC-SA 4.0 / yes"
   },
   "UD_English-Pronouns": {
-   "status": "already included (prior pinned revision)"
+   "status": "all released files match previous pinned data",
+   "unchanged_prior_files": [
+    "en_pronouns-ud-test.conllu"
+   ]
   },
   "UD_Estonian-EDT": {
    "status": "license or complete text not suitable: CC BY-NC-SA 4.0 / yes"
@@ -1441,10 +1472,13 @@
    "status": "underlying-text rights require additional review"
   },
   "UD_Finnish-PUD": {
-   "status": "failed ValueError('archive documentation mismatch README.md')"
+   "status": "held for underlying news text rights review"
   },
   "UD_Finnish-TDT": {
-   "status": "failed ValueError('archive documentation mismatch README.md')"
+   "status": "full corpus indexed and checked",
+   "files": 3,
+   "tokens": 202193,
+   "unchanged_prior_files": []
   },
   "UD_French-FQB": {
    "status": "license or complete text not suitable: LGPL-LR / yes"
@@ -1492,10 +1526,20 @@
    "status": "license or complete text not suitable: CC BY-NC-SA 4.0 / yes"
   },
   "UD_Hebrew-IAHLTknesset": {
-   "status": "already included (prior pinned revision)"
+   "status": "all released files match previous pinned data",
+   "unchanged_prior_files": [
+    "he_iahltknesset-ud-dev.conllu",
+    "he_iahltknesset-ud-test.conllu",
+    "he_iahltknesset-ud-train.conllu"
+   ]
   },
   "UD_Hebrew-IAHLTwiki": {
-   "status": "already included (prior pinned revision)"
+   "status": "all released files match previous pinned data",
+   "unchanged_prior_files": [
+    "he_iahltwiki-ud-dev.conllu",
+    "he_iahltwiki-ud-test.conllu",
+    "he_iahltwiki-ud-train.conllu"
+   ]
   },
   "UD_Hindi-HDTB": {
    "status": "license or complete text not suitable: CC BY-NC-SA 4.0 / yes"
@@ -1510,7 +1554,12 @@
    "status": "license or complete text not suitable: CC BY-NC-SA 3.0 / yes"
   },
   "UD_Icelandic-Modern": {
-   "status": "already included (prior pinned revision)"
+   "status": "new splits indexed; other files match previous pinned data",
+   "files": 2,
+   "tokens": 18578,
+   "unchanged_prior_files": [
+    "is_modern-ud-train.conllu"
+   ]
   },
   "UD_Indonesian-GSD": {
    "status": "underlying-text rights require additional review"
@@ -1519,7 +1568,10 @@
    "status": "underlying-text rights require additional review"
   },
   "UD_Irish-IDT": {
-   "status": "failed ValueError('archive documentation mismatch README.md')"
+   "status": "full corpus indexed and checked",
+   "files": 3,
+   "tokens": 115990,
+   "unchanged_prior_files": []
   },
   "UD_Italian-ISDT": {
    "status": "license or complete text not suitable: CC BY-NC-SA 3.0 / yes"
@@ -1585,7 +1637,12 @@
    "status": "license or complete text not suitable: CC BY-NC-SA 3.0 / yes"
   },
   "UD_Latvian-LVTB": {
-   "status": "already included (prior pinned revision)"
+   "status": "all released files match previous pinned data",
+   "unchanged_prior_files": [
+    "lv_lvtb-ud-dev.conllu",
+    "lv_lvtb-ud-test.conllu",
+    "lv_lvtb-ud-train.conllu"
+   ]
   },
   "UD_Ligurian-GLT": {
    "status": "license or complete text not suitable: C-UDA 1.0 / yes"
@@ -1594,7 +1651,10 @@
    "status": "license or complete text not suitable: CC BY-NC-SA 4.0 / yes"
   },
   "UD_Middle_French-ALTM": {
-   "status": "already included (prior pinned revision)"
+   "status": "all released files match previous pinned data",
+   "unchanged_prior_files": [
+    "frm_altm-ud-test.conllu"
+   ]
   },
   "UD_Middle_French-PROFITEROLE": {
    "status": "license or complete text not suitable: CC BY-NC-SA 4.0 / yes"
@@ -1612,7 +1672,10 @@
    "status": "license or complete text not suitable: CC BY-NC-SA 4.0 / yes"
   },
   "UD_Old_French-ALTM": {
-   "status": "already included (prior pinned revision)"
+   "status": "all released files match previous pinned data",
+   "unchanged_prior_files": [
+    "fro_altm-ud-test.conllu"
+   ]
   },
   "UD_Old_French-PROFITEROLE": {
    "status": "license or complete text not suitable: CC BY-NC-SA 3.0 / yes"
@@ -1624,10 +1687,16 @@
    "status": "license or complete text not suitable: CC BY-NC-SA 4.0 / yes"
   },
   "UD_Old_Turkish-Clausal": {
-   "status": "already included (prior pinned revision)"
+   "status": "all released files match previous pinned data",
+   "unchanged_prior_files": [
+    "otk_clausal-ud-test.conllu"
+   ]
   },
   "UD_Pali-PaliCanon": {
-   "status": "already included (prior pinned revision)"
+   "status": "all released files match previous pinned data",
+   "unchanged_prior_files": [
+    "pi_palicanon-ud-test.conllu"
+   ]
   },
   "UD_Polish-LFG": {
    "status": "license or complete text not suitable: GNU GPL 3.0 / yes"
@@ -1663,10 +1732,18 @@
    "status": "license or complete text not suitable: CC BY-NC-SA 4.0 / yes"
   },
   "UD_Sanskrit-UFAL": {
-   "status": "already included (prior pinned revision)"
+   "status": "all released files match previous pinned data",
+   "unchanged_prior_files": [
+    "sa_ufal-ud-test.conllu"
+   ]
   },
   "UD_Sanskrit-Vedic": {
-   "status": "already included (prior pinned revision)"
+   "status": "all released files match previous pinned data",
+   "unchanged_prior_files": [
+    "sa_vedic-ud-dev.conllu",
+    "sa_vedic-ud-test.conllu",
+    "sa_vedic-ud-train.conllu"
+   ]
   },
   "UD_Sardinian-ContSar": {
    "status": "license or complete text not suitable: CC BY-NC-SA 4.0 / yes"
@@ -1687,7 +1764,10 @@
    "status": "license or complete text not suitable: CC BY-NC-SA 4.0 / yes"
   },
   "UD_Tamil-MWTT": {
-   "status": "already included (prior pinned revision)"
+   "status": "all released files match previous pinned data",
+   "unchanged_prior_files": [
+    "ta_mwtt-ud-test.conllu"
+   ]
   },
   "UD_Tamil-TTB": {
    "status": "license or complete text not suitable: CC BY-NC-SA 3.0 / yes"
@@ -1696,7 +1776,12 @@
    "status": "underlying-text rights require additional review"
   },
   "UD_Turkish-FrameNet": {
-   "status": "already included (prior pinned revision)"
+   "status": "all released files match previous pinned data",
+   "unchanged_prior_files": [
+    "tr_framenet-ud-dev.conllu",
+    "tr_framenet-ud-test.conllu",
+    "tr_framenet-ud-train.conllu"
+   ]
   },
   "UD_Turkish-IMST": {
    "status": "license or complete text not suitable: CC BY-NC-SA 4.0 / yes"
@@ -1711,19 +1796,35 @@
    "status": "license or complete text not suitable: CC BY-NC-SA 4.0 / yes"
   },
   "UD_Ukrainian-ParlaMint": {
-   "status": "already included (prior pinned revision)"
+   "status": "all released files match previous pinned data",
+   "unchanged_prior_files": [
+    "uk_parlamint-ud-dev.conllu",
+    "uk_parlamint-ud-test.conllu",
+    "uk_parlamint-ud-train.conllu"
+   ]
   },
   "UD_Ukrainian-Zhelekhivka": {
-   "status": "already included (prior pinned revision)"
+   "status": "all released files match previous pinned data",
+   "unchanged_prior_files": [
+    "uk_zhelekhivka-ud-test.conllu"
+   ]
   },
   "UD_Umbrian-IKUVINA": {
-   "status": "already included (prior pinned revision)"
+   "status": "all released files match previous pinned data",
+   "unchanged_prior_files": [
+    "xum_ikuvina-ud-test.conllu"
+   ]
   },
   "UD_Urdu-UDTB": {
    "status": "license or complete text not suitable: CC BY-NC-SA 4.0 / yes"
   },
   "UD_Wolof-WTB": {
-   "status": "already included (prior pinned revision)"
+   "status": "all released files match previous pinned data",
+   "unchanged_prior_files": [
+    "wo_wtb-ud-dev.conllu",
+    "wo_wtb-ud-test.conllu",
+    "wo_wtb-ud-train.conllu"
+   ]
   },
   "UD_Xibe-XDT": {
    "status": "license or complete text not suitable: CC BY-NC-SA 3.0 / yes"

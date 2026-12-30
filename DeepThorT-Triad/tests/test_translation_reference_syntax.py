@@ -127,12 +127,12 @@ class SyntaxCatalogueTests(unittest.TestCase):
             if row["revision"]!="r2.19":continue
             counts[row["repository"]]+=1
             tokens[row["repository"]]+=row["tokens"]
-            self.assertIn(row["license"],{"CC BY 4.0","CC BY-SA 4.0"})
+            self.assertIn(row["license"],{"CC BY 4.0","CC BY-SA 4.0","CC BY-SA 3.0"})
             for field in ("sha256","license_sha256","readme_sha256"):
                 self.assertRegex(row[field],r"^[0-9a-f]{64}$")
             for field in ("bytes","license_bytes","readme_bytes","tokens","sentences"):
                 self.assertGreater(row[field],0)
-        included={k:v for k,v in catalogue.items() if v["status"]=="full corpus indexed and checked"}
+        included={k:v for k,v in catalogue.items() if v["status"] in {"full corpus indexed and checked","new splits indexed; other files match previous pinned data"}}
         self.assertEqual(set(counts),set(included))
         for k,v in included.items():
             self.assertEqual((counts[k],tokens[k]),(v["files"],v["tokens"]))
