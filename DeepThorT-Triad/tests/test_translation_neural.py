@@ -119,6 +119,17 @@ else:
         self.assertEqual(receipt['source_sha256'],hashlib.sha256(source.encode()).hexdigest())
         self.assertEqual(receipt['normalized_source_sha256'],hashlib.sha256(b'Leave at 20:25.').hexdigest())
 
+    def test_native_isolated_script_imports_reference_helpers(self):
+        # Production launches this file directly under python -I, not -m.
+        # Relative imports worked in package unit tests but failed in Windows.
+        import subprocess,sys
+        with tempfile.TemporaryDirectory() as root:
+            code=("import runpy,sys; m=runpy.run_path(sys.argv[1]); "
+                  "assert not m['dictionary_candidates']('bibliotekaris','af','en',root=sys.argv[2]); "
+                  "assert not m['parallel_candidates']('Habari yako?','sw','en',root=sys.argv[2])")
+            result=subprocess.run([sys.executable,'-I','-c',code,str(Path(n.__file__).resolve()),root],capture_output=True,text=True,timeout=30)
+        self.assertEqual(result.returncode,0,result.stderr)
+
     def test_direct_dictionary_candidates_are_advisory_exact_and_bounded(self):
         data=lambda word,translations,**kw: {'possible_senses':[{'forms':[word],'translations':translations}], 'source_pair':'afr-eng','revision':'0.2.2','source':'pinned','license':'GPL','reversed_evidence':False,**kw}
         rows={'bibliotekaris':data('bibliotekaris',['librarian']),
@@ -149,6 +160,23 @@ else:
         self.assertEqual(infer.call_args_list[0].kwargs['dictionary'],candidates)
         self.assertEqual(infer.call_args_list[1].kwargs,{})
         self.assertEqual(receipt['dictionary_candidates_sha256'],n.dictionary_identity(candidates))
+
+    def test_parallel_example_evidence_reaches_forward_native_specialist(self):
+        import types,sys
+        from contextlib import nullcontext
+        source='Rehema alisoma.'
+        candidates=(('Rehema read.','pinned','Okwu-id','revision','CDLA'),)
+        fake_torch=types.SimpleNamespace(inference_mode=nullcontext,bfloat16=object())
+        model=Mock();model.eval.return_value=model
+        fake_transformers=types.SimpleNamespace(AutoTokenizer=Mock(),AutoModelForCausalLM=Mock())
+        fake_transformers.AutoModelForCausalLM.from_pretrained.return_value=model
+        with patch.dict(sys.modules,{'torch':fake_torch,'transformers':fake_transformers}), patch.object(n,'available',return_value='sw'),patch.object(n,'verify',return_value='local'),patch.object(n,'_runtime'),patch.object(n.broad,'contextual_source_evidence',return_value=(('sw',),None)),patch.object(n,'parallel_candidates',return_value=candidates),patch.object(n,'_infer_hymt',side_effect=['Rehema read.',source]) as infer:
+            receipt=n.translate_local('.', 'hymt3','English',source)
+            self.assertEqual(n.checked('hymt3',receipt,'English',source),receipt)
+            with self.assertRaises(ValueError):n.checked('hymt3',dict(receipt,parallel_candidates_sha256='wrong'),'English',source)
+        self.assertEqual(infer.call_args_list[0].kwargs['parallel'],candidates)
+        self.assertEqual(infer.call_args_list[1].kwargs,{})
+        self.assertEqual(receipt['parallel_candidates_sha256'],n.dictionary_identity(candidates))
 
     def test_dictionary_candidate_receipt_checks_exact_provenance(self):
         source='Die bibliotekaris lees.'

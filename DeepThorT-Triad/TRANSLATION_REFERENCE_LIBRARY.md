@@ -558,3 +558,11 @@ questions can retrieve source excerpts with volume and OCR line. OCR may be
 incorrect; historical regional labels and examples must not be generalized to
 current usage, and this is not a modern bilingual dialect translator. Original
 published works are public domain; source scan references remain attached.
+
+### Atlas of Pidgin and Creole Language Structures (APiCS)
+
+The default specialist reference install acquires the pinned CC BY 4.0 structured linguistic data from [APiCS](https://github.com/cldf-datasets/apics) (revision `0ee22eaa135186d8cc4936ed6bbbbeb0640f0c93`, [CLDF release v2013.1](https://doi.org/10.5281/zenodo.21359936)). Michaelis, Maurer, Haspelmath & Huber (eds.), 2013, *Atlas of Pidgin and Creole Language Structures Online*, Leipzig: Max Planck Institute for Evolutionary Anthropology. The index preserves 104 variety IDs, 336 features, 1,404 codes, 20,624 feature observations and 18,526 examples (18,525 paired; 76 source language IDs). It supports exact publisher example lookup in both directions and grammatical feature queries. Meta-language identifiers are unspecified in the source, so English-edition translations are identified as such, not treated as guaranteed English or new inferred translations. This is structured reference coverage, not a complete dictionary or proof of translation accuracy. No audio, maps or media are redistributed.
+
+### Okwu African Language Parallel Corpus
+
+Default installation acquires [Okwu v1.9](https://huggingface.co/datasets/Okwu/african-language-parallel-corpus), pinned revision `cd2c94260ba8479daf1f6de8319a50c4ccbf77dd` and the corresponding licence text. CDLA-Permissive-2.0 data, including 30,370 Nigerian Pidgin, 30,439 Swahili and 30,167 Yoruba parallel records; 90,976 total. Each row retains its publisher source, ID, URL if provided, and exact source/translation. All are publisher-validated, not independently certified by Cobble; documented limitations include thin Pidgin renderings, Yoruba diacritic variation and localized Swahili text. No guarantees of broad-domain accuracy. Exact two-way lookup preserves case and tone. No automatic acceptance based on corpus agreement.

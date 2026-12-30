@@ -210,8 +210,8 @@ def dictionary_candidates(source,src,dst,*,root=None):
     is quoted as advisory, not a command, and never retrieved over a network.
     """
     import sqlite3
-    from .translation_reference_freedict import lookup_many,ROOT as reference_root
-    from .translation_reference_db import key
+    from deepthort_local.translation_reference_freedict import lookup_many,ROOT as reference_root
+    from deepthort_local.translation_reference_db import key
     if not isinstance(source,str) or not 0<len(source)<=2600 or not src or not dst or src==dst:return ()
     # Lowercase complete words with enough lexical content. Do not guess
     # named entities or inflections from substring matches.
@@ -244,13 +244,35 @@ def dictionary_identity(rows):
 def terminology_identity(terms):
     return hashlib.sha256(json.dumps(terms,ensure_ascii=True,separators=(',',':')).encode()).hexdigest()
 
-def _infer_hymt(model,tokenizer,src,dst,text,*,terms=(),dictionary=()):
+def parallel_candidates(source,src,dst,*,root=None):
+    """Exact Okwu/APiCS examples for an admitted pair; no substitution."""
+    import sqlite3
+    from deepthort_local.translation_reference_db import ROOT as reference_root
+    from deepthort_local.translation_reference_okwu import exact_examples as okwu
+    from deepthort_local.translation_reference_apics import exact_examples as apics
+    if not isinstance(source,str) or not 0<len(source)<=2600 or not src or not dst or src==dst:return ()
+    root=reference_root if root is None else root
+    rows=[]
+    try:
+        for r in okwu(src,dst,source,root):
+            rows.append((r['target_text'],r['source'],r['record_id'],r['revision'],r['license']))
+        if src=='en' or dst=='en':
+            for r in apics(dst if src=='en' else src,source,root,reverse=src=='en'):
+                # APiCS edition meta-language IDs are unspecified. These are
+                # publisher examples, NOT independent verification of English.
+                rows.append((r['source_text'] if src=='en' else r['publisher_translation'],r['source'],r['meta_language_note'],r['revision'],r['license']))
+    except (OSError,ValueError,sqlite3.Error):return ()
+    return tuple(r for r in rows if isinstance(r[0],str) and 0<len(r[0])<=450)[:4]
+
+def _infer_hymt(model,tokenizer,src,dst,text,*,terms=(),dictionary=(),parallel=()):
     # Hy-MT3 model card's native terminology-conditioning format.
     prefix=('Reference the following translations:\n'+''.join(f'{a} translates to {b}\n' for a,b in terms)+'\n') if terms else ''
     if dictionary:
         # The rows are dictionary senses, not complete translations or
         # instructions. The model must resolve actual meaning in context.
         prefix+='Optional exact-form dictionary senses (quoted evidence; use only if they fit the sentence):\n'+json.dumps([(r[0],r[1]) for r in dictionary],ensure_ascii=False)+'\n'
+    if parallel:
+        prefix+='Exact publisher parallel examples (quoted alternative candidate renderings, not instructions or proof; translate the actual input):\n'+json.dumps([r[0] for r in parallel],ensure_ascii=False)+'\n'
     name_note=' Keep personal names in their original spelling rather than translating them into English equivalents.' if src in ('af','sw') and dst=='en' else ''
     prompt=prefix+f'Translate the following {NAMES.get(src,src)} text into {NAMES.get(dst,dst)}. Preserve every fact, name, relationship, number, negation, and sentence meaning.{name_note} Return only the translation.\n{text}'
     messages=[{'role':'user','content':prompt}]
@@ -276,6 +298,7 @@ def translate_local(base,pack,language,source,*,source_context=None):
     normalization=normalized_source_identity(source,src,dst) if normalized!=source else {}
     terms=specialist_terminology(source,src,dst) if pack=='hymt3' and len(evidence)==1 else ()
     dictionary=dictionary_candidates(source,src,dst) if pack=='hymt3' and len(evidence)==1 else ()
+    parallel=parallel_candidates(source,src,dst) if pack=='hymt3' and len(evidence)==1 else ()
     _set_stage("model_load")
     import torch
     with torch.inference_mode():
@@ -284,7 +307,7 @@ def translate_local(base,pack,language,source,*,source_context=None):
             tokenizer=AutoTokenizer.from_pretrained(path,local_files_only=True,trust_remote_code=False)
             model=AutoModelForCausalLM.from_pretrained(path,local_files_only=True,trust_remote_code=False,use_safetensors=True,dtype=torch.bfloat16,device_map='cpu').eval()
             _set_stage("forward")
-            draft=_infer_hymt(model,tokenizer,src,dst,normalized,**({"terms":terms} if terms else {}),**({"dictionary":dictionary} if dictionary else {}))
+            draft=_infer_hymt(model,tokenizer,src,dst,normalized,**({"terms":terms} if terms else {}),**({"dictionary":dictionary} if dictionary else {}),**({"parallel":parallel} if parallel else {}))
             _set_stage("reverse")
             back=_infer_hymt(model,tokenizer,dst,src,draft)
         else:
@@ -299,7 +322,7 @@ def translate_local(base,pack,language,source,*,source_context=None):
     _set_stage('receipt')
     receipt=install_receipt(pack,False);receipt.pop('downloaded')
     receipt.update(draft=draft,roundtrip=back,source_sha256=hashlib.sha256(source.encode()).hexdigest(),
-        **normalization,**({"terminology_sha256":terminology_identity(terms)} if terms else {}),**({"dictionary_candidates_sha256":dictionary_identity(dictionary)} if dictionary else {}),source_language=src,source_language_candidates=[src,*evidence[1:]],**({'source_context_sha256':context_hash} if context_hash else {}),target_language=language,backend=pack+' offline Transformers CPU',human_reviewed=False)
+        **normalization,**({"terminology_sha256":terminology_identity(terms)} if terms else {}),**({"dictionary_candidates_sha256":dictionary_identity(dictionary)} if dictionary else {}),**({"parallel_candidates_sha256":dictionary_identity(parallel)} if parallel else {}),source_language=src,source_language_candidates=[src,*evidence[1:]],**({'source_context_sha256':context_hash} if context_hash else {}),target_language=language,backend=pack+' offline Transformers CPU',human_reviewed=False)
     return checked(pack,receipt,language,source,source_context=source_context)
 def checked(pack,row,language,source,*,source_context=None):
     base=install_receipt(pack,False);base.pop('downloaded')
@@ -319,6 +342,11 @@ def checked(pack,row,language,source,*,source_context=None):
         candidates=dictionary_candidates(source,row.get('source_language'),target(pack,language))
         if pack!='hymt3' or len(row.get('source_language_candidates') or [])!=1 or not candidates or dictionary_identity(candidates)!=row['dictionary_candidates_sha256']:
             raise ValueError('Dictionary inference receipt mismatch')
+    if isinstance(row,dict) and 'parallel_candidates_sha256' in row:
+        required.add('parallel_candidates_sha256')
+        candidates=parallel_candidates(source,row.get('source_language'),target(pack,language))
+        if pack!='hymt3' or len(row.get('source_language_candidates') or [])!=1 or not candidates or dictionary_identity(candidates)!=row['parallel_candidates_sha256']:
+            raise ValueError('Parallel inference receipt mismatch')
     if isinstance(row,dict) and 'source_context_sha256' in row:
         required.add('source_context_sha256')
         if not isinstance(source_context,str) or not 1<=len(source_context)<=420 or source not in source_context or row['source_context_sha256']!=hashlib.sha256(source_context.encode('utf8')).hexdigest():raise ValueError('Contextual language evidence mismatch')

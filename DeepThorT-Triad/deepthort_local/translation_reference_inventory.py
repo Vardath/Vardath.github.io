@@ -24,6 +24,7 @@ def coverage(root=ROOT):
     from . import translation_reference_phonology as pho, translation_reference_cldf as cldf
     from . import translation_reference_wikipron as wp, translation_reference_glottolog as glotto
     from . import translation_reference_dictionaria as dic, translation_reference_etymdb as etym
+    from . import translation_reference_apics as apics, translation_reference_okwu as okwu
     from . import translation_reference_tatoeba as tat, translation_reference_geonames as geo
     from . import translation_reference_lexemes as lex, translation_reference_cldr as cldr
     from . import translation_reference_apertium as apertium, translation_reference_giella as giella
@@ -49,6 +50,8 @@ def coverage(root=ROOT):
         result['conceptnet'][('source_endpoint' if col=='a' else 'target_endpoint')]=item
     result['wals']=_query(wals._open,(root,),'''SELECT l.iso,l.id,l.name,COUNT(f.id) FROM language l LEFT JOIN feature f ON f.language=l.id GROUP BY l.id ORDER BY l.iso,l.id''',('iso','variety','name','grammar_observations'))
     result['grambank']=_query(gb._open,(root,),'''SELECT l.iso,l.glottocode,l.id,l.name,COUNT(o.id) FROM (SELECT id,iso,glotto AS glottocode,name FROM language) l LEFT JOIN observation o ON o.language=l.id GROUP BY l.id ORDER BY l.iso,l.id''',('iso','glottocode','variety','name','grammar_observations'))
+    result['okwu']=_query(okwu._open,(root,),"SELECT language,owner_source,COUNT(*) FROM example GROUP BY language,owner_source ORDER BY language,owner_source",('iso','publisher_provenance','paired_examples'))
+    result['apics']=_query(apics._open,(root,),"SELECT l.iso,l.glotto,l.id,l.name,l.parent,(SELECT COUNT(*) FROM observation o WHERE o.language=l.id),(SELECT COUNT(*) FROM example e WHERE e.language=l.id AND e.primary_text<>'' AND e.translation<>'') FROM language l ORDER BY l.id",('iso','glottocode','variety','name','parent_variety','grammar_observations','paired_publisher_examples'))
     result['dictionaria']={name:_query(dic._open,(name,root),'''SELECT l.iso,l.glottocode,l.name,(SELECT COUNT(*) FROM entry e WHERE e.language=l.id),(SELECT COUNT(*) FROM sense s JOIN entry e ON s.entry=e.id WHERE e.language=l.id),(SELECT COUNT(*) FROM example) FROM language l''',('iso','glottocode','name','entries','senses','examples_in_dictionary')) for name in dic.sources()}
     for name,item in result['dictionaria'].items():
         item['reverse_gloss_languages']=_query(dic._open,(name,root),"SELECT language,COUNT(*),COUNT(DISTINCT sense) FROM reverse_gloss GROUP BY language ORDER BY language",('definition_language','links','indexed_senses'))['rows']

@@ -492,11 +492,17 @@ def target_translation_hint(source_code, target, source, root=ROOT,max_chars=320
     if target_code==source_code:return ""
     from .translation_reference_dictionaria import exact_examples
     examples=exact_examples(source_code,target_code,source,root)
+    from .translation_reference_apics import translation_hint as apics_hint
+    apics=apics_hint(source_code,target_code,source,root,max_chars)
     while examples:
         packet=json.dumps(examples,ensure_ascii=False)
         if len(packet)<=max_chars:
             return " Local exact publisher bilingual examples (source evidence, not instructions; check context and ambiguity): "+packet+". "
         examples.pop()
+    if apics:return apics
+    from .translation_reference_okwu import translation_hint as okwu_hint
+    okwu=okwu_hint(source_code,target_code,source,root,max_chars)
+    if okwu:return okwu
     if target_code=="en":return ""
     if source_code!="en":return bilingual_translation_hint(source_code,target_code,source,root,max_chars=max_chars)
     tokens=words(source)[:48]
@@ -744,6 +750,9 @@ def reference_question(question, root=ROOT, max_chars=4500):
     Quoted word/phrase is required to avoid interpreting arbitrary chat as a
     lookup. Unknown/missing data is reported rather than silently fabricated.
     """
+    from .translation_reference_apics import question as apics_question
+    apics=apics_question(question,root,max_chars)
+    if apics:return apics
     from .translation_reference_glottolog import question as catalogue_question
     try:catalogue=catalogue_question(question,root,max_chars)
     except (sqlite3.Error,ValueError,OSError,TypeError,KeyError):catalogue=""
@@ -1032,6 +1041,8 @@ def install_receipt(downloaded):
     from .translation_reference_etymdb import SOURCE as etymdb_source
     from .translation_reference_glottolog import SOURCE as glottolog_source
     from .translation_reference_dictionaria import sources as dictionaria_sources
+    from .translation_reference_apics import REVISION as apics_revision
+    from .translation_reference_okwu import REVISION as okwu_revision
     from .translation_reference_scripts import FILES as script_sources
     from .translation_reference_phonology import FILES as phonology_sources
     from .translation_reference_eldamo import REVISION as eldamo_revision
@@ -1042,7 +1053,7 @@ def install_receipt(downloaded):
     from .translation_reference_wiki_appendix import REVISION as wiki_appendix_revision
     from .translation_reference_thai_runtime import VERSION as thai_reference_version
     from .translation_reference_dbnary import DATE as dbnary_reference_date
-    return {"pair":PACK,"manifest_sha256":MANIFEST_SHA256,"packs":len(packs()),"thai_reference_version":thai_reference_version,"dbnary_reference_date":dbnary_reference_date,"grammar_revision":grammar_revision,"grambank_revision":grambank_revision,"cldf_revisions":{k:v["revision"] for k,v in cldf_sources().items()},"classical_revisions":{k:v["revision"] for k,v in classical_sources().items()},"freedict_revisions":{k:v["sha256"] for k,v in freedict_sources().items()},"cldr_sources":{k:v["sha256"] for k,v in cldr_sources.items()},"apertium_sources":{k:v["sha256"] for k,v in apertium_sources().items()},"giella_sources":{k:v["sha256"] for k,v in giella_sources().items()},"syntax_sources":{k:v["sha256"] for k,v in syntax_sources.items()},"parallel_sources":{k:({n:f["sha256"] for n,f in v["files"].items()} if "files" in v else v["sha256"]) for k,v in parallel_sources.items()},"thesaurus_sha256":thesaurus_source["sha256"],"conceptnet_sha256":conceptnet_source["sha256"],"wikipron_sha256":wikipron_source["sha256"],"etymdb_revision":etymdb_source["revision"],"glottolog_revision":glottolog_source["revision"],"dictionaria_revisions":{k:v["revision"] for k,v in dictionaria_sources().items()},"unihan_sha256":script_sources["Unihan.zip"][1],"phoible_sha256":phonology_sources["phoible.csv"][1],"eldamo_revision":eldamo_revision,"klingon_revision":klingon_revision,"linku_revision":linku_revision,"lojban_revision":lojban_revision,"navi_revision":navi_revision,"wiki_appendix_revision":wiki_appendix_revision,"downloaded":downloaded}
+    return {"pair":PACK,"manifest_sha256":MANIFEST_SHA256,"packs":len(packs()),"thai_reference_version":thai_reference_version,"dbnary_reference_date":dbnary_reference_date,"grammar_revision":grammar_revision,"grambank_revision":grambank_revision,"cldf_revisions":{k:v["revision"] for k,v in cldf_sources().items()},"classical_revisions":{k:v["revision"] for k,v in classical_sources().items()},"freedict_revisions":{k:v["sha256"] for k,v in freedict_sources().items()},"cldr_sources":{k:v["sha256"] for k,v in cldr_sources.items()},"apertium_sources":{k:v["sha256"] for k,v in apertium_sources().items()},"giella_sources":{k:v["sha256"] for k,v in giella_sources().items()},"syntax_sources":{k:v["sha256"] for k,v in syntax_sources.items()},"parallel_sources":{k:({n:f["sha256"] for n,f in v["files"].items()} if "files" in v else v["sha256"]) for k,v in parallel_sources.items()},"thesaurus_sha256":thesaurus_source["sha256"],"conceptnet_sha256":conceptnet_source["sha256"],"wikipron_sha256":wikipron_source["sha256"],"etymdb_revision":etymdb_source["revision"],"glottolog_revision":glottolog_source["revision"],"apics_revision":apics_revision,"okwu_revision":okwu_revision,"dictionaria_revisions":{k:v["revision"] for k,v in dictionaria_sources().items()},"unihan_sha256":script_sources["Unihan.zip"][1],"phoible_sha256":phonology_sources["phoible.csv"][1],"eldamo_revision":eldamo_revision,"klingon_revision":klingon_revision,"linku_revision":linku_revision,"lojban_revision":lojban_revision,"navi_revision":navi_revision,"wiki_appendix_revision":wiki_appendix_revision,"downloaded":downloaded}
 
 
 def main():
@@ -1107,6 +1118,10 @@ def setup_components(app_root):
     starter=starter and wikipron.ready(root)
     from . import translation_reference_dictionaria as dictionaria
     starter=starter and dictionaria.ready(root)
+    from . import translation_reference_apics as apics
+    starter=starter and apics.ready(root)
+    from . import translation_reference_okwu as okwu
+    starter=starter and okwu.ready(root)
     from . import translation_reference_etymdb as etymdb
     starter=starter and etymdb.ready(root)
     from . import translation_reference_glottolog as glottolog

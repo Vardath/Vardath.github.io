@@ -1,0 +1,54 @@
+{
+  "cldf/README.md": {
+    "bytes": 14004,
+    "sha256": "248038e9d143565e3e68f5ce744d50c3b7a55b64135a49ae0404eff804af682d"
+  },
+  "cldf/StructureDataset-metadata.json": {
+    "bytes": 34518,
+    "sha256": "da1edd33a3884ffe451c2e78f0145b0340e5784e34e0cad6bbe462e31e52c945"
+  },
+  "cldf/codes.csv": {
+    "bytes": 108915,
+    "sha256": "983cfd2035041bfe5ce418405f0922f6e7965815a5f4ccf01b776e9838bea8fa"
+  },
+  "cldf/contributions.csv": {
+    "bytes": 184546,
+    "sha256": "d10780ba168320cc9dfe010f57ce189fb29199e718eb337dec99121137acfe6a"
+  },
+  "cldf/contributors.csv": {
+    "bytes": 9752,
+    "sha256": "45a2ab3f51716016398050f7aa9421423c0e0e1d20e90d2b7d0ac0c7126fcb3b"
+  },
+  "cldf/examples.csv": {
+    "bytes": 5717411,
+    "sha256": "424c459eff951e281182c0f81995455af237ece019909ede2810598ec6338301"
+  },
+  "cldf/glossabbreviations.csv": {
+    "bytes": 5184,
+    "sha256": "7408220259478fa81e08a3dc9cb209048bb077c101ee53d7bc65e444b36f7afd"
+  },
+  "cldf/languages.csv": {
+    "bytes": 170431,
+    "sha256": "464eab82f480a9a7ccf9014b1d3d7ecb59d7420b4204e4613b3a4935072a47d1"
+  },
+  "cldf/parameters.csv": {
+    "bytes": 175534,
+    "sha256": "70ea1b6fe2709343dcd78621947da8d1a4bf5f9a39b96c162f3fa6e3002dad02"
+  },
+  "cldf/sources.bib": {
+    "bytes": 744627,
+    "sha256": "2d0b6e3bb07b1ff634ab178588ae2faa51876b96a31262ebe74cfa716b2ea914"
+  },
+  "cldf/values.csv": {
+    "bytes": 3796622,
+    "sha256": "a4fe329dd40cd33286d51a5de544cda99a66b71d8cda41028a231a47b9bf0821"
+  },
+  "LICENSE": {
+    "bytes": 18652,
+    "sha256": "945fbcb37deca05bccd7c3ca0e261679f1f5373515504fdbad68f6f3cf6f49b9"
+  },
+  "README.md": {
+    "bytes": 1680,
+    "sha256": "e9ad80282b057359f2d0009e35a26e6e16ed9909bcea8ac353b54ad07b4a8084"
+  }
+}

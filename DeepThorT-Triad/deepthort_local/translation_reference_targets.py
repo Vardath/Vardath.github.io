@@ -57,5 +57,8 @@ def resolve_reference_target(name):
     from .translation_reference_conlangs import named_language as eldamo_language
     match=eldamo_language(name)
     if match:return match
+    from .translation_reference_apics import named_language as apics_language
+    match=apics_language(name)
+    if match:return match
     from .translation_reference_cldf import named_language
     return named_language(name)
