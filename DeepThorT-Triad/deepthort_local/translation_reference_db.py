@@ -769,6 +769,11 @@ def reference_question(question, root=ROOT, max_chars=4500):
     if category in {"senses","sounds"}:
         from .translation_reference_icelandic import hint as icelandic_hint
         wd+=icelandic_hint(language,term,root,max_chars=max(0,min(1400,max_chars//2-len(wd))),category=category,keywords=True)
+    if category in {"senses","forms","synonyms","sounds"}:
+        from .translation_reference_volubilis import hint as volubilis_hint
+        wd+=volubilis_hint(language,term,root,max_chars=max(0,min(1300,max_chars//2-len(wd))),category=category)
+        from .translation_reference_thai_runtime import lexical_hint as thai_lexical_hint
+        wd+=thai_lexical_hint(language,term,category,max_chars=max(0,min(650,max_chars//2-len(wd))))
     if category in {"senses","forms","synonyms","antonyms"}:
         from .translation_reference_wordweb import hint as wordweb_hint
         wd+=wordweb_hint(language,term,root,max_chars=max(0,min(1800,max_chars//2-len(wd))),category=category)
@@ -899,7 +904,8 @@ def install_receipt(downloaded):
     from .translation_reference_dictionaria import sources as dictionaria_sources
     from .translation_reference_scripts import FILES as script_sources
     from .translation_reference_phonology import FILES as phonology_sources
-    return {"pair":PACK,"manifest_sha256":MANIFEST_SHA256,"packs":len(packs()),"grammar_revision":grammar_revision,"grambank_revision":grambank_revision,"cldf_revisions":{k:v["revision"] for k,v in cldf_sources().items()},"classical_revisions":{k:v["revision"] for k,v in classical_sources().items()},"freedict_revisions":{k:v["sha256"] for k,v in freedict_sources().items()},"cldr_sources":{k:v["sha256"] for k,v in cldr_sources.items()},"apertium_sources":{k:v["sha256"] for k,v in apertium_sources().items()},"giella_sources":{k:v["sha256"] for k,v in giella_sources().items()},"syntax_sources":{k:v["sha256"] for k,v in syntax_sources.items()},"parallel_sources":{k:({n:f["sha256"] for n,f in v["files"].items()} if "files" in v else v["sha256"]) for k,v in parallel_sources.items()},"thesaurus_sha256":thesaurus_source["sha256"],"conceptnet_sha256":conceptnet_source["sha256"],"wikipron_sha256":wikipron_source["sha256"],"etymdb_revision":etymdb_source["revision"],"glottolog_revision":glottolog_source["revision"],"dictionaria_revisions":{k:v["revision"] for k,v in dictionaria_sources().items()},"unihan_sha256":script_sources["Unihan.zip"][1],"phoible_sha256":phonology_sources["phoible.csv"][1],"downloaded":downloaded}
+    from .translation_reference_thai_runtime import VERSION as thai_reference_version
+    return {"pair":PACK,"manifest_sha256":MANIFEST_SHA256,"packs":len(packs()),"thai_reference_version":thai_reference_version,"grammar_revision":grammar_revision,"grambank_revision":grambank_revision,"cldf_revisions":{k:v["revision"] for k,v in cldf_sources().items()},"classical_revisions":{k:v["revision"] for k,v in classical_sources().items()},"freedict_revisions":{k:v["sha256"] for k,v in freedict_sources().items()},"cldr_sources":{k:v["sha256"] for k,v in cldr_sources.items()},"apertium_sources":{k:v["sha256"] for k,v in apertium_sources().items()},"giella_sources":{k:v["sha256"] for k,v in giella_sources().items()},"syntax_sources":{k:v["sha256"] for k,v in syntax_sources.items()},"parallel_sources":{k:({n:f["sha256"] for n,f in v["files"].items()} if "files" in v else v["sha256"]) for k,v in parallel_sources.items()},"thesaurus_sha256":thesaurus_source["sha256"],"conceptnet_sha256":conceptnet_source["sha256"],"wikipron_sha256":wikipron_source["sha256"],"etymdb_revision":etymdb_source["revision"],"glottolog_revision":glottolog_source["revision"],"dictionaria_revisions":{k:v["revision"] for k,v in dictionaria_sources().items()},"unihan_sha256":script_sources["Unihan.zip"][1],"phoible_sha256":phonology_sources["phoible.csv"][1],"downloaded":downloaded}
 
 
 def main():
@@ -978,6 +984,8 @@ def setup_components(app_root):
     starter=starter and comparative.ready(root)
     from . import translation_reference_classical as classical
     starter=starter and classical.ready(root)
+    from . import translation_reference_thai_runtime as thai_runtime
+    starter=starter and thai_runtime.ready()
     from . import translation_reference_freedict as freedict
     starter=starter and freedict.ready(root)
     from . import translation_reference_cldr as cldr

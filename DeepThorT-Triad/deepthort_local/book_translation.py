@@ -542,6 +542,10 @@ def _lexical_review_hint(source,receipt,*,target=None):
     direct+=giella_hint(code,target_code,source,max_chars=500)
     from .translation_reference_thesaurus import translation_hint as thesaurus_hint
     direct+=thesaurus_hint(code,target_code,source,max_chars=500)
+    from .translation_reference_volubilis import translation_hint as volubilis_hint
+    direct+=volubilis_hint(code,target_code,source,reference_root,max_chars=850)
+    from .translation_reference_thai_runtime import grammar_hint as thai_grammar_hint
+    direct+=thai_grammar_hint(code,source,max_chars=550)
     suffix+=direct
     from .translation_reference_steere import translation_hint as steere_hint
     suffix+=steere_hint(code,target_code,source,reference_root,max_chars=650)

@@ -34,6 +34,10 @@ def acquire(name,root=ROOT,reserve_bytes=1024**3):
              else "https://codeload.github.com/"+spec["repo"]+"/zip/"+spec["revision"]
              if (spec["format"]=="oshb-context" and rel=="morphhb.zip") or (spec["format"]=="talpco" and rel=="TALPCo-eb47462.zip")
              else "https://raw.githubusercontent.com/"+spec["repo"]+"/"+spec["revision"]+"/"+rel)
+        if spec["format"]=="th-volubilis":
+            from .translation_reference_volubilis import URL
+            if rel!="mundo.xlsx":raise ValueError("Unknown Volubilis source")
+            url=URL
         if spec["format"]=="is-wordweb":
             from .translation_reference_wordweb import URL
             if rel!="wordweb.zip":raise ValueError("Unknown Wordweb source")
@@ -342,6 +346,9 @@ def verify(name,root=ROOT):
     db=_open(name,root)
     if db is None:raise ValueError("Classical index incomplete")
     with closing(db):
+        if spec["format"]=="th-volubilis":
+            from .translation_reference_volubilis import check
+            return check(db,spec)
         if spec["format"]=="is-wordweb":
             from .translation_reference_wordweb import check
             return check(db,spec)
@@ -421,6 +428,13 @@ def build(name,root=ROOT,reserve_bytes=1024**3,progress=None):
     if not _license_ready(base,spec) or not all(_verified(_local(base,rel),info) for rel,info in spec["files"].items()):raise ValueError("Classical source mismatch")
     if final.exists():return verify(name,root)
     if stage.exists():stage.unlink() # raw assets remain verified; rebuild only the incomplete index
+    if spec["format"]=="th-volubilis":
+        from .translation_reference_volubilis import build_archive,check
+        audit=build_archive(base/"mundo.xlsx",stage,_meta(name),reserve_bytes,progress)
+        if audit!=spec["expected_audit"]:raise ValueError("Volubilis source audit mismatch")
+        with closing(sqlite3.connect(stage)) as built:check(built,spec)
+        os.replace(stage,final)
+        return verify(name,root)
     if spec["format"]=="is-wordweb":
         from .translation_reference_wordweb import build_archive,check
         audit=build_archive(base/"wordweb.zip",stage,_meta(name),reserve_bytes,progress)
@@ -467,7 +481,7 @@ def lookup(language,term,root=ROOT,limit=6):
         except ValueError:return []
     cap=max(1,min(20,limit));by_source=[]
     for name,spec in sources().items():
-        if spec["format"] in {"pali-grammar","aes-context","mtaac-archive","vedaweb-context","oshb-context","oshb-lexicon","hellwig-rigveda","historical-asv","historical-griffith","historical-muller","pali-dhammapada-root","cedict","canto","canto-readings","african-wordnet","alt-parallel","talpco","sadilar-morph","salt-parallel","mow-semantic","historical-ocr","historical-steere","mwspc-register","my-wiktionary-native","is-idioms","is-pronunciation","is-wordweb"}:continue # separate contextual/grammatical evidence
+        if spec["format"] in {"pali-grammar","aes-context","mtaac-archive","vedaweb-context","oshb-context","oshb-lexicon","hellwig-rigveda","historical-asv","historical-griffith","historical-muller","pali-dhammapada-root","cedict","canto","canto-readings","african-wordnet","alt-parallel","talpco","sadilar-morph","salt-parallel","mow-semantic","historical-ocr","historical-steere","mwspc-register","my-wiktionary-native","is-idioms","is-pronunciation","is-wordweb","th-volubilis"}:continue # separate contextual/grammatical evidence
         if code!=spec["language"] and not (spec["language"]=="he-arc" and code in {"he","arc"}):continue
         db=_open(name,root)
         if db is None:continue

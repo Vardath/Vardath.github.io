@@ -594,4 +594,54 @@ class ClassicalReferenceTests(unittest.TestCase):
         self.assertEqual(w.lookup("is","hundi",self.root,"antonyms"),[])
         self.assertEqual(c.lookup("is","hundur",self.root),[])
 
+    def test_volubilis_complete_rows_and_scoped_bilingual_evidence(self):
+        from deepthort_local import translation_reference_volubilis as v
+        import io,zipfile,xml.etree.ElementTree as ET
+        root=ET.Element(v.NS+"worksheet");data=ET.SubElement(root,v.NS+"sheetData")
+        def addrow(n,cells,formula=False):
+            row=ET.SubElement(data,v.NS+"row",r=str(n))
+            for index,value in enumerate(cells):
+                if value is None:continue
+                letter=chr(65+index) if index<26 else "A"+chr(65+index-26)
+                cell=ET.SubElement(row,v.NS+"c",r=letter+str(n),t="inlineStr")
+                if formula:ET.SubElement(cell,v.NS+"f").text="1+1"
+                ET.SubElement(ET.SubElement(cell,v.NS+"is"),v.NS+"t").text=value
+        addrow(1,["VOLUBILIS Mundo",None,"v. 26.3 (Nov. 2026)"])
+        addrow(2,v.HEADERS)
+        row=[None]*35
+        for k,value in {"th":"แมว","en":"cat; feline","fr":"chat","type":"n.","thaiphon":"maeo","synonyms":"วิฬาร์","lo":"ແມວ"}.items():row[v.COLUMNS.index(k)]=value
+        addrow(3,row)
+        def archive():
+            b=io.BytesIO()
+            with zipfile.ZipFile(b,"w") as z:
+                z.writestr("xl/sharedStrings.xml",'<sst xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"/>')
+                z.writestr("xl/worksheets/sheet1.xml",ET.tostring(root))
+            return b.getvalue()
+        raw=archive()
+        self.spec[v.NAME]={"repo":"test","revision":"test","language":"th","format":"th-volubilis","license":"CC BY-SA 4.0","citation":"Synthetic fixture","files":{"mundo.xlsx":{"bytes":len(raw),"sha256":hashlib.sha256(raw).hexdigest()}},"counts":{"mundo.xlsx":1},"expected_audit":{"rows":1,"columns":{k:1 for k in ("th","en","fr","type","thaiphon","synonyms","lo")},"links":{"th":1,"en":3,"fr":1,"lo":1}}}
+        d=c._dir(v.NAME,self.root);d.mkdir(parents=True);(d/"mundo.xlsx").write_bytes(raw)
+        self.assertEqual(c.build(v.NAME,self.root,0)["entries"],1)
+        self.assertEqual(v.lookup("en","feline",self.root)[0]["data"]["en"],"cat; feline")
+        self.assertIn("แมว",v.translation_hint("en","th","The cat",self.root))
+        self.assertIn("chat",v.translation_hint("th","fr","แมว",self.root))
+        from deepthort_local import translation_reference_thai_runtime as rt
+        with patch.object(rt,"tokenize",return_value=None):
+            self.assertEqual(v.translation_hint("th","en","ขแมว",self.root),"")
+        with patch.object(rt,"tokenize",return_value=["อย่า","แมว"]):
+            self.assertIn("cat",v.translation_hint("th","en","อย่าแมว",self.root))
+        with patch.object(rt,"version",side_effect=rt.PackageNotFoundError("pythainlp")):
+            self.assertIsNone(rt.tokenize("แมว"))
+            self.assertEqual(rt.grammar_hint("th","แมว"),"")
+            self.assertEqual(rt.lexical_hint("th","แมว","synonyms"),"")
+
+        self.assertEqual(v.translation_hint("en","fr","cat",self.root),"")
+        self.assertEqual(v.hint("en","cat",self.root,category="sounds"),"")
+        self.assertIn("maeo",v.hint("th","แมว",self.root,category="sounds"))
+        self.assertIn("วิฬาร์",v.hint("th","แมว",self.root,category="synonyms"))
+        self.assertFalse(c.lookup("th","แมว",self.root))
+        self.assertEqual(c.verify(v.NAME,self.root)["rows"],1)
+        addrow(4,row,formula=True)
+        broken=self.root/"broken.xlsx";broken.write_bytes(archive())
+        with self.assertRaisesRegex(ValueError,"formula"):list(v.entries(broken))
+
 if __name__=="__main__":unittest.main()

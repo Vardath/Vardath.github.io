@@ -1944,5 +1944,86 @@
       "written_representations": 4306151,
       "grammar_links": 4033861
     }
+  },
+  "th-volubilis-mundo-263": {
+    "attribution": "Belisan; VOLUBILIS Mundo 26.3 (Nov. 2026)",
+    "citation": "Belisan, VOLUBILIS Mundo v.26.3 (November 2026), https://belisan-volubilis.blogspot.com/",
+    "counts": {
+      "mundo.xlsx": 115467
+    },
+    "files": {
+      "mundo.xlsx": {
+        "bytes": 12182640,
+        "sha256": "12ed8d26ea94148d1e5d0af02d123851786d8bc277f58436fe9944575cc38d76",
+        "url": "https://dl.dropboxusercontent.com/scl/fi/mdph2ayjh2r8ll3ia85ox/VOLUBILIS-Mundo.xlsx?rlkey=piceye7nv3ig7cfkw26fjyj5g&dl=1"
+      }
+    },
+    "documentation": "https://belisan-volubilis.blogspot.com/",
+    "format": "th-volubilis",
+    "language": "th",
+    "license": "CC BY-SA 4.0",
+    "repo": "Belisan Volubilis",
+    "revision": "26.3",
+    "expected_audit": {
+      "rows": 115467,
+      "columns": {
+        "classifier": 257,
+        "de": 6721,
+        "domain": 67826,
+        "easythai": 115466,
+        "en": 107653,
+        "es": 13282,
+        "fr": 69749,
+        "id": 1027,
+        "it": 9529,
+        "ko": 1037,
+        "ko_romanization": 1037,
+        "level": 115467,
+        "lo": 8158,
+        "lo_romanization": 8158,
+        "ms": 4754,
+        "nb": 1306,
+        "nl": 8138,
+        "note": 1462,
+        "pt": 4497,
+        "ru": 1160,
+        "ru_romanization": 1152,
+        "scientific_or_abbreviation": 7999,
+        "synonyms": 2453,
+        "th": 115467,
+        "thaiphon": 103082,
+        "thairom": 115467,
+        "tl": 3731,
+        "tr": 1735,
+        "tts": 1590,
+        "tts_romanization": 1590,
+        "type": 115467,
+        "usage": 1522,
+        "vi": 1248,
+        "zh": 11110,
+        "zh_romanization": 11110
+      },
+      "links": {
+        "de": 13835,
+        "en": 234556,
+        "es": 18262,
+        "fr": 129521,
+        "id": 1163,
+        "it": 12777,
+        "ko": 1240,
+        "lo": 8838,
+        "ms": 6178,
+        "nb": 1449,
+        "nl": 14760,
+        "pt": 6334,
+        "ru": 1228,
+        "th": 120306,
+        "tl": 4961,
+        "tr": 1987,
+        "tts": 1751,
+        "vi": 1359,
+        "zh": 14146
+      }
+    }
   }
 }

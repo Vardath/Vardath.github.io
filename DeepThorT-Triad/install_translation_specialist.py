@@ -116,6 +116,17 @@ def install(pair):
             report_stage('completed')
             return receipt(True)
         if pair==reference.PACK:
+            report_stage('pinned_thai_reference_dependency')
+            # The receptionist/translation orchestration also executes inside
+            # desktop Python. Both installed interpreters must see the same pin.
+            desktop=ROOT/'runtime'/'desktop-python'/'python.exe'
+            interpreters=[runtime]+([desktop] if desktop.is_file() else [])
+            with tempfile.TemporaryDirectory(prefix='cobble-thai-wheel-') as wheels:
+                lock=str(ROOT/'requirements-translation-thai-win312.txt')
+                subprocess.run([str(runtime),'-m','pip','--isolated','download','--only-binary=:all:','--require-hashes','--no-deps','--no-input','--index-url','https://pypi.org/simple','--dest',wheels,'-r',lock],cwd=ROOT,check=True)
+                for python in interpreters:
+                    subprocess.run([str(python),'-m','pip','--isolated','install','--only-binary=:all:','--require-hashes','--no-deps','--no-input','--no-index','--find-links',wheels,'-r',lock],cwd=ROOT,check=True)
+                    subprocess.run([str(python),'-c','from deepthort_local.translation_reference_thai_runtime import verify; verify()'],cwd=ROOT,check=True)
             report_stage('storage_and_safety')
             from deepthort_local.disk_gate import require_storage
             import shutil
@@ -229,6 +240,11 @@ def main():
         if sys.argv[2]==full_reference.PACK:
             full_reference.verify();reference_redirects.verify();reference_editions.verify_all();reference_tatoeba.verify();reference_geonames.verify();reference_lexemes.verify()
         elif sys.argv[2]==reference.PACK:
+            from deepthort_local.translation_reference_thai_runtime import verify as verify_thai
+            verify_thai()
+            desktop=ROOT/'runtime'/'desktop-python'/'python.exe'
+            if desktop.is_file() and Path(sys.executable).resolve()!=desktop.resolve():
+                subprocess.run([str(desktop),'-c','from deepthort_local.translation_reference_thai_runtime import verify; verify()'],cwd=ROOT,check=True)
             reference.verify_all();reference_freedict.verify_all();reference_cldr.verify();reference_apertium.verify_all();reference_giella.verify_all();reference_grammar.verify();reference_grambank.verify();reference_cldf.verify_all();reference_classical.verify_all();reference_syntax.verify_all();reference_parallel.verify_all();reference_thesaurus.verify();reference_conceptnet.verify();reference_wikipron.verify();reference_dictionaria.verify_all();reference_etymdb.verify();reference_glottolog.verify();reference_scripts.verify();reference_phonology.verify()
         elif sys.argv[2] in neural.PACKS:
             neural.private_environment();neural.verify(root_default(),sys.argv[2]);neural._runtime(root_default())
@@ -257,6 +273,8 @@ def main():
         verify_root_cap(include_cpu=True)
         reserve=int(sys.argv[2]) if len(sys.argv)==3 else 1024**3
         if reserve<0:raise ValueError("Invalid reserve")
+        from deepthort_local.translation_reference_thai_runtime import verify as verify_thai
+        verify_thai()
         reference.acquire_all();reference_freedict.install_all(reserve_bytes=reserve,progress=lambda name,n:print("REFERENCE_FREEDICT_ENTRIES_SCANNED "+name+" "+str(n),flush=True));reference_cldr.install(reserve_bytes=reserve,progress=lambda n:print("REFERENCE_CLDR_FILES_SCANNED "+str(n),flush=True));reference_apertium.install_all(reserve_bytes=reserve,progress=lambda name,n:print("REFERENCE_APERTIUM_ENTRIES_SCANNED "+name+" "+str(n),flush=True));reference_giella.install_all(reserve_bytes=reserve,progress=lambda name,n:print("REFERENCE_GIELLA_ENTRIES_SCANNED "+name+" "+str(n),flush=True));reference_grammar.build(reference_grammar.acquire());reference_grambank.install();reference_cldf.install_all(reserve_bytes=reserve,progress=lambda name,n:print("REFERENCE_CLDF_FORMS_SCANNED "+name+" "+str(n),flush=True));reference_classical.install_all(reserve_bytes=reserve,progress=lambda name,n:print("REFERENCE_CLASSICAL_ENTRIES_SCANNED "+name+" "+str(n),flush=True));reference_syntax.install_all(reserve_bytes=reserve,progress=lambda name,n:print("REFERENCE_UD_TOKENS_SCANNED "+name+" "+str(n),flush=True));reference_parallel.install_all(reserve_bytes=reserve,progress=lambda name,n:print("REFERENCE_PARALLEL_PAIRS_SCANNED "+name+" "+str(n),flush=True));reference_thesaurus.build(reference_thesaurus.acquire());reference_conceptnet.build(reference_conceptnet.acquire(),reserve_bytes=reserve,progress=lambda n:print("REFERENCE_CONCEPTNET_ASSERTIONS_SCANNED "+str(n),flush=True));reference_wikipron.build(reference_wikipron.acquire(reserve_bytes=reserve),reserve_bytes=reserve,progress=lambda i,n:print("REFERENCE_WIKIPRON_ROWS_SCANNED "+str(i)+" "+str(n),flush=True));reference_dictionaria.install_all(reserve_bytes=reserve,progress=lambda name,n:print("REFERENCE_DICTIONARIA_ENTRIES_SCANNED "+name+" "+str(n),flush=True));reference_etymdb.acquire(reserve_bytes=reserve);reference_etymdb.build(reserve_bytes=reserve,progress=lambda kind,n:print("REFERENCE_ETYMDB_RECORDS_SCANNED "+kind+" "+str(n),flush=True));reference_glottolog.acquire(reserve_bytes=reserve);reference_glottolog.build(reserve_bytes=reserve);reference_scripts.build(reference_scripts.acquire());reference_phonology.build(reference_phonology.acquire());return
     if len(sys.argv)==3 and sys.argv[1]=='--neural-data' and sys.argv[2] in neural.PACKS:
         from deepthort_local.triad_job import verify_root_cap

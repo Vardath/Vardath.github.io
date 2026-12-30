@@ -63,8 +63,17 @@ def coverage(root=ROOT):
     result['freedict']={n:_query(freedict._open,(n,root),'SELECT COUNT(*) FROM entry',('entries',)) for n in freedict.sources()}
     from . import translation_reference_judson_grammar as judson
     result['bundled_historical_burmese_grammar']=judson.coverage()
+    from . import translation_reference_thai_runtime as thai_runtime
+    result['thai_runtime']=thai_runtime.coverage()
     result['classical']={}
     for name,spec in classical.sources().items():
+        if spec['format']=='th-volubilis':
+            item=_query(classical._open,(name,root),'SELECT COUNT(*) FROM row',('rows',))
+            item['columns']=_query(classical._open,(name,root),'SELECT name,n FROM column_count ORDER BY name',('column','records'))['rows']
+            item['lookup_links']=_query(classical._open,(name,root),'SELECT lang,COUNT(*) FROM term GROUP BY lang',('language','links'))['rows']
+            item.update(language='th',category='Thai-headword multilingual publisher dictionary rows')
+            result['classical'][name]=item
+            continue
         if spec['format']=='is-wordweb':
             item=_query(classical._open,(name,root),"SELECT type,COUNT(*) FROM node GROUP BY type UNION ALL SELECT 'Form',COUNT(*) FROM form",('category','records'))
             for row in item['rows']:row['language']='is'
