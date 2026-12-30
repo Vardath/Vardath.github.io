@@ -156,6 +156,12 @@ else:
         self.assertEqual(infer.call_args_list[1].kwargs,{})
         self.assertEqual(receipt['terminology_sha256'],n.terminology_identity((('aflaai','unload / drop off'),)))
 
+    def test_swahili_lexical_hints_preserve_singular_and_plural(self):
+        self.assertEqual(n.specialist_terminology('Weka ufunguo mezani.','sw','en'),(('ufunguo','key'),))
+        self.assertEqual(n.specialist_terminology('Weka funguo zote mezani.','sw','en'),(('funguo','keys'),))
+        self.assertFalse(n.specialist_terminology('Neno "funguo" lina maana gani?','sw','en'))
+        self.assertFalse(n.specialist_terminology('Fungua mlango.','sw','en'))
+
     def test_native_failure_diagnostic_does_not_expose_input(self):
         with patch.object(n, "_STAGE","forward"):
             marker=n._error_marker(ValueError("private source text"))

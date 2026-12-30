@@ -167,6 +167,10 @@ def lexical_conflicts(source,target,language,receipt,*,context=None):
                           'afternoon is not morning or midnight',
                           except_source=r'နံနက်|မနက်|သန်းခေါင်')
         elif code=='sw':
+            # TUKI (University of Dar es Salaam), ufunguo/keys noun.
+            contradiction(r'\b(?:ufunguo|funguo)\b',r'\b(?:functions?|books?)\b',
+                          'keys are not functions or books',
+                          except_source=r'\b(?:kazi|shughuli|majukumu|kitabu|vitabu)\b',except_context=False)
             # Student reference: University of Kansas Kiswahili lesson 10.
             # Dada and kaka encode the sibling's sex, not the possessor's.
             # Only reject opposite-sex lexical substitutions when there

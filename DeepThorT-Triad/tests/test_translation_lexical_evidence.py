@@ -35,6 +35,15 @@ class LexicalEvidenceTests(unittest.TestCase):
         self.assertFalse(lexical_conflicts('Sy moet die pakkie by die kantoor aflaai en die brief afhaal.',
             'She must drop off the package at the office and collect the letter from there.','English',af))
 
+    def test_swahili_keys_not_functions(self):
+        sw={'source_language':'sw'}
+        self.assertTrue(lexical_conflicts('Aliweka funguo tatu mezani.',
+            'She put three functions on the table.','English',sw))
+        self.assertFalse(lexical_conflicts('Aliweka funguo tatu mezani.',
+            'She put three keys on the table.','English',sw))
+        self.assertFalse(lexical_conflicts('Aliweka funguo na vitabu mezani.',
+            'She put the keys and books on the table.','English',sw))
+
     def test_relative_days_direction_and_meal_identity(self):
         af={'source_language':'af'}
         en={'source_language':'en'}

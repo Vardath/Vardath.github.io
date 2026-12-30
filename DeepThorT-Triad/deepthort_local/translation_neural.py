@@ -163,7 +163,16 @@ def specialist_terminology(source,src,dst):
     # https://www.dbnl.org/tekst/toit001patr01_01/toit001patr01_01_0004.php
     # Western Cape Agricultural Dictionary, third edition, entry aflaai:
     # offload. Avoid digital downloads, quotations and mixed pickup verbs.
-    if src!='af' or dst!='en' or len(source)>2600:return ()
+    if dst!='en' or len(source)>2600:return ()
+    if src=='sw':
+        # University of Dar es Salaam TUKI 2000, ufunguo entry, plural funguo.
+        # https://swahili-dictionary.com/swahili-english/ufunguo_ufunguo
+        # Ordinary, figurative and technical keys share this noun; avoid
+        # conditioning a quotation or a metalinguistic discussion.
+        if re.search(r'[“”«»"`]|\b(?:neno|maneno|maana|nukuu|tafsiri)\b',source,re.I):return ()
+        return tuple((word,gloss) for word,gloss in (('ufunguo','key'),('funguo','keys'))
+                     if re.search(r'\b'+word+r'\b',source,re.I))
+    if src!='af':return ()
     if re.search(r'[“”«»"`]|\b(?:aanhaling|woord|betekenis|lêer|lêers|internet|webwerf|aanlyn|rekenaar|afhaal|oplaai|ophaal|opraap|gehaal|laai op|haal af|haal op)\b',source,re.I):
         return ()
     if re.search(r'\b(?:kratte?|bokse?|pakk(?:ie|ies|ette?)|goedere|vrag|houers?|sakke?|kiste?|tasse?|palette?)\b',source,re.I) and re.search(r'\bby\s+[^.!?;]{1,65}\baflaai\b',source,re.I):
@@ -176,7 +185,8 @@ def terminology_identity(terms):
 def _infer_hymt(model,tokenizer,src,dst,text,*,terms=()):
     # Hy-MT3 model card's native terminology-conditioning format.
     prefix=('Reference the following translations:\n'+''.join(f'{a} translates to {b}\n' for a,b in terms)+'\n') if terms else ''
-    prompt=prefix+f'Translate the following {NAMES.get(src,src)} text into {NAMES.get(dst,dst)}. Preserve every fact, name, relationship, number, negation, and sentence meaning. Return only the translation.\n{text}'
+    name_note=' Keep personal names in their original spelling rather than translating them into English equivalents.' if src in ('af','sw') and dst=='en' else ''
+    prompt=prefix+f'Translate the following {NAMES.get(src,src)} text into {NAMES.get(dst,dst)}. Preserve every fact, name, relationship, number, negation, and sentence meaning.{name_note} Return only the translation.\n{text}'
     messages=[{'role':'user','content':prompt}]
     inputs=tokenizer.apply_chat_template(messages,tokenize=True,add_generation_prompt=True,return_tensors='pt',return_dict=True)
     result=model.generate(**inputs,max_new_tokens=768,do_sample=False)
