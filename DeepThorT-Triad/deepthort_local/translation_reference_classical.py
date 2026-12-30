@@ -6,7 +6,7 @@ headwords are retrieval aids, not linguistic equivalence or automatic translatio
 from contextlib import closing
 from functools import lru_cache
 from pathlib import Path
-import csv, html, io, json, os, re, shutil, sqlite3, unicodedata, urllib.request, xml.etree.ElementTree as ET, zipfile, zlib
+import csv, html, io, json, os, re, shutil, sqlite3, time, unicodedata, urllib.error, urllib.request, xml.etree.ElementTree as ET, zipfile, zlib
 from .translation_reference_db import ROOT, _safe_root, _verified, _NoRedirect, linked, key
 
 MANIFEST=Path(__file__).with_name("translation_reference_classical_manifest.json")
@@ -92,13 +92,22 @@ def acquire(name,root=ROOT,reserve_bytes=1024**3):
             from .translation_reference_mwspc import URLS
             if rel not in URLS:raise ValueError("Unknown Myanmar register source")
             url=URLS[rel]
-        with op.open(urllib.request.Request(url,headers={"User-Agent":"Cobble offline language references"}),timeout=120) as r,stage.open("wb") as w:
-            if r.geturl()!=url:raise ValueError("Unexpected classical source location")
-            n=0
-            for block in iter(lambda:r.read(1024*1024),b""):
-                n+=len(block)
-                if n>info["bytes"]:raise ValueError("Oversized classical source")
-                w.write(block)
+        for attempt in range(3):
+            try:
+                with op.open(urllib.request.Request(url,headers={"User-Agent":"Cobble offline language references"}),timeout=120) as r,stage.open("wb") as w:
+                    if r.geturl()!=url:raise ValueError("Unexpected classical source location")
+                    n=0
+                    for block in iter(lambda:r.read(1024*1024),b""):
+                        n+=len(block)
+                        if n>info["bytes"]:raise ValueError("Oversized classical source")
+                        w.write(block)
+                break
+            except urllib.error.HTTPError as exc:
+                # Retry only transient publisher server failures, not permission,
+                # rate-limit, redirect or integrity failures. Never use another URL.
+                if attempt==2 or exc.code not in (500,502,503,504):raise
+                if linked(stage):raise ValueError("Linked classical download")
+                time.sleep((2,8)[attempt])
         if not _verified(stage,info):raise ValueError("Classical source hash mismatch")
         os.replace(stage,path)
     if spec["license"]=="GPL-3.0":

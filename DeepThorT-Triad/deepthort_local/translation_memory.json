@@ -4,6 +4,10 @@
   "languages": {
     "af": [
       {
+        "pattern": "(?<!\\w)(?:apteker|bibliotekaris|tandarts|argitek|dokter|ingenieur|werktuigkundige|onderwyser|verpleegster|bakker|slagter)(?!\\w)",
+        "cue": "Preserve occupational identity and do not infer managerial, supervisory, assistant or trainee rank. FreeDict afr-eng 0.2.2 entries establish apteker as chemist (pharmacist), bibliotekaris as librarian, tandarts as dentist and other occupational nouns; a managerial or assistant title requires separate source evidence."
+      },
+      {
         "pattern": "(?<!\\w)(?:aflaai|afgelaai|oplaai|opgelaai)(?!\\w)",
         "cue": "Afrikaans aflaai/afgelaai denotes unloading; in a destination context it can mean drop off. Oplaai/opgelaai can mean pick up. Preserve transfer direction and distinguish the location of delivery from the origin of collection. Sources: https://en.wiktionary.org/wiki/aflaai ; FreeDict afr-eng 0.2.2."
       },
@@ -618,6 +622,10 @@
     ],
     "sw": [
       {
+        "pattern": "\\b(?:kabatini|mezani|jikoni|shuleni)\\b",
+        "cue": "Preserve locative nouns as places, not temporal adverbs. Infer to/from/in/on from the verb and syntax. Kabati: cupboard/cabinet; meza: table; jikoni: kitchen; shuleni: school. Keep named recipients’ spelling. Source: University of Dar es Salaam TUKI https://swahili-dictionary.com/swahili-english/kabati_kabati and https://swahili-dictionary.com/swahili-english/weka_weka."
+      },
+      {
         "pattern": "\\b(?:usi|msi)(?:m|wa|ni|ku)?(?:pe|lete|peleke|rudishe|fungue|chukue|fanye|pike|sahau)(?!\\w)",
         "cue": "Negative subjunctive/command: u- or m- subject plus -si- negates the verb; any object prefix belongs to that verb, not to a proper name. Preserve the prohibition, agency and recipient even if a specialist gives an affirmative draft. Reference: University of Kansas Kiswahili Lesson 55 and Hujambo Book 2, p. 106."
       },
@@ -838,6 +846,7 @@
       "Use standard occupation spelling and preserve the role and exact task. Library catalogue creation (lập danh mục or biên mục) is not simply sorting (phân loại); preserve seniority when it is stated."
     ],
     "modern.review": [
+      "When independent specialist drafts differ in occupation or seniority, use exact source dictionary headwords and context to distinguish professional roles from managers, supervisors and assistants. Never add a rank that the source does not express; keep uncertain output visible if the difference remains unresolved.",
       "For damaged text, hold each explicit gap and adjacent clause separators outside model output, preserve exact gap markers and punctuation at joins, and independently verify all readable spans without reconstructing the missing text. Use broader context to resolve an ambiguous physical object rather than selecting an unrelated homonym.",
       "If a model echoes source text, reject that draft; review actual specialist target text on its own merits. Keep independent disagreement and incomplete output visible; do not call a response accurate merely because it is valid JSON. ",
       "When the source language has gender-neutral pronouns, kinship nouns or names, preserve unknown gender; do not add he/she or brother/sister from cultural stereotypes. Treat failed output separately from semantic review even if the raw specialist candidate looks promising.",

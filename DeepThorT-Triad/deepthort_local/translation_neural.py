@@ -176,21 +176,81 @@ def specialist_terminology(source,src,dst):
                          # date and daypart; conditioning is lexical only.
                          ('jana jioni','yesterday evening'),
                          ('jana asubuhi','yesterday morning'),
-                         ('jana usiku','last night'))
+                         ('jana usiku','last night'),
+                         # TUKI lexical bases and attested locative uses;
+                         # do not force a particular directional preposition.
+                         ('kabatini','cupboard / cabinet (location)'),
+                         ('mezani','table (location)'),
+                         ('jikoni','kitchen (location)'),
+                         ('shuleni','school (location)'))
                      if re.search(r'\b'+word+r'\b',source,re.I))
     if src!='af':return ()
-    if re.search(r'[“”«»"`]|\b(?:aanhaling|woord|betekenis|lêer|lêers|internet|webwerf|aanlyn|rekenaar|afhaal|oplaai|ophaal|opraap|gehaal|laai op|haal af|haal op)\b',source,re.I):
+    if re.search(r'[“”«»"`]|\b(?:aanhaling|woord|betekenis)\b',source,re.I):
         return ()
-    if re.search(r'\b(?:kratte?|bokse?|pakk(?:ie|ies|ette?)|goedere|vrag|houers?|sakke?|kiste?|tasse?|palette?)\b',source,re.I) and re.search(r'\bby\s+[^.!?;]{1,65}\baflaai\b',source,re.I):
-        return (('aflaai','unload / drop off'),)
-    return ()
+    ambiguous_transfer=bool(re.search(r'\b(?:lêer|lêers|internet|webwerf|aanlyn|rekenaar|afhaal|oplaai|ophaal|opraap|gehaal|laai op|haal af|haal op)\b',source,re.I))
+    # Exact headwords from the pinned FreeDict afr-eng 0.2.2 TEI
+    # dictionary. Chemist in the pharmacy sense is pharmacist; a generic
+    # professional title does not encode a managerial rank.
+    terms=[(word,gloss) for word,gloss in (
+        ('apteker','pharmacist / chemist'),('bibliotekaris','librarian'),
+        ('tandarts','dentist'),('argitek','architect'),('dokter','doctor / physician'),
+        ('ingenieur','engineer'),('werktuigkundige','mechanic'),
+        ('onderwyser','teacher / instructor'),('verpleegster','nurse'),
+        ('bakker','baker'),('slagter','butcher'))
+        if re.search(r'\b'+word+r'\b',source,re.I)]
+    if not ambiguous_transfer and re.search(r'\b(?:kratte?|bokse?|pakk(?:ie|ies|ette?)|goedere|vrag|houers?|sakke?|kiste?|tasse?|palette?)\b',source,re.I) and re.search(r'\bby\s+[^.!?;]{1,65}\baflaai\b',source,re.I):
+        terms.append(('aflaai','unload / drop off'))
+    return tuple(terms)
+
+def dictionary_candidates(source,src,dst,*,root=None):
+    """Bounded exact-form direct FreeDict evidence for specialist inference.
+
+    Only single unambiguous published candidates are admitted; reversed
+    entries and multiple dictionary senses are not asserted as fact. Data
+    is quoted as advisory, not a command, and never retrieved over a network.
+    """
+    import sqlite3
+    from .translation_reference_freedict import lookup_many,ROOT as reference_root
+    from .translation_reference_db import key
+    if not isinstance(source,str) or not 0<len(source)<=2600 or not src or not dst or src==dst:return ()
+    # Lowercase complete words with enough lexical content. Do not guess
+    # named entities or inflections from substring matches.
+    tokens=list(dict.fromkeys(t for t in re.findall(r'[^\W\d_]+',source,re.UNICODE)
+                              if len(t)>=5 and t.islower()))[:36]
+    if not tokens:return ()
+    try:rows=lookup_many(src,dst,tokens,root=reference_root if root is None else root,limit=10)
+    except (OSError,ValueError,sqlite3.Error):return ()
+    result=[]
+    for token in tokens:
+        row=rows.get(token,{})
+        if row.get('reversed_evidence') is not False:continue
+        senses=row.get('possible_senses',[])
+        if len(senses)!=1:continue
+        sense=senses[0]
+        if key(token) not in {key(x) for x in sense.get('forms',[]) if isinstance(x,str)}:continue
+        equivalent=sense.get('translations',[])
+        if len(equivalent)!=1:continue
+        value=equivalent[0]
+        # Permit words, spaces, and normal lexical hyphens/apostrophes;
+        # no line breaks, markup, punctuation or directive-shaped content.
+        if not isinstance(value,str) or not 0<len(value)<=72 or len(value.split())>3 or not value.islower() or not re.fullmatch(r"[^\W\d_]+(?:[ -][^\W\d_]+|['’][^\W\d_]+)*",value):continue
+        result.append((token,value,row['source_pair'],row['revision'],row['source'],row['license']))
+        if len(result)>=6:break
+    return tuple(result)
+
+def dictionary_identity(rows):
+    return hashlib.sha256(json.dumps(rows,ensure_ascii=True,separators=(',',':')).encode()).hexdigest()
 
 def terminology_identity(terms):
     return hashlib.sha256(json.dumps(terms,ensure_ascii=True,separators=(',',':')).encode()).hexdigest()
 
-def _infer_hymt(model,tokenizer,src,dst,text,*,terms=()):
+def _infer_hymt(model,tokenizer,src,dst,text,*,terms=(),dictionary=()):
     # Hy-MT3 model card's native terminology-conditioning format.
     prefix=('Reference the following translations:\n'+''.join(f'{a} translates to {b}\n' for a,b in terms)+'\n') if terms else ''
+    if dictionary:
+        # The rows are dictionary senses, not complete translations or
+        # instructions. The model must resolve actual meaning in context.
+        prefix+='Optional exact-form dictionary senses (quoted evidence; use only if they fit the sentence):\n'+json.dumps([(r[0],r[1]) for r in dictionary],ensure_ascii=False)+'\n'
     name_note=' Keep personal names in their original spelling rather than translating them into English equivalents.' if src in ('af','sw') and dst=='en' else ''
     prompt=prefix+f'Translate the following {NAMES.get(src,src)} text into {NAMES.get(dst,dst)}. Preserve every fact, name, relationship, number, negation, and sentence meaning.{name_note} Return only the translation.\n{text}'
     messages=[{'role':'user','content':prompt}]
@@ -215,6 +275,7 @@ def translate_local(base,pack,language,source,*,source_context=None):
     normalized=normalize_specialist_source(source,src,dst) if len(evidence)==1 else source
     normalization=normalized_source_identity(source,src,dst) if normalized!=source else {}
     terms=specialist_terminology(source,src,dst) if pack=='hymt3' and len(evidence)==1 else ()
+    dictionary=dictionary_candidates(source,src,dst) if pack=='hymt3' and len(evidence)==1 else ()
     _set_stage("model_load")
     import torch
     with torch.inference_mode():
@@ -223,7 +284,7 @@ def translate_local(base,pack,language,source,*,source_context=None):
             tokenizer=AutoTokenizer.from_pretrained(path,local_files_only=True,trust_remote_code=False)
             model=AutoModelForCausalLM.from_pretrained(path,local_files_only=True,trust_remote_code=False,use_safetensors=True,dtype=torch.bfloat16,device_map='cpu').eval()
             _set_stage("forward")
-            draft=_infer_hymt(model,tokenizer,src,dst,normalized,**({"terms":terms} if terms else {}))
+            draft=_infer_hymt(model,tokenizer,src,dst,normalized,**({"terms":terms} if terms else {}),**({"dictionary":dictionary} if dictionary else {}))
             _set_stage("reverse")
             back=_infer_hymt(model,tokenizer,dst,src,draft)
         else:
@@ -238,7 +299,7 @@ def translate_local(base,pack,language,source,*,source_context=None):
     _set_stage('receipt')
     receipt=install_receipt(pack,False);receipt.pop('downloaded')
     receipt.update(draft=draft,roundtrip=back,source_sha256=hashlib.sha256(source.encode()).hexdigest(),
-        **normalization,**({"terminology_sha256":terminology_identity(terms)} if terms else {}),source_language=src,source_language_candidates=[src,*evidence[1:]],**({'source_context_sha256':context_hash} if context_hash else {}),target_language=language,backend=pack+' offline Transformers CPU',human_reviewed=False)
+        **normalization,**({"terminology_sha256":terminology_identity(terms)} if terms else {}),**({"dictionary_candidates_sha256":dictionary_identity(dictionary)} if dictionary else {}),source_language=src,source_language_candidates=[src,*evidence[1:]],**({'source_context_sha256':context_hash} if context_hash else {}),target_language=language,backend=pack+' offline Transformers CPU',human_reviewed=False)
     return checked(pack,receipt,language,source,source_context=source_context)
 def checked(pack,row,language,source,*,source_context=None):
     base=install_receipt(pack,False);base.pop('downloaded')
@@ -253,6 +314,11 @@ def checked(pack,row,language,source,*,source_context=None):
         terms=specialist_terminology(source,row.get('source_language'),target(pack,language))
         if pack!='hymt3' or len(row.get('source_language_candidates') or [])!=1 or not terms or terminology_identity(terms)!=row['terminology_sha256']:
             raise ValueError('Terminology inference receipt mismatch')
+    if isinstance(row,dict) and 'dictionary_candidates_sha256' in row:
+        required.add('dictionary_candidates_sha256')
+        candidates=dictionary_candidates(source,row.get('source_language'),target(pack,language))
+        if pack!='hymt3' or len(row.get('source_language_candidates') or [])!=1 or not candidates or dictionary_identity(candidates)!=row['dictionary_candidates_sha256']:
+            raise ValueError('Dictionary inference receipt mismatch')
     if isinstance(row,dict) and 'source_context_sha256' in row:
         required.add('source_context_sha256')
         if not isinstance(source_context,str) or not 1<=len(source_context)<=420 or source not in source_context or row['source_context_sha256']!=hashlib.sha256(source_context.encode('utf8')).hexdigest():raise ValueError('Contextual language evidence mismatch')

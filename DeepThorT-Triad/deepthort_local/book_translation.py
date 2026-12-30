@@ -1451,6 +1451,7 @@ def _specialist_only_review(client,session,language,source,primary,cancelled,*,s
         return (str(r['pair'])+' model SHA-256 '+r['model_sha256']+
             '; source SHA-256 '+source_hash+'; original draft SHA-256 '+sha256(draft.encode('utf8')).hexdigest()+
             '; pinned data '+str(r.get('manifest_sha256') or r.get('archive_sha256') or 'unavailable')+
+            ('; direct local dictionary candidates SHA-256 '+r['dictionary_candidates_sha256'] if r.get('dictionary_candidates_sha256') else '')+
             ('; discrepancies: '+'; '.join(issues) if issues else '; no detected local contradiction'))
     all_notes=' | '.join(receipt_note(e) for e in clean+flagged)
     prefix='Dedicated translator-only comparison; no receptionist or general-model linguistic review. Not human-verified. '
@@ -1490,6 +1491,8 @@ def _review_specialist_draft(client,session,language,source,result,cancelled,*,s
         provenance+='Unambiguous clock normalization for inference only; original source retained, normalized input SHA-256 '+result['normalized_source_sha256']+'. '
     if result.get('terminology_sha256'):
         provenance+='Source-conditioned dictionary terminology for specialist inference; evidence SHA-256 '+result['terminology_sha256']+'. '
+    if result.get('dictionary_candidates_sha256'):
+        provenance+='Direct local dictionary candidate evidence SHA-256 '+result['dictionary_candidates_sha256']+'; contextual advisory, not verified translation. '
     if result.get('source_context_sha256'):
         provenance+='Source language is a contextual candidate, not certain; same-document evidence SHA-256 '+result['source_context_sha256']+'. '
     from .translation_modern_morphology import evidence_for_specialist,review_hint as grammar_review_hint

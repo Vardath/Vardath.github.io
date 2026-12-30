@@ -30,6 +30,10 @@ class DictionariaTests(unittest.TestCase):
                 entry=d.lookup('Tigak','asi',root)[0]
                 self.assertEqual(entry['data']['senses'][0]['glosses'],['sea'])
                 self.assertEqual(entry['data']['senses'][0]['examples'][0]['text'],'asi')
+                self.assertEqual(d.exact_examples('tgc','en','asi',root)[0]['target_text'],'sea')
+                self.assertEqual(d.exact_examples('eng','tgc','sea',root)[0]['target_text'],'asi')
+                self.assertFalse(d.exact_examples('tgc','en','another text',root))
+                self.assertIn('Local exact publisher bilingual examples',ref.target_translation_hint('tgc','English','asi',root))
                 self.assertEqual(entry['data']['publisher_fields']['Grammar'],'possessive')
                 self.assertEqual(entry['data']['etymology_text'],'historical form')
                 self.assertEqual(entry['license'],'CC BY 4.0')
@@ -56,6 +60,7 @@ class DictionariaTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as td:
             root=Path(td);base,source=self.fixture(root)
             legacy=base/'reference.sqlite';legacy.write_bytes(b'old index')
+            old_v2=base/'reference-v2.sqlite';old_v2.write_bytes(b'old v2 index')
             p=base/'cldf/senses.csv'
             rows=list(csv.DictReader(p.read_text().splitlines()))
             rows[0]['alt_translation1']='mar, océano.'
@@ -66,18 +71,36 @@ class DictionariaTests(unittest.TestCase):
             with patch.object(d,'sources',return_value=source):
                 d.build('fixture',root)
                 self.assertEqual(legacy.read_bytes(),b'old index')
-                self.assertTrue((base/'reference-v2.sqlite').is_file())
+                self.assertEqual(old_v2.read_bytes(),b'old v2 index')
+                self.assertTrue(d._index(base,source['fixture']).is_file())
                 self.assertEqual(d.reverse_lookup_many('tgc',['sea'],root)['sea'][0]['english_gloss'],'sea')
                 self.assertEqual(d.reverse_lookup_many('tgc',['mar'],root,source_language='es')['mar'][0]['source_gloss'],'mar, océano.')
                 self.assertFalse(d.reverse_lookup_many('tgc',['mar'],root))
                 self.assertEqual(d.reverse_lookup_many('tgc',['océano'],root,source_language='es')['océano'][0]['target_form'],'asi')
                 self.assertIn('mar',ref.bilingual_translation_hint('tgc','es','asi',root))
+    def test_unicode_gloss_alias_and_version_identity(self):
+        with tempfile.TemporaryDirectory() as td:
+            root=Path(td);base,source=self.fixture(root)
+            spec=source['fixture'];previous=d._index(base,spec)
+            p=base/'cldf/senses.csv';rows=list(csv.DictReader(p.read_text().splitlines()))
+            rows[0]['alt_translation1']='पानी, समुद्र'
+            with p.open('w',encoding='utf8',newline='') as f:
+                w=csv.DictWriter(f,fieldnames=list(rows[0]));w.writeheader();w.writerows(rows)
+            spec['files']['cldf/senses.csv']={'bytes':p.stat().st_size,'sha256':hashlib.sha256(p.read_bytes()).hexdigest()}
+            spec['additional_definition_fields']={'alt_translation1':'ne'}
+            self.assertNotEqual(previous,d._index(base,spec))
+            with patch.object(d,'sources',return_value=source):
+                d.build('fixture',root)
+                self.assertEqual(d.reverse_lookup_many('tgc',['पानी'],root,source_language='nep')['पानी'][0]['target_form'],'asi')
+                self.assertIn('asi',ref.bilingual_translation_hint('nep','tgc','समुद्र',root))
+                self.assertIn('पानी',ref.bilingual_translation_hint('tgc','nep','asi',root))
+                self.assertFalse(d.reverse_lookup_many('tgc',['पानी'],root,source_language='en'))
     def test_invalid_foreign_key_fails_build(self):
         with tempfile.TemporaryDirectory() as td:
             root=Path(td);base,source=self.fixture(root,bad=True)
             with patch.object(d,'sources',return_value=source):
                 with self.assertRaises(Exception):d.build('fixture',root)
-                self.assertFalse((base/'reference-v2.sqlite').exists())
+                self.assertFalse(d._index(base,source['fixture']).exists())
     def test_manifest_catalogue_and_uninstalled(self):
         self.assertEqual(len(d.sources()),18)
         with tempfile.TemporaryDirectory() as td:

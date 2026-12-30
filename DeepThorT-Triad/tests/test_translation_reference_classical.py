@@ -15,6 +15,31 @@ class ClassicalReferenceTests(unittest.TestCase):
         data=raw.encode()
         self.spec[name]={"repo":"test/reference","revision":"test","language":code,"format":fmt,"license":"CC BY 4.0","citation":"Test dictionary","files":{"data":{"bytes":len(data),"sha256":hashlib.sha256(data).hexdigest()}},"counts":{"data":count}}
         d=c._dir(name,self.root);d.mkdir(parents=True);(d/"data").write_bytes(data)
+    def test_transient_server_error_retries_but_integrity_and_denial_do_not(self):
+        import io,urllib.error
+        name='greek';path=c._dir(name,self.root)/'data';payload=path.read_bytes();path.unlink()
+        url='https://raw.githubusercontent.com/test/reference/test/data'
+        class Response(io.BytesIO):
+            def geturl(self):return url
+        transient=urllib.error.HTTPError(url,500,'temporary',None,None)
+        with patch.object(c.urllib.request,'build_opener') as opener,patch.object(c.time,'sleep') as delay:
+            opener.return_value.open.side_effect=[transient,Response(payload)]
+            c.acquire(name,self.root,0)
+            self.assertEqual(opener.return_value.open.call_count,2)
+            delay.assert_called_once_with(2)
+            self.assertEqual(path.read_bytes(),payload)
+        with patch.object(c.urllib.request,'build_opener') as opener:
+            c.acquire(name,self.root,0);opener.return_value.open.assert_not_called()
+        path.unlink()
+        with patch.object(c.urllib.request,'build_opener') as opener,patch.object(c.time,'sleep') as delay:
+            opener.return_value.open.side_effect=urllib.error.HTTPError(url,403,'denied',None,None)
+            with self.assertRaises(urllib.error.HTTPError):c.acquire(name,self.root,0)
+            opener.return_value.open.assert_called_once();delay.assert_not_called()
+        with patch.object(c.urllib.request,'build_opener') as opener,patch.object(c.time,'sleep') as delay:
+            opener.return_value.open.return_value=Response(b'bad')
+            with self.assertRaisesRegex(ValueError,'hash mismatch'):c.acquire(name,self.root,0)
+            opener.return_value.open.assert_called_once();delay.assert_not_called();self.assertFalse(path.exists())
+
     def test_full_original_and_lookup(self):
         self.assertEqual(c.build("greek",self.root,0)["entries"],2)
         self.assertEqual(c.build("sanskrit",self.root,0)["entries"],3)

@@ -90,6 +90,17 @@ def lexical_conflicts(source,target,language,receipt,*,context=None):
             if neg and not find(r"\b(?:not|never|yet\s+to|no\s+[^.!?]{0,30}yet)\b|n['’]t\b",target):
                 hits.append(f'Source {neg.group()!r} requires negation or incomplete-aspect equivalent; check target')
         elif code=='af':
+            # Pinned FreeDict afr-eng 0.2.2: established occupational
+            # nouns have no managerial/assistant rank on their own. Only
+            # reject added rank when no corresponding source evidence in
+            # the passage/context can justify it; do not rewrite the draft.
+            occupation=r'\b(?:apteker|bibliotekaris|tandarts|argitek|dokter|ingenieur|werktuigkundige|onderwyser|verpleegster|bakker|slagter)\b'
+            rank=r'\b(?:bestuurder|hoof\w*|direkteur|assistent|hulp\w*|adjunk\w*|senior|junior|leerling|student|toesighouer|eienaar|voorman|bestuur|bestuurs\w*)\b'
+            # Avoid flagging unrelated semantic manager roles or quoted terms.
+            if not find(r'[“”«»"`]|\b(?:woord|betekenis|aanhaling)\b',source):
+                contradiction(occupation,r'\b(?:pharmacy|library|dental|engineering|school|bakery|butcher(?:y)?|medical|nursing)\s+(?:manager|director|assistant|supervisor|owner|trainee)\b',
+                              'source occupation does not imply managerial or assistant rank; preserve the professional title',
+                              except_source=rank)
             # Narrow direct contrasts. A named neighbor's sex is explicit in
             # buurvrou/buurman, not in the English possessive his/her.
             female=r'\bbuurvrou(?:e)?\b'
@@ -188,6 +199,18 @@ def lexical_conflicts(source,target,language,receipt,*,context=None):
                     name=person.group(1)
                     if not find(r'(?<!\w)'+re.escape(name)+r'(?!\w)',target):
                         hits.append(f'Explicit named recipient {name!r} is missing; preserve the participant in the translation.')
+            # Common lexicalized locatives: do not lose the stated place.
+            # TUKI kabati and weka (mezani); English variants permitted.
+            # Restrict to established forms, not every word ending in -ni.
+            if not re.search(r'[“”«»"`]|\b(?:neno|maneno|nukuu|maana)\b',source,re.I):
+                for loc,acceptable in (
+                    ('kabatini',r'\b(?:cupboards?|cabinets?|closets?|wardrobes?|locker)s?\b'),
+                    ('mezani',r'\b(?:tables?|desks?)\b'),
+                    ('jikoni',r'\b(?:kitchens?|cookhouse|galley)\b'),
+                    ('shuleni',r'\b(?:schools?|classrooms?|classes|lessons)\b'),
+                ):
+                    if find(r'\b'+loc+r'\b',source) and not find(acceptable,target):
+                        hits.append(f'Explicit Swahili place {loc!r} is missing; retain the location/endpoint with the appropriate preposition.')
             # Number contrast when only one form occurs, unless the target
             # uses an alternative term. Do not infer clause alignment for
             # text which mentions singular and plural keys together.

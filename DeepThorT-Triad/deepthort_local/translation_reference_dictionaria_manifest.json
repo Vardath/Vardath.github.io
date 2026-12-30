@@ -59,7 +59,14 @@
       "senses": 10822,
       "examples": 1697
     },
-    "definition_language": "en"
+    "definition_language": "en",
+    "additional_definition_fields": {
+      "alt_translation1": "ne"
+    },
+    "example_translation_fields": {
+      "Translated_Text": "en",
+      "alt_translation1": "ne"
+    }
   },
   {
     "name": "daakaka",
@@ -121,7 +128,14 @@
       "senses": 2229,
       "examples": 761
     },
-    "definition_language": "en"
+    "definition_language": "en",
+    "additional_definition_fields": {
+      "alt_translation1": "bi"
+    },
+    "example_translation_fields": {
+      "Translated_Text": "en",
+      "alt_translation1": "bi"
+    }
   },
   {
     "name": "didxazageneral",
@@ -190,6 +204,10 @@
     "definition_language": "en",
     "additional_definition_fields": {
       "alt_translation1": "es"
+    },
+    "example_translation_fields": {
+      "Translated_Text": "en",
+      "alt_translation1": "es"
     }
   },
   {
@@ -255,6 +273,11 @@
     "definition_language": "en",
     "additional_definition_fields": {
       "alt_translation1": "es"
+    },
+    "example_translation_fields": {
+      "Translated_Text": "en",
+      "alt_translation1": "es",
+      "alt_translation2": "zai"
     }
   },
   {
@@ -317,7 +340,16 @@
       "senses": 3631,
       "examples": 2166
     },
-    "definition_language": "en"
+    "definition_language": "en",
+    "additional_definition_fields": {
+      "alt_translation1": "es",
+      "alt_translation2": "de"
+    },
+    "example_translation_fields": {
+      "Translated_Text": "en",
+      "alt_translation1": "es",
+      "alt_translation2": "de"
+    }
   },
   {
     "name": "hdi",
@@ -379,7 +411,14 @@
       "senses": 1704,
       "examples": 911
     },
-    "definition_language": "en"
+    "definition_language": "en",
+    "additional_definition_fields": {
+      "alt_translation1": "fr"
+    },
+    "example_translation_fields": {
+      "Translated_Text": "en",
+      "alt_translation1": "fr"
+    }
   },
   {
     "name": "iquito",
@@ -503,7 +542,20 @@
       "senses": 2757,
       "examples": 1763
     },
-    "definition_language": "en"
+    "definition_language": "en",
+    "additional_definition_fields": {
+      "alt_translation1": "pmy"
+    },
+    "definition_field_notes": {
+      "alt_translation1": "Publisher: mostly Papuan Malay (pmy), sometimes elaborated in Indonesian; language label indicates principal gloss language, not a verified pure-language sentence."
+    },
+    "example_translation_fields": {
+      "Translated_Text": "pmy",
+      "alt_translation1": "en"
+    },
+    "example_field_notes": {
+      "Translated_Text": "Publisher: Papuan Malay translation; Indonesian elaboration may occur."
+    }
   },
   {
     "name": "medialengua",
@@ -755,7 +807,14 @@
       "senses": 5793,
       "examples": 2634
     },
-    "definition_language": "en"
+    "definition_language": "en",
+    "additional_definition_fields": {
+      "alt_translation1": "ru"
+    },
+    "example_translation_fields": {
+      "Translated_Text": "en",
+      "alt_translation1": "ru"
+    }
   },
   {
     "name": "sidaama",
@@ -1073,7 +1132,14 @@
       "senses": 4404,
       "examples": 1426
     },
-    "definition_language": "en"
+    "definition_language": "en",
+    "additional_definition_fields": {
+      "alt_translation1": "id"
+    },
+    "example_translation_fields": {
+      "Translated_Text": "en",
+      "alt_translation1": "id"
+    }
   },
   {
     "name": "wersing",

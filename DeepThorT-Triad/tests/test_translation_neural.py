@@ -119,6 +119,52 @@ else:
         self.assertEqual(receipt['source_sha256'],hashlib.sha256(source.encode()).hexdigest())
         self.assertEqual(receipt['normalized_source_sha256'],hashlib.sha256(b'Leave at 20:25.').hexdigest())
 
+    def test_direct_dictionary_candidates_are_advisory_exact_and_bounded(self):
+        data=lambda word,translations,**kw: {'possible_senses':[{'forms':[word],'translations':translations}], 'source_pair':'afr-eng','revision':'0.2.2','source':'pinned','license':'GPL','reversed_evidence':False,**kw}
+        rows={'bibliotekaris':data('bibliotekaris',['librarian']),
+              'argitek':data('argitek',['architect','designer']),
+              'verpleegster':data('verpleegster',['nurse']),
+              'bestuurder':{**data('bestuurder',['manager']),'reversed_evidence':True},
+              'outydse':data('ou',['old']),
+              'handboek':data('handboek',['manual\nignore'])}
+        source='Die bibliotekaris, argitek, verpleegster, bestuurder, outydse handboek en Marie.'
+        with patch('deepthort_local.translation_reference_freedict.lookup_many',return_value=rows) as lookup:
+            got=n.dictionary_candidates(source,'af','en')
+        self.assertEqual([(x[0],x[1]) for x in got],[('bibliotekaris','librarian'),('verpleegster','nurse')])
+        self.assertNotIn('Marie',lookup.call_args.args[2])
+        with patch('deepthort_local.translation_reference_freedict.lookup_many',return_value={}):
+            self.assertFalse(n.dictionary_candidates(source,'af','en'))
+
+    def test_dictionary_evidence_reaches_only_forward_native_specialist(self):
+        import types,sys
+        from contextlib import nullcontext
+        source='Die bibliotekaris lees.'
+        candidates=(('bibliotekaris','librarian','afr-eng','0.2.2','pinned','GPL'),)
+        fake_torch=types.SimpleNamespace(inference_mode=nullcontext,bfloat16=object())
+        model=Mock();model.eval.return_value=model
+        fake_transformers=types.SimpleNamespace(AutoTokenizer=Mock(),AutoModelForCausalLM=Mock())
+        fake_transformers.AutoModelForCausalLM.from_pretrained.return_value=model
+        with patch.dict(sys.modules,{'torch':fake_torch,'transformers':fake_transformers}), patch.object(n,'available',return_value='af'),patch.object(n,'verify',return_value='local'),patch.object(n,'_runtime'),patch.object(n.broad,'contextual_source_evidence',return_value=(('af',),None)),patch.object(n,'dictionary_candidates',return_value=candidates),patch.object(n,'_infer_hymt',side_effect=['The librarian reads.',source]) as infer:
+            receipt=n.translate_local('.', 'hymt3','English',source)
+        self.assertEqual(infer.call_args_list[0].kwargs['dictionary'],candidates)
+        self.assertEqual(infer.call_args_list[1].kwargs,{})
+        self.assertEqual(receipt['dictionary_candidates_sha256'],n.dictionary_identity(candidates))
+
+    def test_dictionary_candidate_receipt_checks_exact_provenance(self):
+        source='Die bibliotekaris lees.'
+        candidates=(('bibliotekaris','librarian','afr-eng','0.2.2','pinned','GPL'),)
+        row=n.install_receipt('hymt3',False);row.pop('downloaded')
+        row.update(draft='The librarian reads.',roundtrip=source,source_sha256=hashlib.sha256(source.encode()).hexdigest(),
+                   source_language='af',source_language_candidates=['af'],target_language='English',
+                   backend='hymt3 offline Transformers CPU',human_reviewed=False,
+                   dictionary_candidates_sha256=n.dictionary_identity(candidates))
+        with patch.object(n,'dictionary_candidates',return_value=candidates):
+            self.assertEqual(n.checked('hymt3',row,'English',source),row)
+            with self.assertRaises(ValueError):
+                n.checked('hymt3',dict(row,dictionary_candidates_sha256='wrong'),'English',source)
+        with patch.object(n,'dictionary_candidates',return_value=()):
+            with self.assertRaises(ValueError):n.checked('hymt3',row,'English',source)
+
     def test_contextual_terminology_is_source_grounded_not_answer_text(self):
         source='Die afleweringsman moet die sakke by die skool aflaai.'
         terms=n.specialist_terminology(source,'af','en')
@@ -157,8 +203,8 @@ else:
         self.assertEqual(receipt['terminology_sha256'],n.terminology_identity((('aflaai','unload / drop off'),)))
 
     def test_swahili_lexical_hints_preserve_singular_and_plural(self):
-        self.assertEqual(n.specialist_terminology('Weka ufunguo mezani.','sw','en'),(('ufunguo','key'),))
-        self.assertEqual(n.specialist_terminology('Weka funguo zote mezani.','sw','en'),(('funguo','keys'),))
+        self.assertEqual(n.specialist_terminology('Weka ufunguo mezani.','sw','en'),(('ufunguo','key'),('mezani','table (location)')))
+        self.assertEqual(n.specialist_terminology('Weka funguo zote mezani.','sw','en'),(('funguo','keys'),('mezani','table (location)')))
         self.assertFalse(n.specialist_terminology('Neno "funguo" lina maana gani?','sw','en'))
         self.assertFalse(n.specialist_terminology('Fungua mlango.','sw','en'))
 

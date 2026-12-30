@@ -414,4 +414,43 @@ class RecentSourceBoundPublicationAndFruit(unittest.TestCase):
         self.assertFalse(f('Mapera na maembe.', 'Guavas and mangoes.', 'English',r))
         self.assertFalse(f('Vikapu vinne na vitano.', 'Four and five baskets.', 'English',r))
 
+class OccupationalTitleEvidence(unittest.TestCase):
+    def test_no_unlicensed_rank(self):
+        from deepthort_local.translation_lexical_evidence import lexical_conflicts as f
+        r={'source_language':'af'}
+        for src,good,bad in [
+            ('Die bibliotekaris pak die rakke.','The librarian arranges the shelves.','The library manager arranges the shelves.'),
+            ('Die apteker lees die verslag.','The pharmacist reads the report.','The pharmacy assistant reads the report.'),
+        ]:
+            self.assertTrue(f(src,bad,'English',r))
+            self.assertFalse(f(src,good,'English',r))
+        self.assertFalse(f('Die apteker is ook die bestuurder.','The pharmacist is also the pharmacy manager.','English',r))
+        self.assertFalse(f('Die bibliotekaris lees.','The library manager reads.','English',r,context='Sy is ook die hoofbestuurder.'))
+
+    def test_terminology_source_only(self):
+        from deepthort_local.translation_neural import specialist_terminology as f
+        self.assertEqual(f('Die bibliotekaris lees die boek.','af','en'),(('bibliotekaris','librarian'),))
+        self.assertEqual(f('Die engineer lees die boek.','af','en'),())
+        self.assertEqual(f('Die apteker ontmoet die tandarts.','af','en'),(('apteker','pharmacist / chemist'),('tandarts','dentist')))
+        self.assertEqual(f('Wat beteken die woord "apteker"?','af','en'),())
+        self.assertEqual(f('Die apteker lees die verslag.','af','de'),())
+
+class SwahiliLocativeEvidence(unittest.TestCase):
+    def test_location_preservation(self):
+        from deepthort_local.translation_lexical_evidence import lexical_conflicts as f
+        from deepthort_local.translation_neural import specialist_terminology as terms
+        r={'source_language':'sw'}
+        for src,good,bad in [
+            ('Aliweka kalamu mezani.','They put the pen on the table.','They put the pen away.'),
+            ('Asha alienda jikoni.','Asha went into the kitchen.','Asha went away.'),
+            ('Vitabu viko kabatini.','The books are in the cabinet.','The books are there.'),
+            ('Watoto walifika shuleni.','The children arrived at school.','The children arrived.'),
+        ]:
+            self.assertFalse(f(src,good,'English',r))
+            self.assertTrue(f(src,bad,'English',r))
+            self.assertTrue(terms(src,'sw','en'))
+        self.assertFalse(f('Neno "kabatini" lina maana gani?', 'What does the word mean?', 'English',r))
+        self.assertFalse(f('Aliimba jioni.', 'They sang in the evening.', 'English',r))
+        self.assertTrue(f('Asha alimpa Baraka kalamu.', 'Asha gave Barak a pen.', 'English',r))
+
 if __name__=='__main__':unittest.main()
