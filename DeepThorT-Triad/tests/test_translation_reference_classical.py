@@ -40,6 +40,29 @@ class ClassicalReferenceTests(unittest.TestCase):
         self.assertEqual(entries[1][2]["glosses"],["fire"])
         self.assertEqual(entries[1][2]["resolved_source_entry"],"1")
         self.assertIn(b"{{Lbody=1}}",entries[1][3])
+    def test_pali_rules_do_not_become_lexical_meanings(self):
+        root=c._dir("pali-nlp-grammar",self.root) if "pali-nlp-grammar" in self.spec else self.root/"classical-lexica"/"pali-nlp-grammar"
+        root.mkdir(parents=True)
+        data={"fullGrammar5.xml":'<paradigms><paradigm type="noun"><number type="singular"><case type="genitive"><ending>assa</ending></case></number></paradigm><paradigm type="verb"><tense type="present"><ending>ti</ending></tense><tense type="future"><ending>hati</ending></tense></paradigm></paradigms>',"irregularNoun.txt":"gāvassa{paradigm=noun, case=genitive}\n=\n","irregularVerbBases.txt":"root\tbase\ngam\tgaccha\n"}
+        self.spec["pali-nlp-grammar"]={"repo":"test/reference","revision":"test","language":"pi","format":"pali-grammar","license":"GPL-2.0","citation":"Test grammar","files":{},"counts":{}}
+        for file,raw in data.items():
+            b=raw.encode();(root/file).write_bytes(b);self.spec["pali-nlp-grammar"]["files"][file]={"bytes":len(b),"sha256":hashlib.sha256(b).hexdigest()}; self.spec["pali-nlp-grammar"]["counts"][file]=3 if file=="fullGrammar5.xml" else 1
+        self.assertEqual(c.build("pali-nlp-grammar",self.root,0)["entries"],5)
+        evidence=c.pali_grammar_hint("Pāli","gāvassa",self.root,2000)
+        self.assertIn('"record":"exact"',evidence)
+        self.assertNotIn('"record":"suffix"',evidence)
+        self.assertFalse(c.pali_grammar_hint("Pāli","unknownassa",self.root,2000))
+        self.assertIn("standalone suffix",c.pali_grammar_hint("Pāli","assa",self.root,2000,allow_unattached_endings=True))
+        self.assertIn("genitive",evidence)
+        self.assertIn("possible endings",evidence)
+        self.assertFalse(c.pali_grammar_hint("French","gāvassa",self.root))
+        self.assertFalse(c.lookup("Pali","gāvassa",self.root))
+        self.assertFalse(c.lookup("Pali","assa",self.root))
+        verb=c.pali_grammar_hint("Pāli","gacchati",self.root,2000)
+        self.assertIn("present",verb)
+        self.assertIn("gaccha",verb)
+        self.assertNotIn("future",verb)
+
     def test_corrupt_source_refused(self):
         path=c._dir("greek",self.root)/"data";path.write_bytes(path.read_bytes()+b"corrupt")
         with self.assertRaises(ValueError):c.build("greek",self.root,0)

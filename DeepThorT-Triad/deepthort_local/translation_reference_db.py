@@ -712,6 +712,8 @@ def reference_question(question, root=ROOT, max_chars=4500):
     if category=="forms":
         from .translation_reference_syntax import translation_hint as syntax_hint
         morphology+=syntax_hint(language,term,root,max_chars=1000)
+        from .translation_reference_classical import pali_grammar_hint
+        morphology+=pali_grammar_hint(language,term,root,max_chars=1300,allow_unattached_endings=True)
     from .translation_reference_lexemes import hint_evidence as lexeme_evidence
     wd=lexeme_evidence(language,term,root,category=category,max_chars=max(0,min(1200,max_chars//3)))
     from .translation_reference_cldf import hint as comparative_hint

@@ -60,8 +60,46 @@ def _beta(text):
 def _slp(text):return "".join(_SLP.get(c,c) for c in text)
 def _tag(e):return e.tag.split("}")[-1]
 def _text(e):return " ".join("".join(e.itertext()).split())
+
+def _pali_grammar_entries(path):
+    """Read published PaliNLP paradigms as evidence, never execute sandhi rules."""
+    name=path.name
+    if name=="fullGrammar5.xml":
+        def visit(element,features):
+            tag=_tag(element)
+            if tag=="ending":
+                form=_text(element)
+                yield form,{form},{"glosses":[],"grammar_only":True,"kind":"suffix","features":features,"ending_attributes":dict(element.attrib)},ET.tostring(element,encoding="utf8")
+                return
+            next_features=features+[{"category":tag,**dict(element.attrib)}] if tag!="paradigms" else features
+            for child in element:yield from visit(child,next_features)
+        yield from visit(ET.parse(path).getroot(),[])
+    elif name=="indeclinables.xml":
+        for element in ET.parse(path).getroot().iter("entry"):
+            form=_text(element)
+            yield form,{form},{"glosses":[],"grammar_only":True,"kind":"indeclinable","features":[]},ET.tostring(element,encoding="utf8")
+    elif name in {"irregularNoun.txt","irregularNumerals.txt"}:
+        for raw in path.read_text(encoding="utf8").splitlines():
+            raw=raw.strip()
+            if raw=="=" or not raw:continue
+            m=re.fullmatch(r"(.+?)\{([^{}]+)\}",raw)
+            if not m:raise ValueError("Unexpected Pali irregular-form entry")
+            form=m.group(1);features=[x.strip() for x in m.group(2).split(",")]
+            yield form,{form},{"glosses":[],"grammar_only":True,"kind":"irregular form","features":features},raw.encode()
+    elif name=="irregularVerbBases.txt":
+        rows=path.read_text(encoding="utf-8-sig").splitlines()
+        if rows[0]!="root\tbase":raise ValueError("Unexpected Pali verb header")
+        for raw in rows[1:]:
+            if not raw.strip():continue
+            root,*bases=raw.strip().split("\t")
+            if not bases:raise ValueError("Pali verb base missing")
+            yield root,set([root,*bases]),{"glosses":[],"grammar_only":True,"kind":"irregular verb base","root":root,"bases":bases},raw.encode()
+    else:raise ValueError("Unknown Pali grammar table")
+
 def _entries(path,fmt,lang):
-    if fmt=="tei":
+    if fmt=="pali-grammar":
+        yield from _pali_grammar_entries(path)
+    elif fmt=="tei":
         for _,e in ET.iterparse(path,events=["end"]):
             if _tag(e) not in {"entry","entryFree"}:continue
             head=e.get("key","") or e.get("n","").split("|")[0]
@@ -236,7 +274,7 @@ def build(name,root=ROOT,reserve_bytes=1024**3,progress=None):
 def install_all(root=ROOT,reserve_bytes=1024**3,progress=None):
     return {name:(acquire(name,root,reserve_bytes),build(name,root,reserve_bytes,progress))[1] for name in sources()}
 
-_CODES={"ancient greek":"grc","classical greek":"grc","latin":"la","lat":"la","coptic":"cop","sanskrit":"sa","san":"sa","vedic sanskrit":"sa","koine greek":"grc","biblical hebrew":"he","hebrew":"he","heb":"he","biblical aramaic":"arc","aramaic":"arc"}
+_CODES={"ancient greek":"grc","classical greek":"grc","latin":"la","lat":"la","coptic":"cop","sanskrit":"sa","san":"sa","vedic sanskrit":"sa","pali":"pi","pāli":"pi","pli":"pi","koine greek":"grc","biblical hebrew":"he","hebrew":"he","heb":"he","biblical aramaic":"arc","aramaic":"arc"}
 def lookup(language,term,root=ROOT,limit=6):
     code=_CODES.get(key(language),key(language));query=key(term);out=[]
     if code=="sa" and any("\u0900"<=c<="\u097f" for c in term):
@@ -245,6 +283,7 @@ def lookup(language,term,root=ROOT,limit=6):
         except ValueError:return []
     cap=max(1,min(20,limit));by_source=[]
     for name,spec in sources().items():
+        if spec["format"]=="pali-grammar":continue # explicit grammatical evidence only
         if code!=spec["language"] and not (spec["language"]=="he-arc" and code in {"he","arc"}):continue
         db=_open(name,root)
         if db is None:continue
@@ -314,3 +353,49 @@ def translation_hint(language,text,root=ROOT,max_chars=1000):
         result=hint(language,term,root,max_chars)
         if result:return result
     return ""
+
+
+def pali_grammar_hint(language, text, root=ROOT, max_chars=1000, *, allow_unattached_endings=False):
+    if _CODES.get(key(language),key(language))!="pi" or max_chars<250:return ""
+    name="pali-nlp-grammar"
+    if name not in sources():return ""
+    db=_open(name,root)
+    if db is None:return ""
+    prefix=" PaliNLP grammatical evidence (David Alfter, GPL-2.0; exact irregular analyses and possible endings, not confirmed parses or translations): "
+    output=[]
+    from .classical_lexicon import words
+    with closing(db):
+        def matches(term):
+            return [json.loads(r[0]) for r in db.execute("SELECT e.gloss FROM forms f JOIN entries e ON f.id=e.id WHERE f.term=?",(term,))]
+        def group(found,match,record,**extra):
+            unique=[]
+            for data in found:
+                item={k:v for k,v in data.items() if k not in {"glosses","grammar_only"}}
+                if item["kind"]=="suffix":
+                    item["features"]=[x["category"]+"="+x["type"] if set(x)=={"category","type"} else x for x in item["features"]]
+                if item not in unique:unique.append(item)
+            return {"match":match,"record":record,**extra,"candidates":unique[:6],"additional_candidates":max(0,len(unique)-6)}
+        for form in dict.fromkeys(words(text)[:30]):
+            surface=key(form);rows=[];exact=matches(surface)
+            irregular=[x for x in exact if x["kind"]!="suffix"]
+            if irregular:rows.append(group(irregular,surface,"exact"))
+            else:
+                # Never choose a longest apparent suffix on its own: e.g.
+                # gacchati ends in hati but gaccha+ti is the attested base.
+                for i in range(2,len(surface)):
+                    stem,suffix=surface[:i],surface[i:]
+                    bases=[x for x in matches(stem) if x["kind"]=="irregular verb base" and stem in {key(b) for b in x["bases"]}]
+                    if not bases:continue
+                    endings=[x for x in matches(suffix) if x["kind"]=="suffix" and {"category":"paradigm","type":"verb"} in x["features"]]
+                    if endings:rows.append(group(endings,suffix,"published verb base + candidate suffix",base=stem,roots=list(dict.fromkeys(x["root"] for x in bases))))
+                if allow_unattached_endings:
+                    endings=[x for x in exact if x["kind"]=="suffix"]
+                    if endings:rows.append(group(endings,surface,"standalone suffix; not a parsed word"))
+            if not rows:continue
+            entry={"form":form,"possible_analyses":rows}
+            if len(prefix+json.dumps(output+[entry],ensure_ascii=False,separators=(",",":")))<=max_chars:output.append(entry)
+            else:
+                for row in rows:row["additional_candidates"]+=max(0,len(row["candidates"])-1);row["candidates"]=row["candidates"][:1]
+                if len(prefix+json.dumps(output+[entry],ensure_ascii=False,separators=(",",":")))<=max_chars:output.append(entry)
+            if len(output)>=6:break
+    return prefix+json.dumps(output,ensure_ascii=False,separators=(",",":"))+" " if output else ""

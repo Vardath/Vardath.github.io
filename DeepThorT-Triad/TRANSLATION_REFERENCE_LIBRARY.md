@@ -282,3 +282,26 @@ The complete published CLDF snapshot (CC BY 4.0, DOI 10.5281/zenodo.18840967) in
 ### Additional Sanskrit reference dictionaries and thesauri
 
 The seven GPL-3.0 licensed Cologne dictionaries (ABCH, ACPH, ACSJ, ARMH, LRV, NMMB and NYBJ) are included as separately acquired data with their original source headers, metadata and attribution. The independently indexed originals contain 66,700 records, 6,297 explicit synonym groups and 9,001 LRV publisher redirects resolved within their source. They include English meanings, Sanskrit philosophical terminology and explicitly marked historical Sanskrit synonym groups. Original verse blocks, gender labels and group IDs are preserved; a group member is not automatically interchangeable with every word in its verse. LRV publisher cross-references resolve only to entries in that book. The restricted or unclear-license CDSL editions are not installed as unrestricted commercial-use data; the original per-dictionary licence, not a tooling repository badge, governs the source.
+
+### Pali grammatical paradigms
+
+David Alfter's PaliNLP2 published grammar and sandhi source files, pinned to
+`d96a4ab03de84701d5eefa3447dc14fc654a3dfe` (GPL-2.0), are preserved with the
+original project README and licence. The complete current grammar tables
+index 3,376 records: 2,440 paradigm endings, 137 indeclinables, 602 irregular
+noun analyses, 175 irregular numeral analyses and 22 irregular verb-base
+records. Older grammar and full sandhi rules remain in the raw source files.
+No third-party bundled Java clients or unverified corpus-derived n-grams are
+run or installed. These are morphological candidates, not a dictionary of
+meanings. Exact irregular forms retain alternate analyses; a possible verb
+ending is admitted during translation only when linked to a published verb
+base, never guessed from the longest suffix. The older grammar and raw sandhi
+rules are retained for explicit research, not executed as code.
+
+The Digital Pāli Dictionary explicitly licenses its dataset CC BY-NC-SA 4.0
+(https://digitalpalidictionary.github.io/license/), and the Pali Text Society
+retains commercial rights in its restricted digital editions
+(https://palitextsociety.org/copyright-information/). Neither is installed as
+unrestricted reference data for commercial publication work. Historical printed
+editions may be public domain separately; an uncorrected scanned OCR of an
+older book is not equivalent to a verified machine-readable dictionary.

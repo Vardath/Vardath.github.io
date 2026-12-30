@@ -434,5 +434,74 @@
     "counts": {
       "v02/nybj/nybj.txt": 2479
     }
+  },
+  "pali-nlp-grammar": {
+    "repo": "daalft/PaliNLP2",
+    "revision": "d96a4ab03de84701d5eefa3447dc14fc654a3dfe",
+    "language": "pi",
+    "format": "pali-grammar",
+    "license": "GPL-2.0",
+    "citation": "David Alfter, PaliNLP2, published Pali grammar paradigms and sandhi source files; University of Trier",
+    "files": {
+      "LICENSE": {
+        "sha256": "2814547f68dde6e73d372e0fecc68c3590d2b6dbb2031c0fb8be861bb2b5b9c3",
+        "bytes": 18365
+      },
+      "README.md": {
+        "sha256": "29d7da1dbbde3cd00bca1890f84113d7573bdcc04b023a575a28b7cab724dbde",
+        "bytes": 686
+      },
+      "data/grammar/fullGrammar4.dtd": {
+        "sha256": "c2280d367c3f8c7f031993c0d937717be34e266c7ed43891742119ef7a5b708c",
+        "bytes": 4800
+      },
+      "data/grammar/fullGrammar4.xml": {
+        "sha256": "fd4d005f10529cc6fea1ccf8bc552d439f6f1409bf553eec9913e6bf417bc658",
+        "bytes": 208266
+      },
+      "data/grammar/fullGrammar5.xml": {
+        "sha256": "7e9558857e4b325bf74921f45c8b6ef09b9874b027870c23785df5fab230b09c",
+        "bytes": 211911
+      },
+      "data/grammar/indeclinables.xml": {
+        "sha256": "0d47aa8e902e02026ed4fe98a9259f01171c317ee53609e573f890192c0dd5f8",
+        "bytes": 2978
+      },
+      "data/grammar/irregularNoun.txt": {
+        "sha256": "00e23f373999cdecbd3e2bc792b3bfb7a581ae825aafa076ff3ccf4a4917a779",
+        "bytes": 55228
+      },
+      "data/grammar/irregularNumerals.txt": {
+        "sha256": "5c13b60e581bd578d5184911df29c1bc3d3e990d6dce0dc962dac85b0da4d850",
+        "bytes": 12483
+      },
+      "data/grammar/irregularVerbBases.txt": {
+        "sha256": "4e61b6dcc35da69e35402bd7a18f364a482357f84869bb687830ec994bdfbe38",
+        "bytes": 311
+      },
+      "data/sandhi/sandhiDictionary.in": {
+        "sha256": "f874a6d46a7ed8baff2d100e60a06e60f9bc5a5a50bc8a45faab8c9182e749ed",
+        "bytes": 938
+      },
+      "data/sandhi/sandhiMerge.in": {
+        "sha256": "0ee5bfefd56002b59d21fbe8a7a8385b0480ea41c8e8d9207d55a9da6e96bcc6",
+        "bytes": 4359
+      },
+      "data/sandhi/sandhiSound.in": {
+        "sha256": "dd6bfab9bfa6864d4d53b5f8f4512de4e1192ecc10c9b961f51e9955b0f5d6e1",
+        "bytes": 135
+      },
+      "data/sandhi/sandhiSplit.in": {
+        "sha256": "f3f1ccd56571d380bff180043a1f5a2b5241ae442812bc4fa1382128001edc20",
+        "bytes": 12768
+      }
+    },
+    "counts": {
+      "data/grammar/fullGrammar5.xml": 2440,
+      "data/grammar/indeclinables.xml": 137,
+      "data/grammar/irregularNoun.txt": 602,
+      "data/grammar/irregularNumerals.txt": 175,
+      "data/grammar/irregularVerbBases.txt": 22
+    }
   }
 }

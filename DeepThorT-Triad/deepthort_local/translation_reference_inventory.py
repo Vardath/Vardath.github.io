@@ -61,5 +61,11 @@ def coverage(root=ROOT):
     result['apertium']={n:_query(apertium._open,(n,root),'SELECT lang,target,COUNT(*) FROM lookup GROUP BY lang,target ORDER BY lang,target',('source','target','form_links')) for n in apertium.sources()}
     result['giellalt']={n:_query(giella._open,(n,root),'SELECT target,COUNT(*) FROM form GROUP BY target ORDER BY target',('target','form_links')) for n in giella.sources()}
     result['freedict']={n:_query(freedict._open,(n,root),'SELECT COUNT(*) FROM entry',('entries',)) for n in freedict.sources()}
-    result['classical']={n:_query(classical._open,(n,root),'SELECT COUNT(*) FROM entries',('entries',)) for n in classical.sources()}
+    result['classical']={}
+    for name,spec in classical.sources().items():
+        item=_query(classical._open,(name,root),'SELECT file,COUNT(*) FROM entries GROUP BY file ORDER BY file',('file','records'))
+        category={'pali-grammar':'grammar','slp1-thesaurus':'synonym-group source verse'}.get(spec['format'],'lexical article')
+        for row in item['rows']:row.update(language=spec['language'],category=category)
+        item.update(language=spec['language'],category=category)
+        result['classical'][name]=item
     return result

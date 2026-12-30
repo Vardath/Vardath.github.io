@@ -23,3 +23,14 @@ class InventoryTest(TestCase):
                 result=inv.coverage(Path(t))['conceptnet']
             self.assertEqual(result['source_endpoint']['rows'],[{'language':'af','relation':'Synonym','assertions':1}])
             self.assertEqual(result['target_endpoint']['rows'],[{'language':'en','relation':'Synonym','assertions':1}])
+
+    def test_grammar_is_counted_separately_from_classical_lexical_articles(self):
+        from deepthort_local import translation_reference_classical as classical
+        with TemporaryDirectory() as t:
+            def open_classical(name,root):
+                db=sqlite3.connect(':memory:');db.execute('CREATE TABLE entries(file TEXT)')
+                db.execute("INSERT INTO entries VALUES ('grammar.xml')");return db
+            spec={"pali-nlp-grammar":{"language":"pi","format":"pali-grammar"}}
+            with patch.object(classical,'sources',return_value=spec),patch.object(classical,'_open',side_effect=open_classical):
+                result=inv.coverage(Path(t))['classical']['pali-nlp-grammar']
+            self.assertEqual(result['rows'],[{'file':'grammar.xml','records':1,'language':'pi','category':'grammar'}])
