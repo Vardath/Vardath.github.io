@@ -770,7 +770,15 @@ def main():
         for k,v in packs().items():print(k,v.get("code") or "unmapped",v.get("name",k),v["bytes"])
     if args.coverage:
         from .translation_reference_editions import coverage as edition_coverage
-        print(json.dumps({"dictionary_packs":coverage(args.root),"native_editions":edition_coverage(args.root)},ensure_ascii=False,indent=2))
+        from .translation_reference_syntax import coverage as syntax_coverage
+        from .translation_reference_full import _open as full_open
+        full_data={}
+        full_db=full_open(args.root)
+        if full_db is not None:
+            with closing(full_db):
+                for lang,category,n in full_db.execute("SELECT code,category,n FROM stats ORDER BY code,category"):
+                    full_data.setdefault(lang,{})[category]=n
+        print(json.dumps({"dictionary_packs":coverage(args.root),"full_english_edition_by_language":full_data,"native_editions":edition_coverage(args.root,per_language=True),"syntax_corpora":syntax_coverage(args.root)},ensure_ascii=False,indent=2))
     if args.install:
         for k in args.install:print(k,ensure_index(k,root=args.root),"records")
     if args.lookup:print(json.dumps(lookup(*args.lookup,root=args.root),ensure_ascii=False,indent=2))
@@ -810,7 +818,7 @@ def setup_components(app_root):
     for code in syntax.SOURCES:
         source, index=syntax._paths(code,root)
         db=syntax._open(code,root) if present(index) else None
-        if not present(source) or db is None:starter=False
+        if not present(source) or db is None or not syntax.documents_ready(code,root):starter=False
         if db is not None:db.close()
     from . import translation_reference_parallel as parallel
     for pair in parallel.SOURCES:

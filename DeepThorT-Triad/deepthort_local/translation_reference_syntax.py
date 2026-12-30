@@ -13,6 +13,7 @@ import sqlite3
 import tempfile
 import urllib.request
 import re
+import shutil
 
 from .translation_reference_db import ROOT, _NoRedirect, _safe_root, _verified, key, linked, words
 
@@ -34,8 +35,9 @@ SOURCES = {
     },
 }
 MANIFEST=Path(__file__).with_name("translation_reference_ud_manifest.json")
-if MANIFEST.is_file():
-    for _row in json.loads(MANIFEST.read_text(encoding="utf8")):
+for _manifest in [MANIFEST, *sorted(MANIFEST.parent.glob("translation_reference_ud_219_manifest_*.json"))]:
+    if not _manifest.is_file():continue
+    for _row in json.loads(_manifest.read_text(encoding="utf8")):
         _id=_row["id"]
         if _id in SOURCES or not re.fullmatch(r"[A-Za-z0-9_-]+",_id):raise ValueError("Duplicate or unsafe UD pack ID")
         SOURCES[_id]=_row
@@ -59,14 +61,61 @@ def _paths(code, root):
     return root / ("ud-" + code + ".source"), root / ("ud-" + code + ".sqlite")
 
 
-def acquire(code, root=ROOT):
+def _documents(code, root):
+    """Source notices are separately pinned and retained, once per treebank."""
+    spec=SOURCES[code]
+    if "license_sha256" not in spec:
+        return []
+    repo=spec["repository"]
+    if not re.fullmatch(r"[A-Za-z0-9_-]+",repo):
+        raise ValueError("Invalid UD repository")
+    base=Path(root)/"ud-notices"/repo
+    return [
+        (base/"README.md",spec["documentation"],{"bytes":spec["readme_bytes"],"sha256":spec["readme_sha256"]}),
+        (base/"LICENSE.txt",spec["license_notice"],{"bytes":spec["license_bytes"],"sha256":spec["license_sha256"]}),
+    ]
+
+
+def _acquire_documents(code,root,reserve_bytes):
+    for p,url,info in _documents(code,root):
+        _safe_root(_safe_root(p.parent.parent)/p.parent.name)
+        if _verified(p,info):continue
+        if p.exists() or linked(p):raise ValueError("UD notice source changed")
+        if shutil.disk_usage(root).free<reserve_bytes+info["bytes"]:
+            raise ValueError("Insufficient storage for UD notice")
+        stage=None
+        try:
+            with tempfile.NamedTemporaryFile(dir=p.parent,delete=False) as out:
+                stage=Path(out.name);size=0
+                req=urllib.request.Request(url,headers={"User-Agent":"Cobble reference library"})
+                with urllib.request.build_opener(_NoRedirect()).open(req,timeout=90) as response:
+                    if response.geturl()!=url:raise ValueError("UD notice redirected")
+                    for chunk in iter(lambda:response.read(1024*1024),b""):
+                        size+=len(chunk)
+                        if size>info["bytes"]:raise ValueError("UD notice exceeds pinned size")
+                        out.write(chunk)
+            if not _verified(stage,info) or p.exists() or linked(p):
+                raise ValueError("UD notice integrity or collision")
+            os.replace(stage,p)
+        finally:
+            if stage is not None:stage.unlink(missing_ok=True)
+
+
+def documents_ready(code,root):
+    return all(p.is_file() and not linked(p) for p,_,_ in _documents(code,root))
+
+
+def acquire(code, root=ROOT, reserve_bytes=0):
     root = _safe_root(root)
+    _acquire_documents(code,root,reserve_bytes)
     dest, _ = _paths(code, root)
     spec = SOURCES[code]
     if _verified(dest, spec):
         return dest
     if dest.exists() or linked(dest):
         raise ValueError("Existing UD source failed integrity")
+    if shutil.disk_usage(root).free<reserve_bytes+spec["bytes"]:
+        raise ValueError("Insufficient storage for UD source")
     stage = None
     try:
         with tempfile.NamedTemporaryFile(dir=root, delete=False) as out:
@@ -114,7 +163,7 @@ def _sentences(source):
             yield rows
 
 
-def build(code, root=ROOT):
+def build(code, root=ROOT, reserve_bytes=0):
     root = _safe_root(root)
     source, target = _paths(code, root)
     if not _verified(source, SOURCES[code]):
@@ -141,6 +190,8 @@ def build(code, root=ROOT):
     spec=SOURCES[code]
     if ("tokens" in spec and tokens!=spec["tokens"]) or ("sentences" in spec and sentences!=spec["sentences"]):
         raise ValueError("UD full corpus counts differ from pinned source")
+    if shutil.disk_usage(root).free<reserve_bytes+max(1024**2,SOURCES[code]["bytes"]*2):
+        raise ValueError("Insufficient storage for UD index")
     with tempfile.NamedTemporaryFile(dir=root, delete=False) as f:
         stage = Path(f.name)
     try:
@@ -190,6 +241,8 @@ def verify(code, root=ROOT):
     source, _ = _paths(code, root)
     if not _verified(source, SOURCES[code]):
         raise ValueError("UD source integrity failed")
+    if any(not _verified(p,info) for p,_,info in _documents(code,root)):
+        raise ValueError("UD source notice integrity failed")
     db = _open(code, root)
     if db is None:
         raise ValueError("Missing UD index")
@@ -210,32 +263,47 @@ def verify_all(root=ROOT):
     return [verify(code, root) for code in SOURCES]
 
 
-def install_all(root=ROOT):
+def install_all(root=ROOT,reserve_bytes=0,progress=None):
+    results=[]
     for code in SOURCES:
-        acquire(code, root)
-        build(code, root)
-    return verify_all(root)
+        acquire(code,root,reserve_bytes)
+        result=build(code,root,reserve_bytes)
+        results.append(result)
+        if progress:progress(code,result["tokens"])
+    return results
 
 
-def _form_rows(code,form,root):
-    observations=Counter();provenance={}
+def _forms_rows(code,forms,root):
+    """Open each disk index once per bounded prompt, not once per word."""
+    keys=list(dict.fromkeys(key(x) for x in forms if x))[:64]
+    totals={k:(Counter(),{}) for k in keys}
+    if not keys:return totals
+    marks=",".join("?" for _ in keys)
     for pack in _ids(code):
         db=_open(pack,root)
         if db is None:continue
         try:
-            for lemma,pos,features,relation,n in db.execute("SELECT lemma,pos,features,relation,SUM(n) FROM form WHERE k=? GROUP BY lemma,pos,features,relation",(key(form),)):
+            for k,lemma,pos,features,relation,n in db.execute(
+                "SELECT k,lemma,pos,features,relation,SUM(n) FROM form WHERE k IN ("+marks+") GROUP BY k,lemma,pos,features,relation",keys):
                 ident=(lemma,pos,features,relation)
+                observations,provenance=totals[k]
                 observations[ident]+=n
                 provenance.setdefault(ident,set()).add(SOURCES[pack]["repository"])
         except (sqlite3.Error,OSError,ValueError):pass
         finally:db.close()
-    return observations,provenance
+    return totals
+
+
+def _form_rows(code,form,root):
+    return _forms_rows(code,[form],root).get(key(form),(Counter(),{}))
 
 def observed_forms(code, source, root=ROOT, limit=6):
     """Aggregate attested form analyses across installed corpus splits."""
     result=[]
-    for token in list(dict.fromkeys(words(source)[:32])):
-        counts,provenance=_form_rows(code,token,root)
+    tokens=list(dict.fromkeys(words(source)[:32]))
+    collected=_forms_rows(code,tokens,root)
+    for token in tokens:
+        counts,provenance=collected.get(key(token),(Counter(),{}))
         poses={x[1] for x in counts}
         if not (poses & {"PRON","PROPN"} or len(poses)>1):continue
         rows=[{"lemma":x[0],"pos":x[1],"features":x[2],"relation":x[3],"count":n,"treebanks":sorted(provenance[x])}
@@ -318,3 +386,23 @@ def question(text, root=ROOT, max_chars=1800):
             return out
         rows.pop()
     return ""
+
+
+def coverage(root=ROOT):
+    """Report available and installed corpus tokens per language, not accuracy."""
+    result=[]
+    for ident,spec in SOURCES.items():
+        row={"id":ident,"language":spec["name"],"code":spec.get("code",ident),
+             "repository":spec["repository"],"revision":spec["revision"],
+             "license":spec["license"],"expected_tokens":spec.get("tokens"),
+             "installed":False,"tokens":0,"sentences":0}
+        db=_open(ident,root)
+        if db is not None:
+            with closing(db):
+                try:
+                    if _paths(ident,root)[0].is_file() and documents_ready(ident,root):
+                        row["sentences"],row["tokens"]=db.execute("SELECT sentences,tokens FROM meta").fetchone()
+                        row["installed"]=True
+                except (sqlite3.Error,OSError,TypeError):pass
+        result.append(row)
+    return result

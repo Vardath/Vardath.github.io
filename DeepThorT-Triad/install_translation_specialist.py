@@ -116,9 +116,11 @@ def install(pair):
                 except (OSError,ValueError,KeyError,sqlite3.Error):return True
             remaining=sum(v["bytes"]*(8 if v["kind"]=="unimorph" else 5) for k,v in reference.packs().items() if needs_index(k,v))
             syntax_remaining=sum(v['bytes']*3 for k,v in reference_syntax.SOURCES.items() if not (base/('ud-'+k+'.sqlite')).is_file())
-            if shutil.disk_usage(base).free<reserve+remaining+syntax_remaining+2500*1024**2:raise ValueError('Insufficient space for reference data and index')
+            comparative_remaining=sum(sum(x['bytes'] for x in v['files'].values())*9 for k,v in reference_cldf.sources().items() if not (reference_cldf._dir(k,base)/'reference.sqlite').is_file())
+            classical_remaining=sum(sum(x['bytes'] for x in v['files'].values())*5 for k,v in reference_classical.sources().items() if not (reference_classical._dir(k,base)/'reference.sqlite').is_file())
+            if shutil.disk_usage(base).free<reserve+remaining+syntax_remaining+comparative_remaining+classical_remaining+2500*1024**2:raise ValueError('Insufficient space for reference data and index')
             report_stage('publisher_model_data')
-            subprocess.run([str(runtime),'-I',str(__file__),'--reference-data'],cwd=ROOT,check=True)
+            subprocess.run([str(runtime),'-I',str(__file__),'--reference-data',str(reserve)],cwd=ROOT,check=True)
             report_stage('completed')
             return receipt(True)
         report_stage('pinned_dependencies')
@@ -219,10 +221,12 @@ def main():
         reference_tatoeba.install_all(reserve_bytes=reserve,progress=lambda name,n:print("REFERENCE_TATOEBA_RECORDS_SCANNED "+name+" "+str(n),flush=True))
         reference_geonames.install(reserve_bytes=reserve,progress=lambda name,n:print("REFERENCE_GEONAMES_RECORDS_SCANNED "+name+" "+str(n),flush=True))
         reference_lexemes.install(reserve_bytes=reserve,progress=lambda name,n:print("REFERENCE_WIKIDATA_RECORDS_SCANNED "+name+" "+str(n),flush=True));return
-    if len(sys.argv)==2 and sys.argv[1]=='--reference-data':
+    if len(sys.argv) in (2,3) and sys.argv[1]=='--reference-data':
         from deepthort_local.triad_job import verify_root_cap
         verify_root_cap(include_cpu=True)
-        reference.acquire_all();reference_grammar.build(reference_grammar.acquire());reference_grambank.install();reference_cldf.install_all(progress=lambda name,n:print("REFERENCE_CLDF_FORMS_SCANNED "+name+" "+str(n),flush=True));reference_classical.install_all(progress=lambda name,n:print("REFERENCE_CLASSICAL_ENTRIES_SCANNED "+name+" "+str(n),flush=True));reference_syntax.install_all();reference_parallel.install_all();reference_thesaurus.build(reference_thesaurus.acquire());reference_scripts.build(reference_scripts.acquire());reference_phonology.build(reference_phonology.acquire());return
+        reserve=int(sys.argv[2]) if len(sys.argv)==3 else 1024**3
+        if reserve<0:raise ValueError("Invalid reserve")
+        reference.acquire_all();reference_grammar.build(reference_grammar.acquire());reference_grambank.install();reference_cldf.install_all(reserve_bytes=reserve,progress=lambda name,n:print("REFERENCE_CLDF_FORMS_SCANNED "+name+" "+str(n),flush=True));reference_classical.install_all(reserve_bytes=reserve,progress=lambda name,n:print("REFERENCE_CLASSICAL_ENTRIES_SCANNED "+name+" "+str(n),flush=True));reference_syntax.install_all(reserve_bytes=reserve,progress=lambda name,n:print("REFERENCE_UD_TOKENS_SCANNED "+name+" "+str(n),flush=True));reference_parallel.install_all();reference_thesaurus.build(reference_thesaurus.acquire());reference_scripts.build(reference_scripts.acquire());reference_phonology.build(reference_phonology.acquire());return
     if len(sys.argv)==3 and sys.argv[1]=='--neural-data' and sys.argv[2] in neural.PACKS:
         from deepthort_local.triad_job import verify_root_cap
         verify_root_cap(include_cpu=True)

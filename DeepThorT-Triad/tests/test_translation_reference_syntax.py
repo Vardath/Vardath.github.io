@@ -85,3 +85,54 @@ class SyntaxReferenceTests(unittest.TestCase):
         s.SOURCES["af"]["tokens"]=6
         with self.assertRaisesRegex(ValueError,"counts differ"):
             s.build("af",self.root)
+
+    def test_notices_pinned_and_verified_with_full_corpus(self):
+        readme=b"synthetic attribution"; license_text=b"synthetic license"
+        spec=s.SOURCES["af"]
+        spec.update(readme_sha256=hashlib.sha256(readme).hexdigest(),readme_bytes=len(readme),
+                    license_sha256=hashlib.sha256(license_text).hexdigest(),license_bytes=len(license_text),
+                    license_notice="https://example.invalid/LICENSE.txt")
+        self.assertFalse(s.documents_ready("af",self.root))
+        with patch.object(s.urllib.request,"build_opener",side_effect=AssertionError("offline")):
+            for p,_,_ in s._documents("af",self.root):
+                p.parent.mkdir(parents=True,exist_ok=True)
+                p.write_bytes(readme if p.name=="README.md" else license_text)
+            self.assertTrue(s.documents_ready("af",self.root))
+            self.assertEqual(s.acquire("af",self.root),self.root/"ud-af.source")
+            self.assertEqual(s.build("af",self.root)["tokens"],5)
+            p=s._documents("af",self.root)[1][0]
+            p.write_bytes(license_text+b"changed")
+            with self.assertRaisesRegex(ValueError,"notice integrity"):
+                s.verify("af",self.root)
+
+    def test_batch_forms_opens_each_index_once(self):
+        s.build("af",self.root)
+        with patch.object(s,"_open",wraps=s._open) as opened:
+            observed=s._forms_rows("af",["She","books","reads"],self.root)
+            self.assertEqual(opened.call_count,1)
+            self.assertEqual(sum(observed["books"][0].values()),2)
+            self.assertEqual(sum(observed["she"][0].values()),1)
+
+class SyntaxCatalogueTests(unittest.TestCase):
+    def test_full_release_catalogue_matches_installable_corpora(self):
+        import json
+        from collections import Counter
+        audit=json.loads(s.MANIFEST.with_name("translation_reference_ud_219_audit.json").read_text(encoding="utf8"))
+        self.assertEqual(audit["release"],"2.19")
+        catalogue=audit["catalogue"]
+        self.assertEqual(len(catalogue),402)
+        counts=Counter()
+        tokens=Counter()
+        for row in s.SOURCES.values():
+            if row["revision"]!="r2.19":continue
+            counts[row["repository"]]+=1
+            tokens[row["repository"]]+=row["tokens"]
+            self.assertIn(row["license"],{"CC BY 4.0","CC BY-SA 4.0"})
+            for field in ("sha256","license_sha256","readme_sha256"):
+                self.assertRegex(row[field],r"^[0-9a-f]{64}$")
+            for field in ("bytes","license_bytes","readme_bytes","tokens","sentences"):
+                self.assertGreater(row[field],0)
+        included={k:v for k,v in catalogue.items() if v["status"]=="full corpus indexed and checked"}
+        self.assertEqual(set(counts),set(included))
+        for k,v in included.items():
+            self.assertEqual((counts[k],tokens[k]),(v["files"],v["tokens"]))

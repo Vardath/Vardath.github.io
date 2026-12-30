@@ -1,0 +1,1735 @@
+{
+ "release": "2.19",
+ "catalogue": {
+  "UD_Abaza-ATB": {
+   "status": "full corpus indexed and checked",
+   "files": 1,
+   "tokens": 652
+  },
+  "UD_Abkhaz-AbNC": {
+   "status": "full corpus indexed and checked",
+   "files": 1,
+   "tokens": 14212
+  },
+  "UD_Akuntsu-TuDeT": {
+   "status": "full corpus indexed and checked",
+   "files": 1,
+   "tokens": 1468
+  },
+  "UD_Albanian-STAF": {
+   "status": "full corpus indexed and checked",
+   "files": 3,
+   "tokens": 3563
+  },
+  "UD_Alemannic-DIVITAL": {
+   "status": "full corpus indexed and checked",
+   "files": 1,
+   "tokens": 19743
+  },
+  "UD_Alemannic-UZH": {
+   "status": "full corpus indexed and checked",
+   "files": 1,
+   "tokens": 1444
+  },
+  "UD_Amharic-ATT": {
+   "status": "full corpus indexed and checked",
+   "files": 1,
+   "tokens": 10010
+  },
+  "UD_Apurina-UFPA": {
+   "status": "full corpus indexed and checked",
+   "files": 1,
+   "tokens": 1099
+  },
+  "UD_Armenian-ArmTDP": {
+   "status": "full corpus indexed and checked",
+   "files": 3,
+   "tokens": 104293
+  },
+  "UD_Armenian-BSUT": {
+   "status": "full corpus indexed and checked",
+   "files": 3,
+   "tokens": 46168
+  },
+  "UD_Assamese-AiW": {
+   "status": "full corpus indexed and checked",
+   "files": 3,
+   "tokens": 871
+  },
+  "UD_Assyrian-AS": {
+   "status": "full corpus indexed and checked",
+   "files": 1,
+   "tokens": 453
+  },
+  "UD_Avestan-Old": {
+   "status": "full corpus indexed and checked",
+   "files": 1,
+   "tokens": 317
+  },
+  "UD_Azerbaijani-TueCL": {
+   "status": "full corpus indexed and checked",
+   "files": 1,
+   "tokens": 912
+  },
+  "UD_Bambara-CRB": {
+   "status": "full corpus indexed and checked",
+   "files": 1,
+   "tokens": 13823
+  },
+  "UD_Bavarian-MaiBaam": {
+   "status": "full corpus indexed and checked",
+   "files": 1,
+   "tokens": 15036
+  },
+  "UD_Beja-Autogramm": {
+   "status": "full corpus indexed and checked",
+   "files": 1,
+   "tokens": 11928
+  },
+  "UD_Belarusian-HSE": {
+   "status": "full corpus indexed and checked",
+   "files": 3,
+   "tokens": 305109
+  },
+  "UD_Bhojpuri-BHTB": {
+   "status": "full corpus indexed and checked",
+   "files": 1,
+   "tokens": 6665
+  },
+  "UD_Bokota-ChibErgIS": {
+   "status": "full corpus indexed and checked",
+   "files": 1,
+   "tokens": 2713
+  },
+  "UD_Bonan-GDUD": {
+   "status": "full corpus indexed and checked",
+   "files": 1,
+   "tokens": 8002
+  },
+  "UD_Bororo-BDT": {
+   "status": "full corpus indexed and checked",
+   "files": 3,
+   "tokens": 160356
+  },
+  "UD_Brahui-Kholum": {
+   "status": "full corpus indexed and checked",
+   "files": 1,
+   "tokens": 819
+  },
+  "UD_Breton-KEB": {
+   "status": "full corpus indexed and checked",
+   "files": 1,
+   "tokens": 10006
+  },
+  "UD_Cantonese-HK": {
+   "status": "full corpus indexed and checked",
+   "files": 1,
+   "tokens": 13918
+  },
+  "UD_Cappadocian-AMGiC": {
+   "status": "full corpus indexed and checked",
+   "files": 1,
+   "tokens": 820
+  },
+  "UD_Cappadocian-TueCL": {
+   "status": "full corpus indexed and checked",
+   "files": 1,
+   "tokens": 4118
+  },
+  "UD_Catalan-AnCora": {
+   "status": "full corpus indexed and checked",
+   "files": 3,
+   "tokens": 547262
+  },
+  "UD_Cebuano-GJA": {
+   "status": "full corpus indexed and checked",
+   "files": 1,
+   "tokens": 1519
+  },
+  "UD_Central_Kurdish-Mukri": {
+   "status": "full corpus indexed and checked",
+   "files": 3,
+   "tokens": 765
+  },
+  "UD_Chinese-CFL": {
+   "status": "full corpus indexed and checked",
+   "files": 1,
+   "tokens": 7256
+  },
+  "UD_Chinese-HK": {
+   "status": "full corpus indexed and checked",
+   "files": 1,
+   "tokens": 9874
+  },
+  "UD_Chukchi-HSE": {
+   "status": "full corpus indexed and checked",
+   "files": 1,
+   "tokens": 6124
+  },
+  "UD_Classical_Chinese-TueCL": {
+   "status": "full corpus indexed and checked",
+   "files": 1,
+   "tokens": 648
+  },
+  "UD_Coptic-Bohairic": {
+   "status": "full corpus indexed and checked",
+   "files": 3,
+   "tokens": 32723
+  },
+  "UD_Croatian-SET": {
+   "status": "full corpus indexed and checked",
+   "files": 3,
+   "tokens": 199409
+  },
+  "UD_Cuicatec-MesoTree": {
+   "status": "full corpus indexed and checked",
+   "files": 1,
+   "tokens": 9893
+  },
+  "UD_Czech-CAC": {
+   "status": "full corpus indexed and checked",
+   "files": 3,
+   "tokens": 494383
+  },
+  "UD_Czech-CLTT": {
+   "status": "full corpus indexed and checked",
+   "files": 3,
+   "tokens": 36013
+  },
+  "UD_Czech-CzeSL": {
+   "status": "full corpus indexed and checked",
+   "files": 1,
+   "tokens": 9971
+  },
+  "UD_Czech-PUD": {
+   "status": "full corpus indexed and checked",
+   "files": 1,
+   "tokens": 18609
+  },
+  "UD_Czech-Poetry": {
+   "status": "full corpus indexed and checked",
+   "files": 1,
+   "tokens": 6289
+  },
+  "UD_Danish-DDT": {
+   "status": "full corpus indexed and checked",
+   "files": 3,
+   "tokens": 100733
+  },
+  "UD_Daur-GDUD": {
+   "status": "full corpus indexed and checked",
+   "files": 1,
+   "tokens": 659
+  },
+  "UD_Dongxiang-GDUD": {
+   "status": "full corpus indexed and checked",
+   "files": 1,
+   "tokens": 893
+  },
+  "UD_Egyptian-PC": {
+   "status": "full corpus indexed and checked",
+   "files": 3,
+   "tokens": 42926
+  },
+  "UD_English-Atis": {
+   "status": "full corpus indexed and checked",
+   "files": 3,
+   "tokens": 61879
+  },
+  "UD_English-CHILDES": {
+   "status": "full corpus indexed and checked",
+   "files": 3,
+   "tokens": 302739
+  },
+  "UD_English-CTeTex": {
+   "status": "full corpus indexed and checked",
+   "files": 1,
+   "tokens": 9273
+  },
+  "UD_English-ESLSpok": {
+   "status": "full corpus indexed and checked",
+   "files": 3,
+   "tokens": 21312
+  },
+  "UD_English-EWT": {
+   "status": "full corpus indexed and checked",
+   "files": 3,
+   "tokens": 254820
+  },
+  "UD_English-LittlePrince": {
+   "status": "full corpus indexed and checked",
+   "files": 1,
+   "tokens": 6852
+  },
+  "UD_Erzya-JR": {
+   "status": "full corpus indexed and checked",
+   "files": 2,
+   "tokens": 20809
+  },
+  "UD_Esperanto-Cairo": {
+   "status": "full corpus indexed and checked",
+   "files": 1,
+   "tokens": 177
+  },
+  "UD_Esperanto-Prago": {
+   "status": "full corpus indexed and checked",
+   "files": 1,
+   "tokens": 3832
+  },
+  "UD_Even-GDUD": {
+   "status": "full corpus indexed and checked",
+   "files": 1,
+   "tokens": 282
+  },
+  "UD_Evenki-GDUD": {
+   "status": "full corpus indexed and checked",
+   "files": 1,
+   "tokens": 249
+  },
+  "UD_Faroese-FarPaHC": {
+   "status": "full corpus indexed and checked",
+   "files": 3,
+   "tokens": 40484
+  },
+  "UD_French-ALTS": {
+   "status": "full corpus indexed and checked",
+   "files": 3,
+   "tokens": 68088
+  },
+  "UD_French-ParisStories": {
+   "status": "full corpus indexed and checked",
+   "files": 3,
+   "tokens": 42775
+  },
+  "UD_French-PoitevinDIVITAL": {
+   "status": "full corpus indexed and checked",
+   "files": 1,
+   "tokens": 5484
+  },
+  "UD_French-Rhapsodie": {
+   "status": "full corpus indexed and checked",
+   "files": 3,
+   "tokens": 44231
+  },
+  "UD_French_Sign_Language-STKAutogramm": {
+   "status": "full corpus indexed and checked",
+   "files": 1,
+   "tokens": 615
+  },
+  "UD_Frisian_Dutch-Fame": {
+   "status": "full corpus indexed and checked",
+   "files": 1,
+   "tokens": 3729
+  },
+  "UD_Galician-PUD": {
+   "status": "full corpus indexed and checked",
+   "files": 1,
+   "tokens": 23510
+  },
+  "UD_Gedeo-GDT": {
+   "status": "full corpus indexed and checked",
+   "files": 1,
+   "tokens": 269
+  },
+  "UD_Georgian-GLC": {
+   "status": "full corpus indexed and checked",
+   "files": 3,
+   "tokens": 60182
+  },
+  "UD_Georgian-GNC": {
+   "status": "full corpus indexed and checked",
+   "files": 3,
+   "tokens": 23425
+  },
+  "UD_Gheg-GPS": {
+   "status": "full corpus indexed and checked",
+   "files": 1,
+   "tokens": 15990
+  },
+  "UD_Gorani-Hawrami": {
+   "status": "full corpus indexed and checked",
+   "files": 1,
+   "tokens": 520
+  },
+  "UD_Gorontalo-BungoLoLombi": {
+   "status": "full corpus indexed and checked",
+   "files": 1,
+   "tokens": 205
+  },
+  "UD_Greek-Cretan": {
+   "status": "full corpus indexed and checked",
+   "files": 3,
+   "tokens": 4351
+  },
+  "UD_Greek-Cypriot": {
+   "status": "full corpus indexed and checked",
+   "files": 1,
+   "tokens": 2042
+  },
+  "UD_Greek-GUD": {
+   "status": "full corpus indexed and checked",
+   "files": 2,
+   "tokens": 25493
+  },
+  "UD_Greek-Griko": {
+   "status": "full corpus indexed and checked",
+   "files": 1,
+   "tokens": 1262
+  },
+  "UD_Greek-Lesbian": {
+   "status": "full corpus indexed and checked",
+   "files": 1,
+   "tokens": 6840
+  },
+  "UD_Greek-Messinian": {
+   "status": "full corpus indexed and checked",
+   "files": 3,
+   "tokens": 899
+  },
+  "UD_Guajajara-TuDeT": {
+   "status": "full corpus indexed and checked",
+   "files": 1,
+   "tokens": 9160
+  },
+  "UD_Guarani-OldTuDeT": {
+   "status": "full corpus indexed and checked",
+   "files": 1,
+   "tokens": 217
+  },
+  "UD_Gujarati-GujTB": {
+   "status": "full corpus indexed and checked",
+   "files": 1,
+   "tokens": 1885
+  },
+  "UD_Gujarati-ShabdaSetu": {
+   "status": "full corpus indexed and checked",
+   "files": 1,
+   "tokens": 389
+  },
+  "UD_Gwichin-TueCL": {
+   "status": "full corpus indexed and checked",
+   "files": 1,
+   "tokens": 1008
+  },
+  "UD_Haitian_Creole-Adolphe": {
+   "status": "full corpus indexed and checked",
+   "files": 3,
+   "tokens": 71734
+  },
+  "UD_Haitian_Creole-Autogramm": {
+   "status": "full corpus indexed and checked",
+   "files": 1,
+   "tokens": 3279
+  },
+  "UD_Hausa-EasternAutogramm": {
+   "status": "full corpus indexed and checked",
+   "files": 1,
+   "tokens": 9485
+  },
+  "UD_Hausa-NorthernAutogramm": {
+   "status": "full corpus indexed and checked",
+   "files": 1,
+   "tokens": 15424
+  },
+  "UD_Hausa-SouthernAutogramm": {
+   "status": "full corpus indexed and checked",
+   "files": 1,
+   "tokens": 14398
+  },
+  "UD_Hausa-WesternAutogramm": {
+   "status": "full corpus indexed and checked",
+   "files": 1,
+   "tokens": 13903
+  },
+  "UD_Hebrew-PostRab": {
+   "status": "full corpus indexed and checked",
+   "files": 1,
+   "tokens": 8029
+  },
+  "UD_Highland_Puebla_Nahuatl-ITML": {
+   "status": "full corpus indexed and checked",
+   "files": 1,
+   "tokens": 10088
+  },
+  "UD_Icelandic-GC": {
+   "status": "full corpus indexed and checked",
+   "files": 3,
+   "tokens": 99611
+  },
+  "UD_Icelandic-IcePaHC": {
+   "status": "full corpus indexed and checked",
+   "files": 3,
+   "tokens": 985046
+  },
+  "UD_Icelandic-PUD": {
+   "status": "full corpus indexed and checked",
+   "files": 1,
+   "tokens": 18833
+  },
+  "UD_Ika-ChibErgIS": {
+   "status": "full corpus indexed and checked",
+   "files": 1,
+   "tokens": 5307
+  },
+  "UD_Indonesian-CSUI": {
+   "status": "full corpus indexed and checked",
+   "files": 2,
+   "tokens": 28263
+  },
+  "UD_Irish-Cadhan": {
+   "status": "full corpus indexed and checked",
+   "files": 1,
+   "tokens": 4783
+  },
+  "UD_Irish-TwittIrish": {
+   "status": "full corpus indexed and checked",
+   "files": 3,
+   "tokens": 47790
+  },
+  "UD_Italian-MarkIT": {
+   "status": "full corpus indexed and checked",
+   "files": 3,
+   "tokens": 40488
+  },
+  "UD_Italian-ParlaMint": {
+   "status": "full corpus indexed and checked",
+   "files": 2,
+   "tokens": 20460
+  },
+  "UD_Italian-TWITTIRO": {
+   "status": "full corpus indexed and checked",
+   "files": 3,
+   "tokens": 29602
+  },
+  "UD_Italian-Valico": {
+   "status": "full corpus indexed and checked",
+   "files": 1,
+   "tokens": 6784
+  },
+  "UD_Javanese-CSUI": {
+   "status": "full corpus indexed and checked",
+   "files": 1,
+   "tokens": 14343
+  },
+  "UD_Kaapor-TuDeT": {
+   "status": "full corpus indexed and checked",
+   "files": 1,
+   "tokens": 366
+  },
+  "UD_Kalmyk-GDUD": {
+   "status": "full corpus indexed and checked",
+   "files": 1,
+   "tokens": 484
+  },
+  "UD_Kangri-KDTB": {
+   "status": "full corpus indexed and checked",
+   "files": 1,
+   "tokens": 2514
+  },
+  "UD_Karelian-KKPP": {
+   "status": "full corpus indexed and checked",
+   "files": 1,
+   "tokens": 3094
+  },
+  "UD_Karo-TuDeT": {
+   "status": "full corpus indexed and checked",
+   "files": 1,
+   "tokens": 2319
+  },
+  "UD_Kashmiri-Zaan": {
+   "status": "full corpus indexed and checked",
+   "files": 1,
+   "tokens": 2149
+  },
+  "UD_Kazakh-KTB": {
+   "status": "full corpus indexed and checked",
+   "files": 2,
+   "tokens": 10536
+  },
+  "UD_Kiche-IU": {
+   "status": "full corpus indexed and checked",
+   "files": 1,
+   "tokens": 10013
+  },
+  "UD_Komi_Permyak-UH": {
+   "status": "full corpus indexed and checked",
+   "files": 2,
+   "tokens": 1151
+  },
+  "UD_Komi_Zyrian-IKDP": {
+   "status": "full corpus indexed and checked",
+   "files": 1,
+   "tokens": 2309
+  },
+  "UD_Komi_Zyrian-Lattice": {
+   "status": "full corpus indexed and checked",
+   "files": 2,
+   "tokens": 8220
+  },
+  "UD_Korean-KSL": {
+   "status": "full corpus indexed and checked",
+   "files": 3,
+   "tokens": 155104
+  },
+  "UD_Korean-Kaist": {
+   "status": "full corpus indexed and checked",
+   "files": 3,
+   "tokens": 350090
+  },
+  "UD_Korean-LittlePrince": {
+   "status": "full corpus indexed and checked",
+   "files": 1,
+   "tokens": 13656
+  },
+  "UD_Kullvi-KDTB": {
+   "status": "full corpus indexed and checked",
+   "files": 1,
+   "tokens": 4601
+  },
+  "UD_Kyrgyz-KTMU": {
+   "status": "full corpus indexed and checked",
+   "files": 2,
+   "tokens": 24128
+  },
+  "UD_Kyrgyz-TueCL": {
+   "status": "full corpus indexed and checked",
+   "files": 1,
+   "tokens": 1250
+  },
+  "UD_Latgalian-Cairo": {
+   "status": "full corpus indexed and checked",
+   "files": 1,
+   "tokens": 170
+  },
+  "UD_Latin-CIRCSE": {
+   "status": "full corpus indexed and checked",
+   "files": 3,
+   "tokens": 29055
+  },
+  "UD_Latin-LLCT": {
+   "status": "full corpus indexed and checked",
+   "files": 3,
+   "tokens": 242411
+  },
+  "UD_Latvian-Cairo": {
+   "status": "full corpus indexed and checked",
+   "files": 1,
+   "tokens": 168
+  },
+  "UD_Laz-BOUN": {
+   "status": "full corpus indexed and checked",
+   "files": 1,
+   "tokens": 2306
+  },
+  "UD_Lithuanian-ALKSNIS": {
+   "status": "full corpus indexed and checked",
+   "files": 3,
+   "tokens": 56615
+  },
+  "UD_Lithuanian-HSE": {
+   "status": "full corpus indexed and checked",
+   "files": 3,
+   "tokens": 5356
+  },
+  "UD_Livvi-KKPP": {
+   "status": "full corpus indexed and checked",
+   "files": 2,
+   "tokens": 1632
+  },
+  "UD_Low_Saxon-LSDC": {
+   "status": "full corpus indexed and checked",
+   "files": 2,
+   "tokens": 22639
+  },
+  "UD_Luxembourgish-LuxBank": {
+   "status": "full corpus indexed and checked",
+   "files": 1,
+   "tokens": 206
+  },
+  "UD_Macedonian-MTB": {
+   "status": "full corpus indexed and checked",
+   "files": 1,
+   "tokens": 1360
+  },
+  "UD_Madi-Jarawara": {
+   "status": "full corpus indexed and checked",
+   "files": 1,
+   "tokens": 115
+  },
+  "UD_Maghrebi_Arabic_French-Arabizi": {
+   "status": "full corpus indexed and checked",
+   "files": 3,
+   "tokens": 19793
+  },
+  "UD_Makurap-TuDeT": {
+   "status": "full corpus indexed and checked",
+   "files": 1,
+   "tokens": 178
+  },
+  "UD_Malayalam-UFAL": {
+   "status": "full corpus indexed and checked",
+   "files": 1,
+   "tokens": 2403
+  },
+  "UD_Maltese-MUDT": {
+   "status": "full corpus indexed and checked",
+   "files": 3,
+   "tokens": 44162
+  },
+  "UD_Manchu-GDUD": {
+   "status": "full corpus indexed and checked",
+   "files": 1,
+   "tokens": 446
+  },
+  "UD_Mandyali-MDTB": {
+   "status": "full corpus indexed and checked",
+   "files": 1,
+   "tokens": 2859
+  },
+  "UD_Manx-Cadhan": {
+   "status": "full corpus indexed and checked",
+   "files": 2,
+   "tokens": 20725
+  },
+  "UD_Marathi-CMUPAN": {
+   "status": "full corpus indexed and checked",
+   "files": 3,
+   "tokens": 118198
+  },
+  "UD_Marathi-UFAL": {
+   "status": "full corpus indexed and checked",
+   "files": 3,
+   "tokens": 3847
+  },
+  "UD_Middle_Armenian-ArmTDP": {
+   "status": "full corpus indexed and checked",
+   "files": 1,
+   "tokens": 5647
+  },
+  "UD_Moksha-JR": {
+   "status": "full corpus indexed and checked",
+   "files": 2,
+   "tokens": 4579
+  },
+  "UD_Mongolian-GDUD": {
+   "status": "full corpus indexed and checked",
+   "files": 1,
+   "tokens": 472
+  },
+  "UD_Munduruku-TuDeT": {
+   "status": "full corpus indexed and checked",
+   "files": 1,
+   "tokens": 1022
+  },
+  "UD_Naga-Suansu": {
+   "status": "full corpus indexed and checked",
+   "files": 2,
+   "tokens": 3082
+  },
+  "UD_Naija-NSC": {
+   "status": "full corpus indexed and checked",
+   "files": 3,
+   "tokens": 140837
+  },
+  "UD_Nanai-GDUD": {
+   "status": "full corpus indexed and checked",
+   "files": 1,
+   "tokens": 821
+  },
+  "UD_Neapolitan-RB": {
+   "status": "full corpus indexed and checked",
+   "files": 1,
+   "tokens": 201
+  },
+  "UD_Negidal-GDUD": {
+   "status": "full corpus indexed and checked",
+   "files": 1,
+   "tokens": 281
+  },
+  "UD_Nenets-Tundra": {
+   "status": "full corpus indexed and checked",
+   "files": 1,
+   "tokens": 1272
+  },
+  "UD_Nepali-BK": {
+   "status": "full corpus indexed and checked",
+   "files": 1,
+   "tokens": 801
+  },
+  "UD_North_Sami-Giella": {
+   "status": "full corpus indexed and checked",
+   "files": 2,
+   "tokens": 26845
+  },
+  "UD_Northern_Kurdish-Kurmanji": {
+   "status": "full corpus indexed and checked",
+   "files": 2,
+   "tokens": 10259
+  },
+  "UD_Northwest_Gbaya-Autogramm": {
+   "status": "full corpus indexed and checked",
+   "files": 1,
+   "tokens": 4646
+  },
+  "UD_Norwegian-Bokmaal": {
+   "status": "full corpus indexed and checked",
+   "files": 3,
+   "tokens": 310221
+  },
+  "UD_Norwegian-Nynorsk": {
+   "status": "full corpus indexed and checked",
+   "files": 3,
+   "tokens": 301353
+  },
+  "UD_Odia-ODTB": {
+   "status": "full corpus indexed and checked",
+   "files": 1,
+   "tokens": 5818
+  },
+  "UD_Old_East_Slavic-Birchbark": {
+   "status": "full corpus indexed and checked",
+   "files": 3,
+   "tokens": 29676
+  },
+  "UD_Old_East_Slavic-RNC": {
+   "status": "full corpus indexed and checked",
+   "files": 3,
+   "tokens": 168064
+  },
+  "UD_Old_East_Slavic-Ruthenian": {
+   "status": "full corpus indexed and checked",
+   "files": 3,
+   "tokens": 137333
+  },
+  "UD_Old_English-Cairo": {
+   "status": "full corpus indexed and checked",
+   "files": 1,
+   "tokens": 171
+  },
+  "UD_Old_Georgian-GLC": {
+   "status": "full corpus indexed and checked",
+   "files": 3,
+   "tokens": 33630
+  },
+  "UD_Old_Georgian-MidGLauRo": {
+   "status": "full corpus indexed and checked",
+   "files": 1,
+   "tokens": 6384
+  },
+  "UD_Old_Irish-DipWBG": {
+   "status": "full corpus indexed and checked",
+   "files": 1,
+   "tokens": 441
+  },
+  "UD_Old_Occitan-CorAG": {
+   "status": "full corpus indexed and checked",
+   "files": 3,
+   "tokens": 72998
+  },
+  "UD_Old_Occitan-CronOc": {
+   "status": "full corpus indexed and checked",
+   "files": 3,
+   "tokens": 37227
+  },
+  "UD_Oroch-GDUD": {
+   "status": "full corpus indexed and checked",
+   "files": 1,
+   "tokens": 347
+  },
+  "UD_Ottoman_Turkish-BOUN": {
+   "status": "full corpus indexed and checked",
+   "files": 2,
+   "tokens": 8851
+  },
+  "UD_Ottoman_Turkish-DUDU": {
+   "status": "full corpus indexed and checked",
+   "files": 3,
+   "tokens": 25010
+  },
+  "UD_Ottoman_Turkish-TueCL": {
+   "status": "full corpus indexed and checked",
+   "files": 1,
+   "tokens": 929
+  },
+  "UD_Pashto-Prince": {
+   "status": "full corpus indexed and checked",
+   "files": 1,
+   "tokens": 1180
+  },
+  "UD_Pashto-Sikaram": {
+   "status": "full corpus indexed and checked",
+   "files": 1,
+   "tokens": 6932
+  },
+  "UD_Paumari-TueCL": {
+   "status": "full corpus indexed and checked",
+   "files": 1,
+   "tokens": 504
+  },
+  "UD_Peripheral_Mongolian-Ordos": {
+   "status": "full corpus indexed and checked",
+   "files": 1,
+   "tokens": 274
+  },
+  "UD_Persian-PerDT": {
+   "status": "full corpus indexed and checked",
+   "files": 3,
+   "tokens": 501776
+  },
+  "UD_Persian-Seraji": {
+   "status": "full corpus indexed and checked",
+   "files": 3,
+   "tokens": 152923
+  },
+  "UD_Pesh-ChibErgIS": {
+   "status": "full corpus indexed and checked",
+   "files": 1,
+   "tokens": 4331
+  },
+  "UD_Phrygian-KUL": {
+   "status": "full corpus indexed and checked",
+   "files": 1,
+   "tokens": 2040
+  },
+  "UD_Polish-MPDT": {
+   "status": "full corpus indexed and checked",
+   "files": 3,
+   "tokens": 59300
+  },
+  "UD_Polish-PUD": {
+   "status": "full corpus indexed and checked",
+   "files": 1,
+   "tokens": 18384
+  },
+  "UD_Portuguese-Alienista": {
+   "status": "full corpus indexed and checked",
+   "files": 2,
+   "tokens": 20728
+  },
+  "UD_Portuguese-Bosque": {
+   "status": "full corpus indexed and checked",
+   "files": 3,
+   "tokens": 227827
+  },
+  "UD_Portuguese-DANTEStocks": {
+   "status": "full corpus indexed and checked",
+   "files": 3,
+   "tokens": 80998
+  },
+  "UD_Portuguese-PPrincipe": {
+   "status": "full corpus indexed and checked",
+   "files": 1,
+   "tokens": 16800
+  },
+  "UD_Portuguese-PetroGold": {
+   "status": "full corpus indexed and checked",
+   "files": 3,
+   "tokens": 250605
+  },
+  "UD_Portuguese-PortJur": {
+   "status": "full corpus indexed and checked",
+   "files": 3,
+   "tokens": 101298
+  },
+  "UD_Portuguese-Porttinari": {
+   "status": "full corpus indexed and checked",
+   "files": 3,
+   "tokens": 168080
+  },
+  "UD_Prakrit-DIPI": {
+   "status": "full corpus indexed and checked",
+   "files": 1,
+   "tokens": 972
+  },
+  "UD_Punjabi-CS": {
+   "status": "full corpus indexed and checked",
+   "files": 3,
+   "tokens": 1903
+  },
+  "UD_Punjabi-DYZ": {
+   "status": "full corpus indexed and checked",
+   "files": 3,
+   "tokens": 4618
+  },
+  "UD_Punjabi-Rang": {
+   "status": "full corpus indexed and checked",
+   "files": 3,
+   "tokens": 1907
+  },
+  "UD_Romanian-ArT": {
+   "status": "full corpus indexed and checked",
+   "files": 1,
+   "tokens": 573
+  },
+  "UD_Romanian-MolDoRo": {
+   "status": "full corpus indexed and checked",
+   "files": 1,
+   "tokens": 241
+  },
+  "UD_Romanian-Nonstandard": {
+   "status": "full corpus indexed and checked",
+   "files": 3,
+   "tokens": 572436
+  },
+  "UD_Romanian-RRT": {
+   "status": "full corpus indexed and checked",
+   "files": 3,
+   "tokens": 218464
+  },
+  "UD_Romanian-SiMoNERo": {
+   "status": "full corpus indexed and checked",
+   "files": 3,
+   "tokens": 146020
+  },
+  "UD_Romanian-TueCL": {
+   "status": "full corpus indexed and checked",
+   "files": 1,
+   "tokens": 4417
+  },
+  "UD_Russian-Taiga": {
+   "status": "full corpus indexed and checked",
+   "files": 7,
+   "tokens": 1758937
+  },
+  "UD_Scottish_Gaelic-ARCOSG": {
+   "status": "full corpus indexed and checked",
+   "files": 3,
+   "tokens": 90016
+  },
+  "UD_Serbian-ParCoLab": {
+   "status": "full corpus indexed and checked",
+   "files": 3,
+   "tokens": 45681
+  },
+  "UD_Serbian-SET": {
+   "status": "full corpus indexed and checked",
+   "files": 3,
+   "tokens": 97673
+  },
+  "UD_Shanghainese-ShUD": {
+   "status": "full corpus indexed and checked",
+   "files": 3,
+   "tokens": 8584
+  },
+  "UD_Sicilian-STB": {
+   "status": "full corpus indexed and checked",
+   "files": 1,
+   "tokens": 11204
+  },
+  "UD_Sindhi-Isra": {
+   "status": "full corpus indexed and checked",
+   "files": 3,
+   "tokens": 95358
+  },
+  "UD_Sinhala-Appuwa": {
+   "status": "full corpus indexed and checked",
+   "files": 1,
+   "tokens": 669
+  },
+  "UD_Sinhala-STB": {
+   "status": "full corpus indexed and checked",
+   "files": 1,
+   "tokens": 880
+  },
+  "UD_Skolt_Sami-Giellagas": {
+   "status": "full corpus indexed and checked",
+   "files": 2,
+   "tokens": 3114
+  },
+  "UD_Slovak-SNK": {
+   "status": "full corpus indexed and checked",
+   "files": 3,
+   "tokens": 106372
+  },
+  "UD_Slovenian-SSJ": {
+   "status": "full corpus indexed and checked",
+   "files": 3,
+   "tokens": 267097
+  },
+  "UD_Slovenian-SST": {
+   "status": "full corpus indexed and checked",
+   "files": 3,
+   "tokens": 98393
+  },
+  "UD_South_Levantine_Arabic-MADAR": {
+   "status": "full corpus indexed and checked",
+   "files": 1,
+   "tokens": 789
+  },
+  "UD_Southern_Kurdish-Garrusi": {
+   "status": "full corpus indexed and checked",
+   "files": 3,
+   "tokens": 1685
+  },
+  "UD_Spanish-AnCora": {
+   "status": "full corpus indexed and checked",
+   "files": 3,
+   "tokens": 560138
+  },
+  "UD_Spanish-COSER": {
+   "status": "full corpus indexed and checked",
+   "files": 1,
+   "tokens": 8073
+  },
+  "UD_Spanish_Sign_Language-LSE": {
+   "status": "full corpus indexed and checked",
+   "files": 1,
+   "tokens": 1393
+  },
+  "UD_Swedish-Modern": {
+   "status": "full corpus indexed and checked",
+   "files": 1,
+   "tokens": 16436
+  },
+  "UD_Swedish-Old": {
+   "status": "full corpus indexed and checked",
+   "files": 1,
+   "tokens": 507
+  },
+  "UD_Swedish-PUD": {
+   "status": "full corpus indexed and checked",
+   "files": 1,
+   "tokens": 19076
+  },
+  "UD_Swedish-Talbanken": {
+   "status": "full corpus indexed and checked",
+   "files": 3,
+   "tokens": 96820
+  },
+  "UD_Swedish_Sign_Language-SSLC": {
+   "status": "full corpus indexed and checked",
+   "files": 1,
+   "tokens": 1610
+  },
+  "UD_Tagabawa-GJA": {
+   "status": "full corpus indexed and checked",
+   "files": 1,
+   "tokens": 874
+  },
+  "UD_Tagalog-TRG": {
+   "status": "full corpus indexed and checked",
+   "files": 1,
+   "tokens": 734
+  },
+  "UD_Tangut-MiCA": {
+   "status": "full corpus indexed and checked",
+   "files": 1,
+   "tokens": 13868
+  },
+  "UD_Tatar-NMCTT": {
+   "status": "full corpus indexed and checked",
+   "files": 1,
+   "tokens": 2280
+  },
+  "UD_Teko-TuDeT": {
+   "status": "full corpus indexed and checked",
+   "files": 1,
+   "tokens": 2896
+  },
+  "UD_Telugu-MTG": {
+   "status": "full corpus indexed and checked",
+   "files": 3,
+   "tokens": 6465
+  },
+  "UD_Telugu_English-TECT": {
+   "status": "full corpus indexed and checked",
+   "files": 2,
+   "tokens": 456
+  },
+  "UD_Thai-TDT": {
+   "status": "full corpus indexed and checked",
+   "files": 1,
+   "tokens": 5806
+  },
+  "UD_Thai-TUD": {
+   "status": "full corpus indexed and checked",
+   "files": 3,
+   "tokens": 77215
+  },
+  "UD_Tigrinya-TiTB": {
+   "status": "full corpus indexed and checked",
+   "files": 1,
+   "tokens": 1598
+  },
+  "UD_Tswana-Popapolelo": {
+   "status": "full corpus indexed and checked",
+   "files": 1,
+   "tokens": 580
+  },
+  "UD_Tu-GDUD": {
+   "status": "full corpus indexed and checked",
+   "files": 1,
+   "tokens": 597
+  },
+  "UD_Tupinamba-TuDeT": {
+   "status": "full corpus indexed and checked",
+   "files": 1,
+   "tokens": 4508
+  },
+  "UD_Turkish-Atis": {
+   "status": "full corpus indexed and checked",
+   "files": 3,
+   "tokens": 44296
+  },
+  "UD_Turkish-BOUN": {
+   "status": "full corpus indexed and checked",
+   "files": 3,
+   "tokens": 125212
+  },
+  "UD_Turkish-GB": {
+   "status": "full corpus indexed and checked",
+   "files": 1,
+   "tokens": 17177
+  },
+  "UD_Turkish-Kenet": {
+   "status": "full corpus indexed and checked",
+   "files": 3,
+   "tokens": 178658
+  },
+  "UD_Turkish-Penn": {
+   "status": "full corpus indexed and checked",
+   "files": 3,
+   "tokens": 183612
+  },
+  "UD_Turkish-Tourism": {
+   "status": "full corpus indexed and checked",
+   "files": 3,
+   "tokens": 91152
+  },
+  "UD_Turkish-TueCL": {
+   "status": "full corpus indexed and checked",
+   "files": 1,
+   "tokens": 904
+  },
+  "UD_Turkish_English-BUTR": {
+   "status": "full corpus indexed and checked",
+   "files": 1,
+   "tokens": 441
+  },
+  "UD_Udihe-GDUD": {
+   "status": "full corpus indexed and checked",
+   "files": 1,
+   "tokens": 506
+  },
+  "UD_Ulch-GDUD": {
+   "status": "full corpus indexed and checked",
+   "files": 1,
+   "tokens": 232
+  },
+  "UD_Upper_Sorbian-UFAL": {
+   "status": "full corpus indexed and checked",
+   "files": 1,
+   "tokens": 11167
+  },
+  "UD_Uspanteko-MesoTree": {
+   "status": "full corpus indexed and checked",
+   "files": 1,
+   "tokens": 13161
+  },
+  "UD_Uyghur-UDT": {
+   "status": "full corpus indexed and checked",
+   "files": 3,
+   "tokens": 40236
+  },
+  "UD_Uzbek-TueCL": {
+   "status": "full corpus indexed and checked",
+   "files": 1,
+   "tokens": 939
+  },
+  "UD_Uzbek-UT": {
+   "status": "full corpus indexed and checked",
+   "files": 1,
+   "tokens": 5930
+  },
+  "UD_Uzbek-UzUDT": {
+   "status": "full corpus indexed and checked",
+   "files": 2,
+   "tokens": 7582
+  },
+  "UD_Veps-VWT": {
+   "status": "full corpus indexed and checked",
+   "files": 1,
+   "tokens": 1303
+  },
+  "UD_Vietnamese-TueCL": {
+   "status": "full corpus indexed and checked",
+   "files": 1,
+   "tokens": 1888
+  },
+  "UD_Vietnamese-VTB": {
+   "status": "full corpus indexed and checked",
+   "files": 3,
+   "tokens": 58069
+  },
+  "UD_Warlpiri-UFAL": {
+   "status": "full corpus indexed and checked",
+   "files": 1,
+   "tokens": 315
+  },
+  "UD_Welsh-CCG": {
+   "status": "full corpus indexed and checked",
+   "files": 3,
+   "tokens": 54712
+  },
+  "UD_Western_Armenian-ArmTDP": {
+   "status": "full corpus indexed and checked",
+   "files": 3,
+   "tokens": 122752
+  },
+  "UD_Western_Sierra_Puebla_Nahuatl-MesoTree": {
+   "status": "full corpus indexed and checked",
+   "files": 1,
+   "tokens": 19535
+  },
+  "UD_Xavante-XDT": {
+   "status": "full corpus indexed and checked",
+   "files": 1,
+   "tokens": 2239
+  },
+  "UD_Yakut-YKTDT": {
+   "status": "full corpus indexed and checked",
+   "files": 1,
+   "tokens": 1460
+  },
+  "UD_Yoruba-YTB": {
+   "status": "full corpus indexed and checked",
+   "files": 1,
+   "tokens": 8242
+  },
+  "UD_Yupik-SLI": {
+   "status": "full corpus indexed and checked",
+   "files": 1,
+   "tokens": 1481
+  },
+  "UD_Zaar-Autogramm": {
+   "status": "full corpus indexed and checked",
+   "files": 2,
+   "tokens": 20952
+  },
+  "UD_Zazaki-ZSD": {
+   "status": "full corpus indexed and checked",
+   "files": 3,
+   "tokens": 1441
+  },
+  "UD_Afrikaans-AfriBooms": {
+   "status": "already included (prior pinned revision)"
+  },
+  "UD_Akkadian-PISANDUB": {
+   "status": "already included (prior pinned revision)"
+  },
+  "UD_Akkadian-RIAO": {
+   "status": "already included (prior pinned revision)"
+  },
+  "UD_Albanian-TSA": {
+   "status": "already included (prior pinned revision)"
+  },
+  "UD_Ancient_Greek-PROIEL": {
+   "status": "license or complete text not suitable: CC BY-NC-SA 3.0 / yes"
+  },
+  "UD_Ancient_Greek-PTNK": {
+   "status": "already included (prior pinned revision)"
+  },
+  "UD_Ancient_Greek-Perseus": {
+   "status": "license or complete text not suitable: CC BY-NC-SA 2.5 / yes"
+  },
+  "UD_Ancient_Hebrew-PTNK": {
+   "status": "license or complete text not suitable: CC BY-NC 4.0 / yes"
+  },
+  "UD_Arabic-NYUAD": {
+   "status": "license or complete text not suitable: CC BY-SA 4.0 / no"
+  },
+  "UD_Arabic-PADT": {
+   "status": "license or complete text not suitable: CC BY-NC-SA 3.0 / yes"
+  },
+  "UD_Arabic-PUD": {
+   "status": "underlying-text rights require additional review"
+  },
+  "UD_Basque-BDT": {
+   "status": "license or complete text not suitable: CC BY-NC-SA 3.0 / yes"
+  },
+  "UD_Bengali-BRU": {
+   "status": "already included (prior pinned revision)"
+  },
+  "UD_Bulgarian-BTB": {
+   "status": "license or complete text not suitable: CC BY-NC-SA 3.0 / yes"
+  },
+  "UD_Buryat-BDT": {
+   "status": "failed ValueError('archive documentation mismatch README.md')"
+  },
+  "UD_Chechen-MottDT": {
+   "status": "license or complete text not suitable: CC BY-NC 4.0 / yes"
+  },
+  "UD_Chinese-Beginner": {
+   "status": "license or complete text not suitable: CC BY-NC-SA 3.0 / yes"
+  },
+  "UD_Chinese-GSD": {
+   "status": "underlying-text rights require additional review"
+  },
+  "UD_Chinese-GSDSimp": {
+   "status": "underlying-text rights require additional review"
+  },
+  "UD_Chinese-PUD": {
+   "status": "underlying-text rights require additional review"
+  },
+  "UD_Chinese-PatentChar": {
+   "status": "license or complete text not suitable: CC BY-NC-SA 3.0 / yes"
+  },
+  "UD_Chintang-CTNTB": {
+   "status": "license or complete text not suitable: CC BY-NC-SA 4.0 / yes"
+  },
+  "UD_Classical_Armenian-CAVaL": {
+   "status": "license or complete text not suitable: CC BY-NC-SA 4.0 / yes"
+  },
+  "UD_Classical_Chinese-Kyoto": {
+   "status": "already included (prior pinned revision)"
+  },
+  "UD_Coptic-Scriptorium": {
+   "status": "underlying-text rights require additional review"
+  },
+  "UD_Czech-FicTree": {
+   "status": "license or complete text not suitable: CC BY-NC-SA 4.0 / yes"
+  },
+  "UD_Czech-PDTC": {
+   "status": "license or complete text not suitable: CC BY-NC-SA 4.0 / yes"
+  },
+  "UD_Dargwa-Mehweb": {
+   "status": "license or complete text not suitable: CC BY-NC-SA 4.0 / yes"
+  },
+  "UD_Dutch-Alpino": {
+   "status": "failed ValueError('archive documentation mismatch README.md')"
+  },
+  "UD_Dutch-LassySmall": {
+   "status": "license restriction or mismatch"
+  },
+  "UD_English-ESL": {
+   "status": "license or complete text not suitable: CC BY-SA 4.0 / no"
+  },
+  "UD_English-GENTLE": {
+   "status": "license or complete text not suitable: CC BY-NC-SA 4.0 / yes"
+  },
+  "UD_English-GUM": {
+   "status": "license or complete text not suitable: CC BY-NC-SA 4.0 / yes"
+  },
+  "UD_English-GUMReddit": {
+   "status": "license or complete text not suitable: CC BY 4.0 / no"
+  },
+  "UD_English-LinES": {
+   "status": "license or complete text not suitable: CC BY-NC-SA 4.0 / yes"
+  },
+  "UD_English-PUD": {
+   "status": "underlying-text rights require additional review"
+  },
+  "UD_English-ParTUT": {
+   "status": "license or complete text not suitable: CC BY-NC-SA 4.0 / yes"
+  },
+  "UD_English-Pronouns": {
+   "status": "already included (prior pinned revision)"
+  },
+  "UD_Estonian-EDT": {
+   "status": "license or complete text not suitable: CC BY-NC-SA 4.0 / yes"
+  },
+  "UD_Estonian-EWT": {
+   "status": "license or complete text not suitable: CC BY-NC-SA 4.0 / yes"
+  },
+  "UD_Faroese-OFT": {
+   "status": "license declaration needs manual review"
+  },
+  "UD_Finnish-FTB": {
+   "status": "license declaration needs manual review"
+  },
+  "UD_Finnish-OOD": {
+   "status": "underlying-text rights require additional review"
+  },
+  "UD_Finnish-PUD": {
+   "status": "failed ValueError('archive documentation mismatch README.md')"
+  },
+  "UD_Finnish-TDT": {
+   "status": "failed ValueError('archive documentation mismatch README.md')"
+  },
+  "UD_French-FQB": {
+   "status": "license or complete text not suitable: LGPL-LR / yes"
+  },
+  "UD_French-GSD": {
+   "status": "underlying-text rights require additional review"
+  },
+  "UD_French-PUD": {
+   "status": "underlying-text rights require additional review"
+  },
+  "UD_French-ParTUT": {
+   "status": "license or complete text not suitable: CC BY-NC-SA 4.0 / yes"
+  },
+  "UD_French-Sequoia": {
+   "status": "license or complete text not suitable: LGPL-LR / yes"
+  },
+  "UD_Galician-CTG": {
+   "status": "license or complete text not suitable: CC BY-NC-SA 3.0 / yes"
+  },
+  "UD_Galician-TreeGal": {
+   "status": "license or complete text not suitable: LGPL-LR / yes"
+  },
+  "UD_German-GSD": {
+   "status": "underlying-text rights require additional review"
+  },
+  "UD_German-HDT": {
+   "status": "underlying-text rights require additional review"
+  },
+  "UD_German-LIT": {
+   "status": "license or complete text not suitable: CC BY-NC-SA 4.0 / yes"
+  },
+  "UD_German-PUD": {
+   "status": "underlying-text rights require additional review"
+  },
+  "UD_Gothic-PROIEL": {
+   "status": "license or complete text not suitable: CC BY-NC-SA 3.0 / yes"
+  },
+  "UD_Greek-GDT": {
+   "status": "license or complete text not suitable: CC BY-NC-SA 3.0 / yes"
+  },
+  "UD_Greek-GLCII": {
+   "status": "license or complete text not suitable: CC BY-NC-SA 4.0 / yes"
+  },
+  "UD_Hebrew-HTB": {
+   "status": "license or complete text not suitable: CC BY-NC-SA 4.0 / yes"
+  },
+  "UD_Hebrew-IAHLTknesset": {
+   "status": "already included (prior pinned revision)"
+  },
+  "UD_Hebrew-IAHLTwiki": {
+   "status": "already included (prior pinned revision)"
+  },
+  "UD_Hindi-HDTB": {
+   "status": "license or complete text not suitable: CC BY-NC-SA 4.0 / yes"
+  },
+  "UD_Hindi-PUD": {
+   "status": "underlying-text rights require additional review"
+  },
+  "UD_Hittite-HitTB": {
+   "status": "underlying-text rights require additional review"
+  },
+  "UD_Hungarian-Szeged": {
+   "status": "license or complete text not suitable: CC BY-NC-SA 3.0 / yes"
+  },
+  "UD_Icelandic-Modern": {
+   "status": "already included (prior pinned revision)"
+  },
+  "UD_Indonesian-GSD": {
+   "status": "underlying-text rights require additional review"
+  },
+  "UD_Indonesian-PUD": {
+   "status": "underlying-text rights require additional review"
+  },
+  "UD_Irish-IDT": {
+   "status": "failed ValueError('archive documentation mismatch README.md')"
+  },
+  "UD_Italian-ISDT": {
+   "status": "license or complete text not suitable: CC BY-NC-SA 3.0 / yes"
+  },
+  "UD_Italian-KIParlaForest": {
+   "status": "license or complete text not suitable: CC BY-NC-SA 4.0 / yes"
+  },
+  "UD_Italian-Old": {
+   "status": "underlying-text rights require additional review"
+  },
+  "UD_Italian-PUD": {
+   "status": "underlying-text rights require additional review"
+  },
+  "UD_Italian-ParTUT": {
+   "status": "license or complete text not suitable: CC BY-NC-SA 4.0 / yes"
+  },
+  "UD_Italian-PoSTWITA": {
+   "status": "license or complete text not suitable: CC BY-NC-SA 4.0 / yes"
+  },
+  "UD_Italian-VIT": {
+   "status": "license or complete text not suitable: CC BY-NC-SA 3.0 / yes"
+  },
+  "UD_Japanese-BCCWJ": {
+   "status": "license or complete text not suitable: CC BY-NC-SA 4.0 / no"
+  },
+  "UD_Japanese-BCCWJLUW": {
+   "status": "license or complete text not suitable: CC BY-NC-SA 4.0 / no"
+  },
+  "UD_Japanese-GSD": {
+   "status": "underlying-text rights require additional review"
+  },
+  "UD_Japanese-GSDLUW": {
+   "status": "underlying-text rights require additional review"
+  },
+  "UD_Japanese-PUD": {
+   "status": "underlying-text rights require additional review"
+  },
+  "UD_Japanese-PUDLUW": {
+   "status": "underlying-text rights require additional review"
+  },
+  "UD_Kadiweu-Unicamp": {
+   "status": "license or complete text not suitable: CC BY-NC-SA 4.0 / yes"
+  },
+  "UD_Khoekhoe-KDT": {
+   "status": "license or complete text not suitable: CC BY-NC-SA 4.0 / yes"
+  },
+  "UD_Korean-GSD": {
+   "status": "underlying-text rights require additional review"
+  },
+  "UD_Korean-PUD": {
+   "status": "underlying-text rights require additional review"
+  },
+  "UD_Latin-ITTB": {
+   "status": "license or complete text not suitable: CC BY-NC-SA 3.0 / yes"
+  },
+  "UD_Latin-PROIEL": {
+   "status": "license or complete text not suitable: CC BY-NC-SA 3.0 / yes"
+  },
+  "UD_Latin-Perseus": {
+   "status": "license or complete text not suitable: CC BY-NC-SA 2.5 / yes"
+  },
+  "UD_Latin-UDante": {
+   "status": "license or complete text not suitable: CC BY-NC-SA 3.0 / yes"
+  },
+  "UD_Latvian-LVTB": {
+   "status": "already included (prior pinned revision)"
+  },
+  "UD_Ligurian-GLT": {
+   "status": "license or complete text not suitable: C-UDA 1.0 / yes"
+  },
+  "UD_Mbya_Guarani-Thomas": {
+   "status": "license or complete text not suitable: CC BY-NC-SA 4.0 / yes"
+  },
+  "UD_Middle_French-ALTM": {
+   "status": "already included (prior pinned revision)"
+  },
+  "UD_Middle_French-PROFITEROLE": {
+   "status": "license or complete text not suitable: CC BY-NC-SA 4.0 / yes"
+  },
+  "UD_Nheengatu-CompLin": {
+   "status": "license or complete text not suitable: CC BY-NC-SA 4.0 / yes"
+  },
+  "UD_Occitan-TTB": {
+   "status": "license or complete text not suitable: CC BY-NC-SA 4.0 / yes"
+  },
+  "UD_Old_Church_Slavonic-PROIEL": {
+   "status": "license or complete text not suitable: CC BY-NC-SA 4.0 / yes"
+  },
+  "UD_Old_East_Slavic-TOROT": {
+   "status": "license or complete text not suitable: CC BY-NC-SA 4.0 / yes"
+  },
+  "UD_Old_French-ALTM": {
+   "status": "already included (prior pinned revision)"
+  },
+  "UD_Old_French-PROFITEROLE": {
+   "status": "license or complete text not suitable: CC BY-NC-SA 3.0 / yes"
+  },
+  "UD_Old_Georgian-OGLauRo": {
+   "status": "license or complete text not suitable: CC BY-NC-SA 4.0 / yes"
+  },
+  "UD_Old_Irish-DipSGG": {
+   "status": "license or complete text not suitable: CC BY-NC-SA 4.0 / yes"
+  },
+  "UD_Old_Turkish-Clausal": {
+   "status": "already included (prior pinned revision)"
+  },
+  "UD_Pali-PaliCanon": {
+   "status": "already included (prior pinned revision)"
+  },
+  "UD_Polish-LFG": {
+   "status": "license or complete text not suitable: GNU GPL 3.0 / yes"
+  },
+  "UD_Polish-PDB": {
+   "status": "license or complete text not suitable: CC BY-NC-SA 4.0 / yes"
+  },
+  "UD_Pomak-Philotis": {
+   "status": "license or complete text not suitable: CC BY-NC-SA 3.0 / yes"
+  },
+  "UD_Portuguese-CINTIL": {
+   "status": "license or complete text not suitable: CC BY-NC-ND 4.0 / yes"
+  },
+  "UD_Portuguese-GSD": {
+   "status": "underlying-text rights require additional review"
+  },
+  "UD_Portuguese-PUD": {
+   "status": "underlying-text rights require additional review"
+  },
+  "UD_Russian-GSD": {
+   "status": "underlying-text rights require additional review"
+  },
+  "UD_Russian-PUD": {
+   "status": "underlying-text rights require additional review"
+  },
+  "UD_Russian-Poetry": {
+   "status": "underlying-text rights require additional review"
+  },
+  "UD_Russian-SynTagRus": {
+   "status": "license or complete text not suitable: CC BY-NC-SA 4.0 / yes"
+  },
+  "UD_Ruuli-RDT": {
+   "status": "license or complete text not suitable: CC BY-NC-SA 4.0 / yes"
+  },
+  "UD_Sanskrit-UFAL": {
+   "status": "already included (prior pinned revision)"
+  },
+  "UD_Sanskrit-Vedic": {
+   "status": "already included (prior pinned revision)"
+  },
+  "UD_Sardinian-ContSar": {
+   "status": "license or complete text not suitable: CC BY-NC-SA 4.0 / yes"
+  },
+  "UD_Spanish-GSD": {
+   "status": "underlying-text rights require additional review"
+  },
+  "UD_Spanish-PUD": {
+   "status": "underlying-text rights require additional review"
+  },
+  "UD_Swedish-LinES": {
+   "status": "license or complete text not suitable: CC BY-NC-SA 4.0 / yes"
+  },
+  "UD_Swedish-SweLL": {
+   "status": "underlying-text rights require additional review"
+  },
+  "UD_Tagalog-Ugnayan": {
+   "status": "license or complete text not suitable: CC BY-NC-SA 4.0 / yes"
+  },
+  "UD_Tamil-MWTT": {
+   "status": "already included (prior pinned revision)"
+  },
+  "UD_Tamil-TTB": {
+   "status": "license or complete text not suitable: CC BY-NC-SA 3.0 / yes"
+  },
+  "UD_Thai-PUD": {
+   "status": "underlying-text rights require additional review"
+  },
+  "UD_Turkish-FrameNet": {
+   "status": "already included (prior pinned revision)"
+  },
+  "UD_Turkish-IMST": {
+   "status": "license or complete text not suitable: CC BY-NC-SA 4.0 / yes"
+  },
+  "UD_Turkish-PUD": {
+   "status": "underlying-text rights require additional review"
+  },
+  "UD_Turkish_German-SAGT": {
+   "status": "license or complete text not suitable: CC BY-NC-SA 4.0 / yes"
+  },
+  "UD_Ukrainian-IU": {
+   "status": "license or complete text not suitable: CC BY-NC-SA 4.0 / yes"
+  },
+  "UD_Ukrainian-ParlaMint": {
+   "status": "already included (prior pinned revision)"
+  },
+  "UD_Ukrainian-Zhelekhivka": {
+   "status": "already included (prior pinned revision)"
+  },
+  "UD_Umbrian-IKUVINA": {
+   "status": "already included (prior pinned revision)"
+  },
+  "UD_Urdu-UDTB": {
+   "status": "license or complete text not suitable: CC BY-NC-SA 4.0 / yes"
+  },
+  "UD_Wolof-WTB": {
+   "status": "already included (prior pinned revision)"
+  },
+  "UD_Xibe-XDT": {
+   "status": "license or complete text not suitable: CC BY-NC-SA 3.0 / yes"
+  },
+  "UD_Yiddish-YiTB": {
+   "status": "underlying-text rights require additional review"
+  }
+ }
+}

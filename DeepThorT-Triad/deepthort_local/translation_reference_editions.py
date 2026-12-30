@@ -70,7 +70,7 @@ def lookup(language,form,root=ROOT,limit=6,*,all_editions=False):
         result.extend(full.lookup(language,form,_dir(root,code),limit-len(result),metadata=available[code]))
     return result
 
-def coverage(root=ROOT):
+def coverage(root=ROOT,*,per_language=False):
     rows=[]
     for code,meta in sources().items():
         row={"edition":code,"definition_language":meta["gloss_language"],"audited_source_records":meta["records"],
@@ -82,6 +82,11 @@ def coverage(root=ROOT):
                     row.update(installed=True,redirect_index=redirects.ready(_dir(root,code),metadata=meta),records=int(db.execute("SELECT v FROM meta WHERE k='lines'").fetchone()[0]),
                                language_codes=db.execute("SELECT COUNT(DISTINCT code) FROM language").fetchone()[0],
                                fields=dict(db.execute("SELECT category,SUM(n) FROM stats GROUP BY category")))
+                    if per_language:
+                        detail={}
+                        for lang,category,n in db.execute("SELECT code,category,n FROM stats ORDER BY code,category"):
+                            detail.setdefault(lang,{})[category]=n
+                        row["language_fields"]=detail
         except (sqlite3.Error,OSError,ValueError,KeyError):
             row["error"]="Index unavailable or invalid"
         rows.append(row)
