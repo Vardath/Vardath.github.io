@@ -73,6 +73,33 @@ class NeuralTests(unittest.TestCase):
         self.assertEqual(n.checked(p,row,'Khmer',source),row)
         with self.assertRaises(ValueError):n.checked(p,dict(row,normalized_source_sha256='bad'),'Khmer',source)
         with self.assertRaises(ValueError):n.checked(p,row,'Khmer','Meet at quarter past seven in the evening.')
+    def test_normalized_receipt_validates_when_launched_as_isolated_script(self):
+        # Windows launches translation_neural.py directly with -I, not -m.
+        # The script has no package context even after native inference succeeds.
+        import subprocess,sys
+        script = """
+import runpy,hashlib
+m=runpy.run_path(%r,run_name='__isolated_receipt__')
+from deepthort_local.translation_calendar_evidence import normalized_source_identity
+source='Rudi kabla ya saa tatu asubuhi.'
+row=m['install_receipt']('hymt3',False);row.pop('downloaded')
+row.update(draft='Return before 9:00 AM.',roundtrip=source,
+           source_sha256=hashlib.sha256(source.encode()).hexdigest(),
+           source_language='sw',source_language_candidates=['sw'],
+           target_language='English',backend='hymt3 offline Transformers CPU',
+           human_reviewed=False,**normalized_source_identity(source,'sw','en'))
+assert 'normalized_source_sha256' in row
+assert m['checked']('hymt3',row,'English',source)==row
+try:
+    m['checked']('hymt3',dict(row,normalized_source_sha256='bad'),'English',source)
+except ValueError:
+    pass
+else:
+    raise AssertionError('Tampered receipt accepted')
+""" % str(Path(n.__file__).resolve())
+        proc=subprocess.run([sys.executable,'-I','-c',script],capture_output=True,text=True,timeout=60)
+        self.assertEqual(proc.returncode,0,proc.stderr)
+
     def test_native_neural_backend_uses_normalized_clock_input(self):
         import types,sys
         from contextlib import nullcontext

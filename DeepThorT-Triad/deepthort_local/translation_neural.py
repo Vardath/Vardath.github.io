@@ -209,7 +209,7 @@ def checked(pack,row,language,source,*,source_context=None):
     base=install_receipt(pack,False);base.pop('downloaded')
     required=set(base)|{'draft','roundtrip','source_sha256','source_language','source_language_candidates','target_language','backend','human_reviewed'}
     if isinstance(row,dict) and 'normalized_source_sha256' in row:
-        from .translation_calendar_evidence import normalized_source_identity
+        from deepthort_local.translation_calendar_evidence import normalized_source_identity
         required.add('normalized_source_sha256')
         if len(row.get('source_language_candidates') or [])!=1 or normalized_source_identity(source,row.get('source_language'),target(pack,language))!={'normalized_source_sha256':row['normalized_source_sha256']}:
             raise ValueError('Normalized inference source receipt mismatch')
