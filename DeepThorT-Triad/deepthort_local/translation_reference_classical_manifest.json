@@ -1854,5 +1854,57 @@
       "sw-en": 6391,
       "grammar-context": 0
     }
+  },
+  "is-idioms-2209": {
+    "attribution": "Björn Halldórsson, Árni Davíð Magnússon, Finnur Ágúst Ingimundarson, Einar Freyr Sigurðsson, Steinþór Steingrímsson, Halldóra Jónsdóttir, Þórdís Úlfarsdóttir; Árni Magnússon Institute for Icelandic Studies, Idiomatic Expressions 22.09",
+    "citation": "Björn Halldórsson, Árni Davíð Magnússon, Finnur Ágúst Ingimundarson, Einar Freyr Sigurðsson, Steinþór Steingrímsson, Halldóra Jónsdóttir, Þórdís Úlfarsdóttir; Árni Magnússon Institute for Icelandic Studies, Idiomatic Expressions 22.09",
+    "counts": {
+      "idioms.zip": 1000
+    },
+    "files": {
+      "idioms.zip": {
+        "bytes": 76168,
+        "sha256": "e95ad687259051a8c5d458acbea7cb24b9dfd067110416802d6edc7cc3ca11e9",
+        "url": "https://repository.clarin.is/repository/xmlui/bitstream/handle/20.500.12537/275/Idiomatic_expressions2209.zip?isAllowed=y&sequence=3"
+      }
+    },
+    "documentation": "https://repository.clarin.is/repository/xmlui/handle/20.500.12537/275",
+    "format": "is-idioms",
+    "language": "is",
+    "license": "CC BY 4.0",
+    "repo": "CLARIN Iceland",
+    "revision": "22.09"
+  },
+  "is-pronunciation-111": {
+    "attribution": "Anna Björk Nikulásdóttir, Bjarki Ármannsson, Bryndís Bergþórsdóttir, Eiríkur Rögnvaldsson; Grammatek ehf, Icelandic Pronunciation Dictionary for Language Technology",
+    "citation": "Anna Björk Nikulásdóttir, Bjarki Ármannsson, Bryndís Bergþórsdóttir, Eiríkur Rögnvaldsson; Grammatek ehf, Icelandic Pronunciation Dictionary for Language Technology",
+    "counts": {
+      "pron.zip": 421199
+    },
+    "files": {
+      "pron.zip": {
+        "bytes": 4669688,
+        "sha256": "960787d1248d17c24201a707babaa70ca6efaa8ebe5c016a0c0db9412a2ab008",
+        "url": "https://repository.clarin.is/repository/xmlui/bitstream/handle/20.500.12537/331/iceprondict-1.1.1.zip?isAllowed=y&sequence=3"
+      }
+    },
+    "documentation": "https://repository.clarin.is/repository/xmlui/handle/20.500.12537/331",
+    "format": "is-pronunciation",
+    "language": "is",
+    "license": "CC BY 4.0",
+    "repo": "CLARIN Iceland",
+    "revision": "1.1.1",
+    "expected_tables": {
+      "ice_pron_dict_complete.csv": 65281,
+      "ice_pron_dict_small.csv": 65281,
+      "ice_pron_dict_standard_clear_v2.csv": 48490,
+      "ice_pron_dict_north_clear_v2.csv": 48481,
+      "ice_pron_dict_north_clear.csv": 48402,
+      "ice_pron_dict_northeast_clear.csv": 48402,
+      "ice_pron_dict_south_clear.csv": 48402,
+      "ice_pron_dict_standard_clear.csv": 48402,
+      "sampa_ipa_single.tsv": 58
+    },
+    "expected_null_ipa": 2
   }
 }

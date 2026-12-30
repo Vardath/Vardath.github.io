@@ -34,6 +34,10 @@ def acquire(name,root=ROOT,reserve_bytes=1024**3):
              else "https://codeload.github.com/"+spec["repo"]+"/zip/"+spec["revision"]
              if (spec["format"]=="oshb-context" and rel=="morphhb.zip") or (spec["format"]=="talpco" and rel=="TALPCo-eb47462.zip")
              else "https://raw.githubusercontent.com/"+spec["repo"]+"/"+spec["revision"]+"/"+rel)
+        if spec["format"] in {"is-idioms","is-pronunciation"}:
+            from .translation_reference_icelandic import URLS
+            if rel not in URLS:raise ValueError("Unknown Icelandic source")
+            url=URLS[rel]
         if spec["format"]=="historical-steere":
             from .translation_reference_steere import URLS
             if rel not in URLS:raise ValueError("Unknown Steere source")
@@ -118,6 +122,9 @@ def _entries(path,fmt,lang):
     elif fmt=="sadilar-morph":
         from .translation_reference_sadilar_morph import entries
         yield from entries(path)
+    elif fmt in {"is-idioms","is-pronunciation"}:
+        from .translation_reference_icelandic import entries
+        yield from entries(path,fmt)
     elif fmt=="historical-steere":
         from .translation_reference_steere import entries
         yield from entries(path)
@@ -341,6 +348,10 @@ def verify(name,root=ROOT):
         if spec["format"] in {"alt-parallel","talpco"}:
             result["usable_rows"]=dict(db.execute("SELECT json_extract(gloss,'$.language'),SUM(json_extract(gloss,'$.usable')) FROM entries GROUP BY 1"))
             if spec.get("expected_usable_rows",result["usable_rows"])!=result["usable_rows"]:raise ValueError("Parallel usable source row count mismatch")
+        if spec["format"]=="is-pronunciation":
+            result["tables"]=dict(db.execute("SELECT json_extract(gloss,'$.table'),COUNT(*) FROM entries GROUP BY 1"))
+            result["null_ipa"]=db.execute("SELECT COUNT(*) FROM entries WHERE json_type(gloss,'$.ipa')='null'").fetchone()[0]
+            if result["tables"]!=spec["expected_tables"] or result["null_ipa"]!=spec["expected_null_ipa"]:raise ValueError("Icelandic pronunciation audit mismatch")
         if spec["format"]=="my-wiktionary-native":
             result.update(dict(zip(("headwords","definitions","romanizations","ipa","classifiers"), db.execute("SELECT COUNT(DISTINCT head),SUM(COALESCE(json_array_length(gloss,'$.definitions'),0)),SUM(CASE WHEN json_type(gloss,'$.mlcts')='text' THEN 1 ELSE 0 END),SUM(CASE WHEN json_type(gloss,'$.ipa')='text' THEN 1 ELSE 0 END),SUM(CASE WHEN json_type(gloss,'$.classifier')='text' THEN 1 ELSE 0 END) FROM entries").fetchone())))
             for field in ("headwords","definitions","romanizations","ipa","classifiers"):
@@ -442,7 +453,7 @@ def lookup(language,term,root=ROOT,limit=6):
         except ValueError:return []
     cap=max(1,min(20,limit));by_source=[]
     for name,spec in sources().items():
-        if spec["format"] in {"pali-grammar","aes-context","mtaac-archive","vedaweb-context","oshb-context","oshb-lexicon","hellwig-rigveda","historical-asv","historical-griffith","historical-muller","pali-dhammapada-root","cedict","canto","canto-readings","african-wordnet","alt-parallel","talpco","sadilar-morph","salt-parallel","mow-semantic","historical-ocr","historical-steere","mwspc-register","my-wiktionary-native"}:continue # separate contextual/grammatical evidence
+        if spec["format"] in {"pali-grammar","aes-context","mtaac-archive","vedaweb-context","oshb-context","oshb-lexicon","hellwig-rigveda","historical-asv","historical-griffith","historical-muller","pali-dhammapada-root","cedict","canto","canto-readings","african-wordnet","alt-parallel","talpco","sadilar-morph","salt-parallel","mow-semantic","historical-ocr","historical-steere","mwspc-register","my-wiktionary-native","is-idioms","is-pronunciation"}:continue # separate contextual/grammatical evidence
         if code!=spec["language"] and not (spec["language"]=="he-arc" and code in {"he","arc"}):continue
         db=_open(name,root)
         if db is None:continue

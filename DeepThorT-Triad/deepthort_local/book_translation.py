@@ -541,6 +541,9 @@ def _lexical_review_hint(source,receipt,*,target=None):
     suffix+=direct
     from .translation_reference_steere import translation_hint as steere_hint
     suffix+=steere_hint(code,target_code,source,reference_root,max_chars=650)
+    if {code,target_code}=={"is","en"}:
+        from .translation_reference_icelandic import hint as icelandic_hint
+        suffix+=icelandic_hint(code,source,reference_root,max_chars=1000)
     # Fallible graph relations are a secondary lead, not a replacement for
     # bilingual dictionaries, established semantic IDs, or independent review.
     if not direct:

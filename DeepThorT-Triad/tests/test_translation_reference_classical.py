@@ -546,4 +546,22 @@ class ClassicalReferenceTests(unittest.TestCase):
         self.assertLessEqual(len(j.hint('my','လူတို့',max_chars=400)),400)
         self.assertIn('Historical',j.hint('my','လူတို့'))
 
+    def test_icelandic_idiom_licensed_full_record_and_context(self):
+        from deepthort_local import translation_reference_icelandic as i
+        import io,zipfile
+        b=io.BytesIO()
+        with zipfile.ZipFile(b,"w") as z:
+            z.writestr("Idiomatic_expressions.tsv","\t".join(i.IDIOM_FIELDS)+"\n"+"\t".join(["<NP> gefa upp andann","<NP> give up the ghost","<NP> deyja","<NP> die","Sigurður gaf upp andann","Sigurður gave up the ghost","Sigurður dó","Sigurður died","andi"])+"\n")
+        raw=b.getvalue()
+        self.spec[i.IDIOMS]={"repo":"test","revision":"test","language":"is","format":"is-idioms","license":"CC BY 4.0","citation":"Synthetic fixture","files":{"idioms.zip":{"bytes":len(raw),"sha256":hashlib.sha256(raw).hexdigest()}},"counts":{"idioms.zip":1}}
+        d=c._dir(i.IDIOMS,self.root);d.mkdir(parents=True);(d/"idioms.zip").write_bytes(raw)
+        self.assertEqual(c.build(i.IDIOMS,self.root,0)["entries"],1)
+        result=i.lookup("is","Sigurður gaf upp andann",self.root)
+        self.assertEqual(result[0]["fields"]["Target sense"],"<NP> die")
+        self.assertEqual(i.lookup("is","andi",self.root),[])
+        self.assertTrue(i.lookup("is","andi",self.root,keywords=True))
+        self.assertTrue(i.lookup("en","Sigurður gave up the ghost",self.root))
+        self.assertIn("contextual candidates",i.hint("is","Sigurður gaf upp andann",self.root))
+        self.assertEqual(c.lookup("is","gefa upp andann",self.root),[])
+
 if __name__=="__main__":unittest.main()

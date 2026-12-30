@@ -766,6 +766,9 @@ def reference_question(question, root=ROOT, max_chars=4500):
         wd+=hellwig_context(language,term,root,max_chars=max(0,min(1500,max_chars//2-len(wd))))
         from .translation_reference_sumerian import hint as sumerian_context
         wd+=sumerian_context(language,term,root,max_chars=max(0,min(1500,max_chars//2-len(wd))))
+    if category in {"senses","sounds"}:
+        from .translation_reference_icelandic import hint as icelandic_hint
+        wd+=icelandic_hint(language,term,root,max_chars=max(0,min(1400,max_chars//2-len(wd))),category=category,keywords=True)
     rows=lookup(language,term,root,5,category=category)
     if not rows and (morphology or wd):return script+morphology+wd
     if not rows:return script+" Local reference lookup: no installed matching record for this language and form. The library does not establish an answer; distinguish any model knowledge from sourced evidence."
