@@ -331,4 +331,61 @@ class ClassicalReferenceTests(unittest.TestCase):
         from deepthort_local.translation_reference_db import reverse_lookup
         self.assertEqual(reverse_lookup("zh","library",self.root)[0]["target_form"],"圖書館")
 
+    def test_african_wordnet_does_not_invent_cross_language_alignments(self):
+        import io,zipfile
+        from deepthort_local import translation_reference_african_wordnet as a
+        data=io.BytesIO()
+        with zipfile.ZipFile(data,"w") as z:
+            for lex,lang in a.LEXICONS.items():
+                # Deliberately repeat the suffix across all languages. That
+                # must NEVER turn a local synonym into a bilingual match.
+                entries=f'<LexicalEntry id="{lex}-ent-1"><Lemma writtenForm="{lang}word" partOfSpeech="n"/><Sense synset="{lex}-syn-test"><Example>{lang} example</Example></Sense></LexicalEntry>'
+                if lang=="zu":
+                    entries+=f'<LexicalEntry id="{lex}-ent-2"><Lemma writtenForm="local synonym" partOfSpeech="n"/><Sense synset="{lex}-syn-test"/></LexicalEntry><Synset id="{lex}-syn-test" ili="in" partOfSpeech="n"><Definition>local definition</Definition></Synset>'
+                z.writestr(lex+".xml",f'<LexicalResource><Lexicon id="{lex}" language="{lang}">{entries}</Lexicon></LexicalResource>')
+        self.make(a.NAME,"mul","african-wordnet","placeholder",12)
+        base=c._dir(a.NAME,self.root);raw=data.getvalue()
+        (base/"data").write_bytes(raw)
+        self.spec[a.NAME]["files"]["data"]={"bytes":len(raw),"sha256":hashlib.sha256(raw).hexdigest()}
+        self.assertEqual(c.build(a.NAME,self.root,0)["entries"],12)
+        hits=a.lookup("Zulu","zuword",self.root)
+        self.assertEqual(hits[0]["synonyms"],["local synonym"])
+        self.assertEqual(hits[0]["source_definitions"],["local definition"])
+        self.assertNotIn("enword",str(hits))
+        self.assertEqual(a.lookup("Ndebele","nrword",self.root)[0]["synonyms"],[])
+        self.assertFalse(a.lookup("French","zuword",self.root))
+        self.assertFalse(a.lookup("Zulu","enword",self.root))
+        self.assertIn("same-language",a.hint("Zulu","zuword",self.root))
+        self.assertFalse(c.lookup("mul","zu:zuword",self.root))
+
+    def test_alt_exact_unique_identifiers_and_script_aware_source(self):
+        import io,zipfile
+        from deepthort_local import translation_reference_alt as a
+        data=io.BytesIO()
+        with zipfile.ZipFile(data,"w") as z:
+            for name,body in {a.PREFIX:"",a.PREFIX+"README.txt":"Creative Commons Attribution 4.0 and Creative Commons Attribution 2.5",
+                a.PREFIX+"URL.txt":"URL.100\thttps://example.invalid/article\n",
+                a.PREFIX+"ChangeLog.txt":"fixture",a.PREFIX+"ALT-O-COCOSDA.pdf":"fixture"}.items():z.writestr(name,body)
+            for file in a.FILES:
+                # Keep IDs in different order, with one malformed and one
+                # duplicate in Thai. No fallback to positional alignment.
+                body="SNT.100.1\tFirst blue chair.\nSNT.100.2\tDifferent green chair.\n"
+                if file=="my":body="SNT.100.2\tဒုတိယ ကုလားထိုင်\nSNT.100.1\tပထမ ကုလားထိုင်\n"
+                if file=="th":body="SNT.100.1\tผิดหนึ่ง\nSNT.100.1\tผิดสอง\n"
+                z.writestr(a.PREFIX+"data_"+file+".txt",body)
+        self.make(a.NAME,"mul","alt-parallel","placeholder",28)
+        raw=data.getvalue();base=c._dir(a.NAME,self.root);(base/"data").write_bytes(raw)
+        self.spec[a.NAME]["files"]["data"]={"bytes":len(raw),"sha256":hashlib.sha256(raw).hexdigest()}
+        result=c.build(a.NAME,self.root,0)
+        self.assertEqual(result["entries"],28)
+        self.assertEqual(result["usable_rows"]["en-tokenized"],0)
+        self.assertEqual(result["usable_rows"]["th"],0)
+        rows=a.examples("en","my","Please bring the first blue chair.",self.root)
+        self.assertEqual(rows[0]["source_id"],"SNT.100.1")
+        self.assertEqual(rows[0]["target"],"ပထမ ကုလားထိုင်")
+        self.assertFalse(a.examples("en","th","Please bring the first blue chair.",self.root))
+        self.assertFalse(a.examples("en","my","First blue chair.",self.root))
+        self.assertTrue(a._tokens("ကုလားထိုင်","my"))
+        self.assertFalse(c.lookup("mul","en:first",self.root))
+
 if __name__=="__main__":unittest.main()

@@ -29,7 +29,7 @@ def acquire(name,root=ROOT,reserve_bytes=1024**3):
         stage=path.with_name(path.name+".download")
         if linked(stage):raise ValueError("Linked classical download")
         if shutil.disk_usage(base).free<reserve_bytes+info["bytes"]:raise ValueError("Insufficient classical reference storage")
-        url=(info["url"] if spec["format"]=="historical-muller" and info.get("url")=="https://www.gutenberg.org/cache/epub/2017/pg2017.txt" else "https://codeload.github.com/"+spec["repo"]+"/tar.gz/"+spec["revision"]
+        url=(info["url"] if spec["format"]=="alt-parallel" and info.get("url")=="https://www2.nict.go.jp/astrec-att/member/mutiyama/ALT/ALT-Parallel-Corpus-20191206.zip" else info["url"] if spec["format"]=="african-wordnet" and info.get("url")=="https://repo.sadilar.org/server/api/core/bitstreams/e2c5e475-b76a-4263-839e-cbb7691cc8f0/content" else info["url"] if spec["format"]=="historical-muller" and info.get("url")=="https://www.gutenberg.org/cache/epub/2017/pg2017.txt" else "https://codeload.github.com/"+spec["repo"]+"/tar.gz/"+spec["revision"]
              if spec["format"]=="mtaac-archive" and rel=="source.tar.gz"
              else "https://codeload.github.com/"+spec["repo"]+"/zip/"+spec["revision"]
              if spec["format"]=="oshb-context" and rel=="morphhb.zip"
@@ -103,6 +103,12 @@ def _pali_grammar_entries(path):
 def _entries(path,fmt,lang):
     if fmt=="pali-grammar":
         yield from _pali_grammar_entries(path)
+    elif fmt=="alt-parallel":
+        from .translation_reference_alt import entries
+        yield from entries(path)
+    elif fmt=="african-wordnet":
+        from .translation_reference_african_wordnet import entries
+        yield from entries(path)
     elif fmt in {"cedict","canto","canto-readings"}:
         from .translation_reference_sinitic import entries
         yield from entries(path,fmt)
@@ -292,6 +298,12 @@ def verify(name,root=ROOT):
         counts=dict(db.execute("SELECT file,COUNT(*) FROM entries GROUP BY file"))
         if counts!=spec["counts"] or db.execute("PRAGMA quick_check").fetchone()[0]!="ok":raise ValueError("Classical index count or integrity mismatch")
         result={"entries":sum(counts.values()),"forms":db.execute("SELECT COUNT(*) FROM forms").fetchone()[0]}
+        if spec["format"]=="alt-parallel":
+            result["usable_rows"]=dict(db.execute("SELECT json_extract(gloss,'$.language'),SUM(json_extract(gloss,'$.usable')) FROM entries GROUP BY 1"))
+            if spec.get("expected_usable_rows",result["usable_rows"])!=result["usable_rows"]:raise ValueError("ALT usable source row count mismatch")
+        if spec["format"]=="african-wordnet":
+            result["lexica"]=dict(db.execute("SELECT json_extract(gloss,'$.entry_language')||':'||json_extract(gloss,'$.record'),COUNT(*) FROM entries GROUP BY 1"))
+            if spec.get("expected_lexica",result["lexica"])!=result["lexica"]:raise ValueError("African Wordnet lexicon count mismatch")
         if spec["format"]=="mtaac-archive":
             result["lookup_links"]=db.execute("SELECT COUNT(*) FROM mentions").fetchone()[0]
             result["annotated_tokens"]=db.execute("SELECT SUM(json_extract(gloss,'$.has_morphology')) FROM entries").fetchone()[0]
@@ -371,7 +383,7 @@ def lookup(language,term,root=ROOT,limit=6):
         except ValueError:return []
     cap=max(1,min(20,limit));by_source=[]
     for name,spec in sources().items():
-        if spec["format"] in {"pali-grammar","aes-context","mtaac-archive","vedaweb-context","oshb-context","oshb-lexicon","hellwig-rigveda","historical-asv","historical-griffith","historical-muller","pali-dhammapada-root","cedict","canto","canto-readings"}:continue # separate contextual/grammatical evidence
+        if spec["format"] in {"pali-grammar","aes-context","mtaac-archive","vedaweb-context","oshb-context","oshb-lexicon","hellwig-rigveda","historical-asv","historical-griffith","historical-muller","pali-dhammapada-root","cedict","canto","canto-readings","african-wordnet","alt-parallel"}:continue # separate contextual/grammatical evidence
         if code!=spec["language"] and not (spec["language"]=="he-arc" and code in {"he","arc"}):continue
         db=_open(name,root)
         if db is None:continue

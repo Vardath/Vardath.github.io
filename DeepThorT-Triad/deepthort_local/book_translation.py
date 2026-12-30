@@ -512,6 +512,8 @@ def _lexical_review_hint(source,receipt,*,target=None):
     from .translation_reference_sinitic import hint as sinitic_hint
     from .translation_reference_db import ROOT as reference_root
     suffix+=sinitic_hint(code,source,reference_root,max_chars=900)
+    from .translation_reference_african_wordnet import hint as african_wordnet_hint
+    suffix+=african_wordnet_hint(code,source,reference_root,max_chars=850,category="senses")
     if code=="pi":
         from .translation_reference_historical import pali_hint
         from .translation_reference_db import ROOT as reference_root

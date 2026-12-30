@@ -1189,5 +1189,79 @@
       "cccedict-canto-readings.txt": 105862
     },
     "index_bytes_estimate": 50000000
+  },
+  "african-wordnet": {
+    "repo": "SADiLaR/African-Wordnet",
+    "revision": "1.0 (2022-09-15; XML export 2022-07-07)",
+    "language": "mul",
+    "format": "african-wordnet",
+    "license": "CC BY 4.0",
+    "citation": "Bosch and Griesel, African Wordnet Project v1.0, DOI 10.4102/lit.v38i1.1351, https://hdl.handle.net/20.500.12185/684; publisher notices in original ZIP",
+    "files": {
+      "AfWN.zip": {
+        "bytes": 10085357,
+        "sha256": "3b8d9f390d0fbf7f1986e98f15fa1872941d9daaa6a7face20a5700487f642cf",
+        "url": "https://repo.sadilar.org/server/api/core/bitstreams/e2c5e475-b76a-4263-839e-cbb7691cc8f0/content"
+      }
+    },
+    "counts": {
+      "AfWN.zip": 336608
+    },
+    "index_bytes_estimate": 220000000,
+    "expected_lexica": {
+      "en:lexical-entry": 156613,
+      "en:synset": 117620,
+      "nr:lexical-entry": 1079,
+      "xh:lexical-entry": 12288,
+      "xh:synset": 3117,
+      "zu:lexical-entry": 8038,
+      "zu:synset": 4291,
+      "nso:lexical-entry": 7933,
+      "nso:synset": 1472,
+      "st:lexical-entry": 929,
+      "st:synset": 1,
+      "tn:lexical-entry": 12752,
+      "tn:synset": 5689,
+      "ss:lexical-entry": 964,
+      "ve:lexical-entry": 3462,
+      "ve:synset": 22,
+      "ts:lexical-entry": 336,
+      "ts:synset": 2
+    }
+  },
+  "asian-language-treebank": {
+    "repo": "NICT/ALT Parallel Corpus",
+    "revision": "20191206",
+    "language": "mul",
+    "format": "alt-parallel",
+    "license": "CC BY 4.0 translations; original English Wikinews CC BY 2.5",
+    "citation": "Riza et al. 2016 Introduction of the Asian Language Treebank; NICT and University of Computer Studies Yangon; original English Wikinews contributors per URL.txt; https://www2.nict.go.jp/astrec-att/member/mutiyama/ALT/",
+    "files": {
+      "ALT-Parallel-Corpus-20191206.zip": {
+        "bytes": 21105607,
+        "sha256": "05f7b31b517d4c4e074bb7fb57277758c0e3e15d1ad9cfc5727e9bce79b07bbd",
+        "url": "https://www2.nict.go.jp/astrec-att/member/mutiyama/ALT/ALT-Parallel-Corpus-20191206.zip"
+      }
+    },
+    "counts": {
+      "ALT-Parallel-Corpus-20191206.zip": 281484
+    },
+    "index_bytes_estimate": 500000000,
+    "expected_usable_rows": {
+      "bn": 20105,
+      "en": 20105,
+      "en-tokenized": 0,
+      "fil": 20084,
+      "hi": 20105,
+      "id": 20105,
+      "ja": 20098,
+      "km": 20105,
+      "lo": 20084,
+      "ms": 20105,
+      "my": 20098,
+      "th": 20084,
+      "vi": 20105,
+      "zh": 20105
+    }
   }
 }

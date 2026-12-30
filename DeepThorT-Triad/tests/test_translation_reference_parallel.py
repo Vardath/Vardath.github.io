@@ -81,3 +81,25 @@ class ParallelReferenceTests(unittest.TestCase):
             result=_lexical_review_hint("Please bring three wooden chairs.",{"source_language":"en"},target="Swahili")
         self.assertIn("CORPUS",result)
         self.assertGreater(lookup.call_args.kwargs["max_chars"],0)
+
+
+    def test_autshumato_full_archive_preserved_but_bad_numbers_not_retrieved(self):
+        import re
+        path=self.root/"autshumato-en-zu.source"
+        with zipfile.ZipFile(path,"w") as z:
+            z.writestr("english.txt","Please bring 3 blue chairs.\nPlease bring 4 blue chairs.\n")
+            z.writestr("zulu.txt","Letha 3 izihlalo.\nLetha 6 izihlalo.\n")
+            z.writestr("readme.txt","English (en_ZA) & isiZulu (zu_ZA) Creative Commons Attribution 4.0")
+        raw=path.read_bytes()
+        spec=dict(provider="autshumato",bytes=len(raw),sha256=hashlib.sha256(raw).hexdigest(),pairs=2,raw_pairs=2,
+                  members=["english.txt","zulu.txt"],readme="readme.txt",readme_language_marker="English (en_ZA) & isiZulu (zu_ZA)",
+                  max_member_bytes=10000,license="CC BY 4.0",revision="test")
+        with patch.dict(p.SOURCES,{"en-zu":spec}):
+            self.assertEqual(p.build("en-zu",self.root)["pairs"],2)
+            rows=p.examples("en","zu","Could you please bring blue chairs tomorrow?",self.root)
+            self.assertEqual(len(rows),1)
+            self.assertEqual(rows[0]["target"],"Letha 3 izihlalo.")
+            self.assertEqual(rows[0]["license"],"CC BY 4.0")
+            self.assertEqual(rows[0]["provider"],"autshumato")
+            self.assertFalse(p.examples("en","zu","Please bring 3 blue chairs.",self.root))
+            self.assertEqual(p.verify("en-zu",self.root)["raw_pairs"],2)
