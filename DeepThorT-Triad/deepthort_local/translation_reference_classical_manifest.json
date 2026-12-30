@@ -2240,5 +2240,25 @@
     },
     "expected_usable": 3611,
     "expected_sentences": 516
+  },
+  "wolff-cebuano": {
+    "repo": "Project Gutenberg ebook 40074",
+    "revision": "1972 Cornell edition / Gutenberg 40074 pinned HTML",
+    "language": "ceb",
+    "format": "wolff-cebuano",
+    "license": "Public domain per original publisher notice; Project Gutenberg edition terms retained",
+    "citation": "John U. Wolff, A Dictionary of Cebuano Visayan (Cornell Southeast Asia Program and Linguistic Society of the Philippines, 1972); Project Gutenberg #40074, transcribed by Jeroen Hellingman, Scott Robertson and the Online Distributed Proofreading Team",
+    "files": {
+      "wolff.html": {
+        "url": "https://www.gutenberg.org/files/40074/40074-h/40074-h.htm",
+        "bytes": 9406492,
+        "sha256": "ee82ae06e094e99c977626dc5d2d72b3472aaafd92bbf49c39915f703447eb62"
+      }
+    },
+    "counts": {
+      "wolff.html": 21874
+    },
+    "expected_lexical_entries": 21714,
+    "expected_grammar_records": 160
   }
 }

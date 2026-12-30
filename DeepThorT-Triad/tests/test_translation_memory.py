@@ -96,3 +96,18 @@ class TranslationHandlingTests(unittest.TestCase):
             hint=book._lexical_review_hint("စာအုပ်", {"source_language":"my"}, target="English")
         lookup.assert_called_once_with("my","စာအုပ်",max_chars=1400)
         self.assertIn("Local reference evidence",hint)
+
+    def test_malagasy_source_reference_cues(self):
+        hint=book._lexical_review_hint("Nividy tavoahangy i Rabe.", {"source_language":"mg"},target="English")
+        self.assertIn("bottle",hint)
+        self.assertIn("individual proper name",hint)
+        self.assertNotIn("Malagasy tavoahangy",book._lexical_review_hint("Nividy tavoahangy i Rabe.", {"source_language":"en"},target="English"))
+
+    def test_tok_pisin_modality_and_tense_are_source_bound(self):
+        hint=book._lexical_review_hint("Yu no ken opim dua.", {"source_language":"tpi"}, target="English")
+        self.assertIn("prohibition",hint)
+        self.assertIn("not merely optional",hint)
+        self.assertNotIn("Tok Pisin no ken",book._lexical_review_hint("Yu no ken opim dua.", {"source_language":"en"}, target="English"))
+        hint=book._lexical_review_hint("Ol bai go long ples.", {"source_language":"tpi"}, target="English")
+        self.assertIn("future or irrealis",hint)
+        self.assertIn("without guessing gender",hint)

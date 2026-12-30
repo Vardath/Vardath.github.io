@@ -1,4 +1,5 @@
 import hashlib
+import json
 import tempfile
 from pathlib import Path
 import unittest
@@ -152,3 +153,83 @@ class ParallelReferenceTests(unittest.TestCase):
             self.assertEqual({r["archive"] for r in rows},{"en-swh","en-swh@second"})
             self.assertIn("Viti vya mbao vimefika.",[r["target"] for r in rows])
             self.assertIn("Wooden chairs have arrived.",[r["target"] for r in p.examples("sw","en","Viti vya mbao vimefika leo.",self.root)])
+
+
+    def test_tok_pisin_obs_all_rows_and_bounded_advisory_lookup(self):
+        rows=[{"eng":"The people carried the box to the house.","tpi":"Ol manmeri i karim bokis i go long haus."},
+              {"eng":"The people carried 3 boxes to the house.","tpi":"Ol manmeri i karim 4 bokis i go long haus."}]
+        data=json.dumps({"translation":rows},ensure_ascii=False).encode()
+        source=self.root/"obs-brannan-en-tpi@obs.source";source.write_bytes(data)
+        spec={"provider":"obs-brannan","bytes":len(data),"sha256":hashlib.sha256(data).hexdigest(),
+              "raw_pairs":2,"pairs":2,"revision":"fixture","license":"CC BY-SA 4.0","domain":"biblical narrative"}
+        with patch.dict(p.SOURCES,{"en-tpi@obs":spec}):
+            self.assertEqual(p.build("en-tpi@obs",self.root)["pairs"],2)
+            found=p.examples("en","tpi","The people carried the box to another house.",self.root)
+            self.assertEqual(len(found),1)
+            self.assertEqual(found[0]["target"],rows[0]["tpi"])
+            self.assertEqual(found[0]["line"],1)
+            self.assertEqual(found[0]["domain"],"biblical narrative")
+            self.assertEqual(found[0]["license"],"CC BY-SA 4.0")
+            self.assertFalse(p.examples("en","tpi",rows[0]["eng"],self.root))
+            self.assertEqual(p.examples("tpi","en","Ol manmeri i karim dispela bokis i go long haus.",self.root)[0]["target"],rows[0]["eng"])
+            source.write_bytes(b"tampered")
+            with self.assertRaises(ValueError):p.verify("en-tpi@obs",self.root)
+
+    def test_cmu_globalvoices_attribution_preserved_in_both_directions(self):
+        import bz2
+        content=b"""<dataset><file id="77"><metadata url_eng="https://globalvoices.org/en-example" url_mlg="https://mg.globalvoices.org/example"/><data>
+        <unit sentence="1"><align><text langid="eng"><s>Blue wooden chairs arrived.</s></text><text langid="mlg"><s>Tonga ny seza hazo manga.</s></text></align></unit>
+        <unit sentence="2"><align><text langid="eng"><s>Blue wooden chairs arrived.</s></text><text langid="mlg"><s>Tonga ny seza hazo manga.</s></text></align></unit>
+        <unit sentence="3"><align><text langid="eng"><s>3 new wooden chairs arrived.</s></text><text langid="mlg"><s>Tonga ny seza hazo vaovao 4.</s></text></align></unit>
+        </data></file></dataset>"""
+        data=bz2.compress(content)
+        source=self.root/"globalvoices-cmu-en-mg@globalvoices-cmu.source";source.write_bytes(data)
+        spec={"provider":"globalvoices-cmu","bytes":len(data),"sha256":hashlib.sha256(data).hexdigest(),
+              "raw_pairs":3,"pairs":2,"documents":1,"revision":"fixture","license":"CC BY 2.5","domain":"news"}
+        with patch.dict(p.SOURCES,{"en-mg@globalvoices-cmu":spec}):
+            self.assertEqual(p.build("en-mg@globalvoices-cmu",self.root)["pairs"],2)
+            rows=p.examples("en","mg","The blue wooden chairs arrived yesterday.",self.root)
+            self.assertEqual(len(rows),1)
+            self.assertEqual(rows[0]["document"],"77")
+            self.assertEqual(rows[0]["source_url"],"https://globalvoices.org/en-example")
+            self.assertEqual(rows[0]["target_url"],"https://mg.globalvoices.org/example")
+            self.assertEqual(rows[0]["license"],"CC BY 2.5")
+            rev=p.examples("mg","en","Tonga omaly ny seza hazo manga.",self.root)
+            self.assertEqual(rev[0]["source_url"],rows[0]["target_url"])
+            self.assertFalse(p.examples("en","mg","Blue wooden chairs arrived.",self.root))
+
+    def test_pgv_preserves_original_alignment_id_and_filters_bad_numbers(self):
+        src=self.root/"pgv-en-swh@pgv.source"
+        xml="""<tmx version="1.4b"><body>
+        <tu tuid="4"><prop type="score">5.5</prop><tuv xml:lang="eng"><seg>Three wooden chairs arrived.</seg></tuv><tuv xml:lang="swa"><seg>Viti vitatu vya mbao vimefika.</seg></tuv></tu>
+        <tu tuid="8"><prop type="score">4.0</prop><tuv xml:lang="eng"><seg>3 wooden blue chairs arrived.</seg></tuv><tuv xml:lang="swa"><seg>Viti 4 vya mbao vimefika.</seg></tuv></tu>
+        <tu tuid="10"><prop type="score">2.0</prop><tuv xml:lang="eng"><seg>Three wooden chairs arrived.</seg></tuv><tuv xml:lang="swa"><seg>Viti vitatu vya mbao vimefika.</seg></tuv></tu>
+        </body></tmx>"""
+        with zipfile.ZipFile(src,"w") as archive:
+            archive.writestr("pgv/README-eng-swa.md","Creative Commons Attribution-Only\nSegment alignments: 3\n")
+            archive.writestr("pgv/eng-swa.tmx",xml)
+        data=src.read_bytes()
+        spec={"provider":"pgv","bytes":len(data),"sha256":hashlib.sha256(data).hexdigest(),
+              "raw_pairs":3,"pairs":2,"empty":0,"oversize":0,"max_member_bytes":10000,
+              "publisher_pair":"eng-swa","publisher_codes":["eng","swa"],"languages":["en","swh"],
+              "revision":"test","license":"CC BY 4.0","domain":"news"}
+        with patch.dict(p.SOURCES,{"en-swh@pgv":spec}):
+            self.assertEqual(p.build("en-swh@pgv",self.root)["pairs"],2)
+            rows=p.examples("en","sw","Those wooden chairs arrived yesterday.",self.root)
+            self.assertEqual(rows[0]["unit"],"4")
+            self.assertEqual(rows[0]["alignment_score"],5.5)
+            self.assertEqual(rows[0]["publisher_pair"],"eng-swa")
+            self.assertFalse(any(r["unit"]=="8" for r in rows))
+            self.assertEqual(p.examples("sw","en","Viti vya mbao vimefika leo.",self.root)[0]["unit"],"4")
+
+class ParallelGlobalVoicesCatalogueTests(unittest.TestCase):
+    def test_complete_published_archive_catalogue(self):
+        sources={k:v for k,v in p.SOURCES.items() if v.get("provider")=="pgv"}
+        self.assertEqual(len(sources),756)
+        self.assertEqual(len({c for v in sources.values() for c in v["publisher_codes"]}),41)
+        self.assertEqual(sum(v["raw_pairs"] for v in sources.values()),8356943)
+        self.assertEqual(sum(v["pairs"] for v in sources.values()),8301876)
+        self.assertEqual(sum(v["bytes"] for v in sources.values()),1079826085)
+        self.assertEqual(sources["en-mg@pgv"]["pairs"],259446)
+        self.assertEqual(sources["en-swh@pgv"]["pairs"],32525)
+        self.assertTrue(all(len(v["sha256"])==64 and v["license"]=="CC BY 4.0" for v in sources.values()))

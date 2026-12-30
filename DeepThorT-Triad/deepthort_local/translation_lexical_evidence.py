@@ -223,8 +223,35 @@ def lexical_conflicts(source,target,language,receipt,*,context=None):
             contradiction(r'မွန်းလွဲ|မွန်းစောင်း',r'\b(?:midnight|morning)\b',
                           'afternoon is not morning or midnight',
                           except_source=r'နံနက်|မနက်|သန်းခေါင်')
+        elif code=='mg':
+            # Malagasy Dictionary and Encyclopedia entries zanaka, tavoahangy;
+            # A Concise Grammar of the Malagasy Language: possessive -ny
+            # is not a gender marker. Preserve an explicitly marked name.
+            if not find(r'[“”«»"`]|\b(?:teny|dika|dikany)\b',source):
+                for name in re.findall(r'(?<!\w)i\s+([A-Z][^\W\d_]+)\b',source):
+                    if not find(r'(?<!\w)'+re.escape(name)+r'(?!\w)',target):
+                        hits.append(f'Malagasy proper-name marker i identifies {name!r}; preserve the name.')
+            contradiction(r'\b(?:zanaka|zanany)\b',r'\b(?:sons?|daughters?)\b',
+                          'child/offspring does not establish sex without further context',
+                          except_source=r'\b(?:lahy|vavy|zanakalahy|zanakavavy|zazalahy|zazavavy)\b')
+            contradiction(r'\b(?:zanany)\b',r'\b(?:his|her)\s+(?:child|children|son|daughter|offspring)\b',
+                          'possessive -ny does not establish the possessor’s sex',
+                          except_source=r'\b(?:lahy|vavy|lehilahy|vehivavy|reny|ray|rahavavy|rahalahy)\b')
+            if find(r'\btavoahangy\b',source) and not find(r'\b(?:bottles?|flasks?)\b',target):
+                hits.append('Malagasy tavoahangy denotes a bottle; retain the container identity.')
         elif code=='sw':
             hits.extend(swahili_utterance_conflicts(source,target))
+            # Subject concord a- with an ordinary human action provides
+            # evidence for a capitalized participant, not an abstract noun.
+            # Avoid ambiguous initial capital nouns outside this construction.
+            if not find(r'[“”«»"`]|\b(?:neno|maneno|nukuu|maana)\b',source):
+                for m in re.finditer(r'(?:^|[.!?]\s+)([A-Z][^\W\d_]+)\s+a(?:li|na|ta|me|ka)(?:osha|oshe|nunua|nunue|pika|pike|soma|some|andika|andike|fua|fue)\b',source):
+                    name=m[1]
+                    # Ordinary common kinship/title nouns may be subjects.
+                    if name.casefold() in {'mtu','mtoto','mama','baba','dada','kaka','mwalimu','daktari','mpishi','mgeni','rafiki','mwanafunzi','mwanamke','mwanamume','yeye','mke','mume'}:continue
+                    if not find(r'(?<!\w)'+re.escape(name)+r'(?!\w)',target):
+                        hits.append(f'Capitalized participant {name!r} with human subject concord may be a name; do not replace its identity without evidence.')
+
             # TUKI (University of Dar es Salaam), ufunguo/keys noun.
             contradiction(r'\b(?:ufunguo|funguo)\b',r'\b(?:functions?|books?)\b',
                           'keys are not functions or books',

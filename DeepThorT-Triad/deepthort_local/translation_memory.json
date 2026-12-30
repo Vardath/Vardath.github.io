@@ -2,6 +2,28 @@
   "schema": 1,
   "purpose": "Reviewed, context-dependent linguistic cues for recurring translation difficulties. Not a cache of acceptance answers, not automatic substitutions.",
   "languages": {
+    "tpi": [
+      {
+        "pattern": "\\bno\\s+ken\\b",
+        "cue": "Tok Pisin no ken usually marks lack of permission or prohibition; an instruction forbidding an action is not merely optional. Distinguish no inap (inability or sometimes permission) and mas (obligation or inference). Source: APiCS Tok Pisin survey §6.3.3, https://apics-online.info/surveys/22."
+      },
+      {
+        "pattern": "\\b(?:mas|ken|inap)\\b",
+        "cue": "Tok Pisin modality: mas may express obligation or epistemic inference; ken expresses permission; inap generally ability but also permission in context. Keep explicit modality, tense and negation rather than weakening obligations. Source: APiCS Tok Pisin §6.3.3."
+      },
+      {
+        "pattern": "\\b(?:bin|bai|pinis)\\b",
+        "cue": "Tok Pisin bin before a verb marks past; bai is future or irrealis; post-verbal pinis is completive. Do not trade past and future or interpret an unmarked verb as necessarily present. Source: APiCS Tok Pisin §6.3.1, https://apics-online.info/surveys/22."
+      },
+      {
+        "pattern": "\\b(?:wanpela|tupela|tripela|mitupela|yumitupela|yutupela|mitripela|yumitripela)\\b",
+        "cue": "Tok Pisin wanpela, tupela and tripela encode one, two and three. Dual/trial pronouns encode participants, not objects; preserve inclusive versus exclusive first-person pronouns where possible. Source: APiCS Tok Pisin §§4, 6, https://apics-online.info/surveys/22."
+      },
+      {
+        "pattern": "\\b(?:em|ol|mipela|yumi|yupela)\\b",
+        "cue": "Tok Pisin em is third-person singular without inherent grammatical sex; ol is plural; mipela excludes the addressee, yumi includes the addressee. Preserve referent and plurality without guessing gender. Source: APiCS Tok Pisin survey pronouns, https://apics-online.info/surveys/22."
+      }
+    ],
     "af": [
       {
         "pattern": "\\bkwart\\s+(?:oor|voor)\\b",
@@ -796,6 +818,20 @@
       {
         "pattern": "(?<!\\w)c[h]?ófra(?:í|ch)?(?!\\w)",
         "cue": "Irish cófra and its lenited form chófra refer to an enclosed chest, coffer or cupboard; choose the sense from context, rather than replacing it with an open rack based on the object being stored. Reference: https://www.teanglann.ie/en/fgb/c%C3%B3fra"
+      }
+    ],
+    "mg": [
+      {
+        "pattern": "\\b(?:zanaka|zanany)\\b",
+        "cue": "Malagasy zanaka is child or offspring, and possessive -ny does not specify the possessor’s sex. Preserve neutral kinship unless explicit source context establishes gender. Sources: Malagasy Dictionary and Encyclopedia, zanaka, https://malagasyword.org/bins/teny1/zanaka ; A Concise Grammar of the Malagasy Language, Nouns."
+      },
+      {
+        "pattern": "\\btavoahangy\\b",
+        "cue": "Malagasy tavoahangy is bottle; preserve the container and its quantity. Source: https://malagasyword.org/bins/teny1/tavoahangy."
+      },
+      {
+        "pattern": "(?<!\\w)i\\s+[A-Z][^\\W\\d_]+",
+        "cue": "Malagasy i before an individual proper name marks the name; preserve that identity instead of translating an ordinary dictionary meaning. Source: A Concise Grammar of the Malagasy Language, Articles."
       }
     ]
   },

@@ -15,6 +15,19 @@ class ClassicalReferenceTests(unittest.TestCase):
         data=raw.encode()
         self.spec[name]={"repo":"test/reference","revision":"test","language":code,"format":fmt,"license":"CC BY 4.0","citation":"Test dictionary","files":{"data":{"bytes":len(data),"sha256":hashlib.sha256(data).hexdigest()}},"counts":{"data":count}}
         d=c._dir(name,self.root);d.mkdir(parents=True);(d/"data").write_bytes(data)
+    def test_wolff_full_source_articles_and_grammar(self):
+        raw='<div id="intro" class="div1 introduction"><p>A pronoun example.</p></div><div id="abbr" class="div1 abbreviations"><table><tr><td>n</td><td>noun</td></tr></table></div><div id="letter.a" class="div1 letter"><p><b lang="ceb">ábal<sub>1</sub></b> n. sample <b lang="ceb">abálan</b> subentry.</p><p><span class="pagenum">1</span></p></div><div id="letter.y" class="div1 letter"><p><b>y</b> letter Y.</p></div><div id="addenda" class="div1"><p>Introductory note.</p><p><b lang="ceb">bálay</b> n. house.</p></div>'
+        self.make("wolff-cebuano","ceb","wolff-cebuano",raw,5)
+        self.spec['wolff-cebuano'].update(expected_lexical_entries=3,expected_grammar_records=2)
+        result=c.build("wolff-cebuano",self.root,0)
+        self.assertEqual(result["lexical_entries"],3)
+        self.assertEqual(result["grammar_records"],2)
+        self.assertEqual(c.lookup("ceb","abal",self.root)[0]["head"],"ábal")
+        self.assertEqual(c.lookup("ceb","abalan",self.root)[0]["head"],"ábal")
+        self.assertEqual(c.lookup("ceb","balay",self.root)[0]["head"],"bálay")
+        self.assertTrue(c.wolff_grammar_lookup("pronoun",self.root))
+        self.assertFalse(c.lookup("ceb","pronoun",self.root))
+        self.assertTrue(c.translation_hint("cebuano","balay",self.root))
     def test_transient_server_error_retries_but_integrity_and_denial_do_not(self):
         import io,urllib.error
         name='greek';path=c._dir(name,self.root)/'data';payload=path.read_bytes();path.unlink()

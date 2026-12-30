@@ -68,6 +68,10 @@ def acquire(name,root=ROOT,reserve_bytes=1024**3):
             from .translation_reference_avestan import source_url
             url=source_url(rel)
             if url!=info.get("url"):raise ValueError("Unknown Avestan source URL")
+        if spec["format"]=="wolff-cebuano":
+            from .translation_reference_wolff import URL
+            if rel!="wolff.html" or info.get("url")!=URL:raise ValueError("Unknown Wolff source")
+            url=URL
         if spec["format"]=="bosworth-toller":
             from .translation_reference_bosworth import source_url
             url=source_url(rel)
@@ -182,6 +186,9 @@ def _entries(path,fmt,lang):
     elif fmt=="avestan-peterson":
         from .translation_reference_avestan import entries
         yield from entries(path)
+    elif fmt=="wolff-cebuano":
+        from .translation_reference_wolff import all_entries
+        yield from all_entries(path)
     elif fmt=="bosworth-toller":
         from .translation_reference_bosworth import entries
         yield from entries(path)
@@ -442,6 +449,11 @@ def verify(name,root=ROOT):
             result["variants"],result["continuations"],result["missing_annotations"],result["reference_only"]=db.execute("SELECT SUM(json_extract(gloss,'$.variant')),SUM(json_extract(gloss,'$.continuations')),SUM(json_array_length(gloss,'$.source_annotations')=0),SUM(json_extract(gloss,'$.reference_only')) FROM entries").fetchone()
             for field in ("variants","continuations","missing_annotations","reference_only"):
                 if result[field]!=spec["expected_"+field]:raise ValueError("Avestan source audit mismatch")
+        if spec["format"]=="wolff-cebuano":
+            result["grammar_records"]=db.execute("SELECT COUNT(*) FROM entries WHERE json_extract(gloss,'$.grammar_only')=1").fetchone()[0]
+            result["lexical_entries"]=result["entries"]-result["grammar_records"]
+            for field in ("grammar_records","lexical_entries"):
+                if result[field]!=spec["expected_"+field]:raise ValueError("Wolff source count mismatch")
         if spec["format"]=="bosworth-toller":
             result["deleted"],result["checked"],result["definitions"]=db.execute("SELECT SUM(json_extract(gloss,'$.publisher_deleted')),SUM(json_extract(gloss,'$.editor_checked')),SUM(json_extract(gloss,'$.definitions_present')) FROM entries").fetchone()
             for field in ("deleted","checked","definitions"):
@@ -558,7 +570,7 @@ def build(name,root=ROOT,reserve_bytes=1024**3,progress=None):
 def install_all(root=ROOT,reserve_bytes=1024**3,progress=None):
     return {name:(acquire(name,root,reserve_bytes),build(name,root,reserve_bytes,progress))[1] for name in sources()}
 
-_CODES={"avestan":"ae","ave":"ae","old english":"ang","anglo-saxon":"ang","anglo saxon":"ang","egyptian":"egy","ancient egyptian":"egy","middle egyptian":"egy","late egyptian":"egy","ancient greek":"grc","classical greek":"grc","latin":"la","lat":"la","coptic":"cop","sanskrit":"sa","san":"sa","vedic sanskrit":"sa","pali":"pi","pāli":"pi","pli":"pi","koine greek":"grc","biblical hebrew":"he","hebrew":"he","heb":"he","biblical aramaic":"arc","aramaic":"arc"}
+_CODES={"cebuano":"ceb","cebuano visayan":"ceb","avestan":"ae","ave":"ae","old english":"ang","anglo-saxon":"ang","anglo saxon":"ang","egyptian":"egy","ancient egyptian":"egy","middle egyptian":"egy","late egyptian":"egy","ancient greek":"grc","classical greek":"grc","latin":"la","lat":"la","coptic":"cop","sanskrit":"sa","san":"sa","vedic sanskrit":"sa","pali":"pi","pāli":"pi","pli":"pi","koine greek":"grc","biblical hebrew":"he","hebrew":"he","heb":"he","biblical aramaic":"arc","aramaic":"arc"}
 def lookup(language,term,root=ROOT,limit=6):
     code=_CODES.get(key(language),key(language));query=key(term);out=[]
     if code=="sa" and any("\u0900"<=c<="\u097f" for c in term):
@@ -573,7 +585,7 @@ def lookup(language,term,root=ROOT,limit=6):
         if db is None:continue
         with closing(db):
             queries=[query]
-            if code in {"grc","la","he","arc","ang"} and _bare(query)!=query:queries.append(_bare(query))
+            if code in {"grc","la","he","arc","ang","ceb"} and _bare(query)!=query:queries.append(_bare(query))
             rows=[];seen=set()
             for q in queries:
                 for n,file,head,gloss in db.execute("SELECT e.id,e.file,e.head,e.gloss FROM forms f JOIN entries e ON f.id=e.id WHERE f.term=? LIMIT ?",(q,cap)):
@@ -583,7 +595,7 @@ def lookup(language,term,root=ROOT,limit=6):
                     if payload.get("verse_record"):
                         payload["synonym_groups"]=[g for g in payload.get("synonym_groups",[]) if any(key(m["word"])==q for m in g["members"])]
                         if not payload["synonym_groups"]:continue
-                    seen.add(n);rows.append({"head":head,**payload,"source":spec["citation"],"license":spec["license"],"revision":spec["revision"],"file":file,"match":"explicit source synonym-group member, not a headword" if payload.get("verse_record") else "explicit bracketed source reference; not attested surface" if payload.get("reference_only") else "normalized headword; Greek Beta-code accents not preserved in index" if code=="grc" else ("normalized headword" if q==query else "accent-insensitive; potentially ambiguous")})
+                    seen.add(n);rows.append({"head":head,**payload,"source":spec["citation"],"license":spec["license"],"revision":spec["revision"],"file":file,"match":"explicit source synonym-group member, not a headword" if payload.get("verse_record") else "explicit bracketed source reference; not attested surface" if payload.get("reference_only") else "normalized headword; Greek Beta-code accents not preserved in index" if code=="grc" else ("explicit source headword or subentry; accent-insensitive candidates may be ambiguous" if code=="ceb" else ("normalized headword" if q==query else "accent-insensitive; potentially ambiguous"))})
                     if len(rows)>=cap:break
                 if len(rows)>=cap:break
             if not rows and spec["language"]=="he-arc":
@@ -634,6 +646,8 @@ def hint(language,term,root=ROOT,max_chars=1200,category="senses"):
         if row.get("entry_language")=="ae":
             row["source_annotations"]=[x[:260] for x in row["source_annotations"][:4]]
             row.pop("continuations",None)
+        if row.get("entry_language")=="ceb":
+            row.pop("source_forms",None)
         if row.get("entry_language")=="ang":
             for field in ("attested_examples","equivalents_by_source_language","source_forms","cross_reference_ids","publisher_deleted","definitions_present"):
                 row.pop(field,None)
@@ -659,7 +673,7 @@ def hint(language,term,root=ROOT,max_chars=1200,category="senses"):
         rows.pop()
     return ""
 def translation_hint(language,text,root=ROOT,max_chars=1000):
-    if _CODES.get(key(language),key(language)) not in {"grc","la","sa","cop","he","arc","egy","ang","ae"}:return ""
+    if _CODES.get(key(language),key(language)) not in {"grc","la","sa","cop","he","arc","egy","ang","ae","ceb"}:return ""
     # Include combining signs, which are essential to classical scripts.
     from .classical_lexicon import words
     terms=words(text)
@@ -717,3 +731,18 @@ def pali_grammar_hint(language, text, root=ROOT, max_chars=1000, *, allow_unatta
                 if len(prefix+json.dumps(output+[entry],ensure_ascii=False,separators=(",",":")))<=max_chars:output.append(entry)
             if len(output)>=6:break
     return prefix+json.dumps(output,ensure_ascii=False,separators=(",",":"))+" " if output else ""
+
+def wolff_grammar_lookup(term,root=ROOT,limit=6):
+    """Search original Cebuano grammar/abbreviation passages, separate from senses."""
+    if not isinstance(term,str) or not 1<=len(term.strip())<=100:return []
+    if "wolff-cebuano" not in sources():return []
+    db=_open("wolff-cebuano",root)
+    if db is None:return []
+    with closing(db):
+        rows=[]
+        for (payload,) in db.execute("SELECT gloss FROM entries WHERE json_extract(gloss,'$.grammar_only')=1"):
+            data=json.loads(payload)
+            if term.casefold() in data["glosses"][0].casefold():
+                rows.append({**data,"source":sources()["wolff-cebuano"]["citation"]})
+                if len(rows)>=max(1,min(20,limit)):break
+        return rows

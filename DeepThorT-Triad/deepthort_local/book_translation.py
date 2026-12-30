@@ -1452,6 +1452,7 @@ def _specialist_only_review(client,session,language,source,primary,cancelled,*,s
             '; source SHA-256 '+source_hash+'; original draft SHA-256 '+sha256(draft.encode('utf8')).hexdigest()+
             '; pinned data '+str(r.get('manifest_sha256') or r.get('archive_sha256') or 'unavailable')+
             ('; direct local dictionary candidates SHA-256 '+r['dictionary_candidates_sha256'] if r.get('dictionary_candidates_sha256') else '')+
+            ('; same dedicated model retried from source evidence and reduced detected discrepancies from '+str(len(r['source_evidence_retry']['initial_issues']))+' to '+str(len(r['source_evidence_retry']['revised_issues'])) if r.get('source_evidence_retry') else '')+
             ('; discrepancies: '+'; '.join(issues) if issues else '; no detected local contradiction'))
     all_notes=' | '.join(receipt_note(e) for e in clean+flagged)
     prefix='Dedicated translator-only comparison; no receptionist or general-model linguistic review. Not human-verified. '
@@ -1704,7 +1705,7 @@ def _multilingual_receipt(client,session,language,source,cancelled,*,indic=False
     if not hasattr(client,'db') or not broad.available_for_app(*args,cancelled,**context_kwargs):return None
     _check(cancelled)
     digest=broad.manifest_hash(neural_pack) if neural_pack else broad.MANIFEST_SHA256
-    key=sha256(json.dumps([neural_pack+'-v2' if neural_pack else 'indic-v2' if indic else 'multilingual-v3',session,language,source,digest]+([sha256(source_context.encode('utf8')).hexdigest()] if context_kwargs else []),
+    key=sha256(json.dumps([neural_pack+'-v3' if neural_pack else 'indic-v2' if indic else 'multilingual-v3',session,language,source,digest]+([sha256(source_context.encode('utf8')).hexdigest()] if context_kwargs else []),
                           ensure_ascii=True,separators=(',',':')).encode()).hexdigest()
     cache=_owned_dir(Path(client.db).parent,'translation-specialist-cache')/(key+'.json')
     try:

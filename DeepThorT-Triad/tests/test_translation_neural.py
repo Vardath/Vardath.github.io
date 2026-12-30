@@ -146,6 +146,37 @@ else:
             result=subprocess.run([sys.executable,'-I','-c',code,str(Path(n.__file__).resolve()),root],capture_output=True,text=True,timeout=30)
         self.assertEqual(result.returncode,0,result.stderr)
 
+    def test_specialist_retries_on_source_evidence_with_same_loaded_model(self):
+        import types,sys
+        from contextlib import nullcontext
+        source='Nividy tavoahangy roa i Rabe.'
+        initial='Rabe bought two pots.'
+        corrected='Rabe bought two bottles.'
+        fake_torch=types.SimpleNamespace(inference_mode=nullcontext,bfloat16=object())
+        model=Mock();model.eval.return_value=model
+        fake_transformers=types.SimpleNamespace(AutoTokenizer=Mock(),AutoModelForCausalLM=Mock())
+        fake_transformers.AutoModelForCausalLM.from_pretrained.return_value=model
+        references=(('parallel','source phrase','target phrase','test corpus','1','revision','CC BY'),)
+        with patch.dict(sys.modules,{'torch':fake_torch,'transformers':fake_transformers}), patch.object(n,'available',return_value='mg'),patch.object(n,'verify',return_value='local'),patch.object(n,'_runtime'),patch.object(n.broad,'contextual_source_evidence',return_value=(('mg',),None)),patch.object(n,'contextual_reference_candidates',return_value=references),patch.object(n,'_infer_hymt',side_effect=[initial,corrected,source]) as infer:
+            receipt=n.translate_local('.', 'hymt3','English',source)
+            self.assertEqual(receipt['draft'],corrected)
+            self.assertEqual(receipt['source_evidence_retry']['initial_draft'],initial)
+            self.assertEqual(receipt['source_evidence_retry']['revised_issues'],[])
+            self.assertEqual(infer.call_args_list[1].kwargs['contextual'],references)
+            self.assertTrue(infer.call_args_list[1].kwargs['review'])
+            self.assertEqual(infer.call_args_list[2].kwargs,{})
+            fake_transformers.AutoModelForCausalLM.from_pretrained.assert_called_once()
+            with self.assertRaises(ValueError):
+                n.checked('hymt3',dict(receipt,source_evidence_retry=dict(receipt['source_evidence_retry'],revised_issues=['fake'])),'English',source)
+
+    def test_contextual_reference_is_quoted_source_evidence(self):
+        art={'entry_language':'ceb','source':'Wolff dictionary','revision':'1972','license':'public domain','glosses':['article wording']}
+        ex={'source':'source example','target':'target example','line':1,'archive':'en-ceb','revision':'rev','license':'CC BY'}
+        with patch('deepthort_local.translation_reference_classical.lookup',return_value=[art]),patch('deepthort_local.translation_reference_parallel.examples',return_value=[ex]):
+            candidates=n.contextual_reference_candidates('Moadto siya ugma.','ceb','en')
+        self.assertTrue(any(r[0]=='lexical' and r[2]=='article wording' for r in candidates))
+        self.assertTrue(any(r[0]=='parallel' and r[2]=='target example' for r in candidates))
+
     def test_direct_dictionary_candidates_are_advisory_exact_and_bounded(self):
         data=lambda word,translations,**kw: {'possible_senses':[{'forms':[word],'translations':translations}], 'source_pair':'afr-eng','revision':'0.2.2','source':'pinned','license':'GPL','reversed_evidence':False,**kw}
         rows={'bibliotekaris':data('bibliotekaris',['librarian']),
@@ -247,8 +278,8 @@ else:
         self.assertEqual(receipt['terminology_sha256'],n.terminology_identity((('aflaai','unload / drop off'),)))
 
     def test_swahili_lexical_hints_preserve_singular_and_plural(self):
-        self.assertEqual(n.specialist_terminology('Weka ufunguo mezani.','sw','en'),(('ufunguo','key'),('mezani','table (location)')))
-        self.assertEqual(n.specialist_terminology('Weka funguo zote mezani.','sw','en'),(('funguo','keys'),('mezani','table (location)')))
+        self.assertEqual(n.specialist_terminology('Weka ufunguo mezani.','sw','en'),(('ufunguo','key'),('mezani','table')))
+        self.assertEqual(n.specialist_terminology('Weka funguo zote mezani.','sw','en'),(('funguo','keys'),('mezani','table')))
         self.assertFalse(n.specialist_terminology('Neno "funguo" lina maana gani?','sw','en'))
         self.assertFalse(n.specialist_terminology('Fungua mlango.','sw','en'))
 

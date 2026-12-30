@@ -35,6 +35,14 @@ class LexicalEvidenceTests(unittest.TestCase):
         self.assertFalse(lexical_conflicts('Sy moet die pakkie by die kantoor aflaai en die brief afhaal.',
             'She must drop off the package at the office and collect the letter from there.','English',af))
 
+    def test_malagasy_source_bound_gender_name_and_container(self):
+        mg={'source_language':'mg'}
+        self.assertTrue(lexical_conflicts('Narary ny zanany.','His son was ill.','English',mg))
+        self.assertFalse(lexical_conflicts('Narary ny zanany.','Their child was ill.','English',mg))
+        self.assertFalse(lexical_conflicts('Narary ny zanany lahy.','Their son was ill.','English',mg))
+        self.assertTrue(lexical_conflicts('Nividy tavoahangy i Rabe.','Someone bought a pot.','English',mg))
+        self.assertFalse(lexical_conflicts('Nividy tavoahangy i Rabe.','Rabe bought a bottle.','English',mg))
+
     def test_swahili_keys_not_functions(self):
         sw={'source_language':'sw'}
         self.assertTrue(lexical_conflicts('Aliweka funguo tatu mezani.',

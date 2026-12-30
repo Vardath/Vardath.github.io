@@ -94,6 +94,56 @@ SOURCES["af-en@autshumato"]={**SOURCES["en-zu"],"bytes":107425713,"sha256":"46fa
     "Autshumato.BilingualCorpus(English-Afrikaans).v2.0/Autshumato.BilingualCorpus(English-Afrikaans).v2.0.af.txt"],
     "readme":"Autshumato.BilingualCorpus(English-Afrikaans).v2.0/README.Bilingual.English-Afrikaans.txt",
     "readme_language_marker":"English (en_ZA) & Afrikaans (af_ZA)","max_member_bytes":150000000}
+
+# Entire pinned English–Tok Pisin Open Bible Stories alignment. The text is
+# CC BY-SA 4.0; the separate Aquifer alignment is not included without its
+# own provenance audit. Religious-domain passages are advisory references.
+SOURCES["en-tpi@obs"]={"provider":"obs-brannan","bytes":359450,
+    "sha256":"f9822c7a5b263efe8c140db8edd9134d1abe4942179018de5d71b49ed444b598",
+    "raw_pairs":1110,"pairs":1110,"revision":"d3678f88e2299e1de64244c55c45f8a1754b4630",
+    "url":"https://huggingface.co/datasets/RickBrannan/tpi_eng_sentence_pairs/raw/d3678f88e2299e1de64244c55c45f8a1754b4630/en_tpi_dataset-2024-12-06.json",
+    "license":"CC BY-SA 4.0","license_url":"https://creativecommons.org/licenses/by-sa/4.0/",
+    "attribution":"Rick Brannan (alignment); Door43 World Missions Community (Tok Pisin translation); the original work by unfoldingWord is available from https://openbiblestories.org",
+    "documentation":"https://huggingface.co/datasets/RickBrannan/tpi_eng_sentence_pairs",
+    "source_license":"https://git.door43.org/door43-Catalog/tpi_obs/raw/branch/master/LICENSE.md",
+    "source_manifest":"https://git.door43.org/door43-Catalog/tpi_obs/raw/branch/master/manifest.yaml",
+    "domain":"biblical narrative","adaptation":"Source JSON retained verbatim; paired rows indexed for bounded, attributed contextual lookup."}
+
+# Original article links are retained for the full CC BY 2.5 news corpus.
+SOURCES["en-mg@globalvoices-cmu"]={"provider":"globalvoices-cmu","bytes":7624923,
+    "sha256":"0b8a8e706fbcd8e79c7dadbdaeaf85aed90dbee8295dbc13270f9dcd82b259e3",
+    "raw_pairs":101208,"pairs":99860,"documents":3125,
+    "revision":"12.06","url":"https://www.cs.cmu.edu/~ark/global-voices/corpus.xml.bz2",
+    "license":"CC BY 2.5","license_url":"https://creativecommons.org/licenses/by/2.5/",
+    "attribution":"Global Voices authors and translators (original article URLs retained); sentence alignment by Victor Chahuneau, Carnegie Mellon ARK",
+    "documentation":"https://www.cs.cmu.edu/~ark/global-voices/",
+    "domain":"news","adaptation":"Original article URLs and unit references retained; grouped sentences joined for contextual lookup; duplicate pairs excluded from index only."}
+
+# Publisher ISO 639-3 / script identifiers mapped to Cobble's reference codes.
+# Preserve original identifiers in every manifest and retrieval record.
+_PGV_CODES={"amh":"am","ara":"ar","aym":"ay","ben":"bn","bul":"bg","cat":"ca",
+    "ces":"cs","dan":"da","deu":"de","ell":"el","eng":"en","epo":"eo",
+    "fas":"fa","fil":"fil","fra":"fr","heb":"he","hin":"hi","hun":"hu",
+    "ind":"id","ita":"it","jpn":"ja","khm":"km","kor":"ko","mkd":"mk",
+    "mlg":"mg","mya":"my","nld":"nl","ori":"or","pol":"pl","por":"pt",
+    "rum":"ro","rus":"ru","spa":"es","sqi":"sq","srp":"sr","swa":"swh",
+    "swe":"sv","tur":"tr","urd":"ur","zhs":"zh","zht":"zh_Hant"}
+for _manifest in sorted(Path(__file__).parent.glob("translation_reference_pgv_manifest_*.json")):
+    _entries=json.loads(_manifest.read_text(encoding="utf-8"))
+    for _entry in _entries:
+        _publisher_pair=_entry["pair"]
+        _publisher_codes=_publisher_pair.split("-")
+        _codes=[_PGV_CODES[c] for c in _publisher_codes]
+        _key="-".join(_codes)+"@pgv"
+        if _key in SOURCES:raise ValueError("Duplicate PGV pair")
+        SOURCES[_key]={**_entry,"provider":"pgv","publisher_pair":_publisher_pair,
+            "publisher_codes":_publisher_codes,"languages":_codes,"revision":"2016-03-17",
+            "url":"https://nlp.ilsp.gr/pgv/archives/"+_publisher_pair+".zip",
+            "license":"CC BY 4.0","license_url":"https://creativecommons.org/licenses/by/4.0/",
+            "attribution":"Global Voices authors and translators; P. Prokopidis, V. Papavassiliou and S. Piperidis, ILSP, Parallel Global Voices (LREC 2016)",
+            "documentation":"https://nlp.ilsp.gr/pgv/","domain":"news",
+            "adaptation":"Original archive retained verbatim; duplicate, empty, and oversized units omitted from search index only. Original TMX unit ID and publisher alignment score retained."}
+
 # Distinct provider archives must not overwrite a previously verified pair.
 def _languages(pair):
     return SOURCES[pair].get("languages",pair.split("@")[0].split("-"))
@@ -177,8 +227,93 @@ def _tokens(text,lang):
     return {w for w in words if len(w)>=2 and (lang!="en" or w not in STOP_EN)}
 
 
+def _cmu_globalvoices_rows(source,spec):
+    import bz2
+    import xml.etree.ElementTree as ET
+    from urllib.parse import urlsplit
+    n=documents=0;seen=set()
+    with bz2.open(source,"rb") as stream:
+        for _,node in ET.iterparse(stream,events=("end",)):
+            if node.tag!="file":continue
+            documents+=1
+            meta=node.find("metadata")
+            urls=[meta.get("url_"+code,"") if meta is not None else "" for code in ("eng","mlg")]
+            if not all(urlsplit(url).scheme in {"http","https"} and urlsplit(url).netloc for url in urls):
+                raise ValueError("Missing original Global Voices attribution")
+            doc=node.get("id")
+            if not doc:raise ValueError("Missing Global Voices document ID")
+            for unit in node.findall("./data/unit"):
+                aligns=unit.findall("align")
+                if len(aligns)!=1 or not unit.get("sentence"):raise ValueError("Unexpected Global Voices alignment")
+                texts=aligns[0].findall("text")
+                values={t.get("langid"):" ".join("".join(v.itertext()).strip() for v in t.findall("s")).strip() for t in texts}
+                n+=1
+                if len(texts)!=2 or set(values)!={"eng","mlg"}:raise ValueError("Global Voices language alignment mismatch")
+                a,b=values["eng"],values["mlg"]
+                if not a or not b or max(len(a),len(b))>5000:raise ValueError("Empty or oversized Global Voices example")
+                key=hashlib.sha256(json.dumps([a,b],ensure_ascii=False).encode()).digest()
+                if key in seen:continue
+                seen.add(key)
+                yield n,a,b,doc,unit.get("sentence"),*urls
+            node.clear()
+    if (n,documents,len(seen))!=(spec["raw_pairs"],spec["documents"],spec["pairs"]):
+        raise ValueError("Global Voices source count mismatch")
+
+
+def _pgv_rows(source,spec):
+    import math
+    import xml.etree.ElementTree as ET
+    pair=spec["publisher_pair"];codes=spec["publisher_codes"];ns="{http://www.w3.org/XML/1998/namespace}"
+    files=["pgv/README-"+pair+".md","pgv/"+pair+".tmx"]
+    seen=set();ids=set();n=empty=oversize=0
+    with zipfile.ZipFile(source) as archive:
+        if len(archive.infolist())!=2 or set(archive.namelist())!=set(files):
+            raise ValueError("Unexpected PGV archive members")
+        if any(i.file_size>spec["max_member_bytes"] for i in archive.infolist()):
+            raise ValueError("Oversized PGV archive member")
+        notice=archive.read(files[0]).decode("utf-8")
+        match=re.search(r"Segment alignments: (\d+)",notice)
+        if "Creative Commons Attribution-Only" not in notice or not match or int(match.group(1))!=spec["raw_pairs"]:
+            raise ValueError("PGV license or source count mismatch")
+        with archive.open(files[1]) as stream:
+            for _,node in ET.iterparse(stream,events=("end",)):
+                if node.tag!="tu":continue
+                n+=1;uid=node.get("tuid")
+                if not uid or not uid.isdecimal() or uid in ids:raise ValueError("Invalid PGV unit ID")
+                ids.add(uid)
+                ts=node.findall("tuv")
+                values={v.get(ns+"lang"):"".join(v.find("seg").itertext()) for v in ts}
+                if len(ts)!=2 or set(values)!=set(codes):raise ValueError("PGV language alignment mismatch")
+                score=float(node.find("prop[@type='score']").text)
+                if not math.isfinite(score):raise ValueError("Invalid PGV alignment score")
+                a,b=(values[c] for c in codes)
+                node.clear()
+                if not a.strip() or not b.strip():empty+=1;continue
+                if max(len(a),len(b))>5000:oversize+=1;continue
+                key=hashlib.sha256(json.dumps([a,b],ensure_ascii=False).encode()).digest()
+                if key in seen:continue
+                seen.add(key);yield n,a,b,uid,score
+    if (n,len(seen),empty,oversize)!=(spec["raw_pairs"],spec["pairs"],spec["empty"],spec["oversize"]):
+        raise ValueError("PGV source count mismatch")
+
+
 def _read(pair,source):
     spec=SOURCES[pair]
+    if spec.get("provider")=="obs-brannan":
+        payload=json.loads(source.read_text(encoding="utf-8"))
+        if not isinstance(payload,dict) or set(payload)!={"translation"} or not isinstance(payload["translation"],list) or len(payload["translation"])!=spec["raw_pairs"]:
+            raise ValueError("Unexpected OBS alignment schema/count")
+        seen=set()
+        for n,row in enumerate(payload["translation"],1):
+            if not isinstance(row,dict) or set(row)!={"eng","tpi"}:raise ValueError("Unexpected OBS alignment row")
+            a,b=row["eng"],row["tpi"]
+            if not all(isinstance(x,str) and x.strip() and len(x)<=5000 for x in (a,b)):
+                raise ValueError("Empty or oversized OBS aligned text")
+            key=(a,b)
+            if key in seen:continue
+            seen.add(key);yield n,a,b
+        if len(seen)!=spec["pairs"]:raise ValueError("OBS unique count mismatch")
+        return
     from contextlib import ExitStack
     with ExitStack() as stack:
         if spec.get("provider")=="autshumato":
@@ -237,8 +372,17 @@ def build(pair, root=ROOT,reserve_bytes=0,progress=None):
                     PRIMARY KEY(side,t,id)) WITHOUT ROWID;""")
             db.execute("INSERT INTO meta VALUES (?)",(_metadata(pair),))
             langs=_languages(pair)
-            for n,a,b in _read(pair,source):
+            spec=SOURCES[pair]
+            is_cmu=spec.get("provider")=="globalvoices-cmu"
+            is_pgv=spec.get("provider")=="pgv"
+            if is_pgv:db.execute("CREATE TABLE alignment(id INTEGER PRIMARY KEY,unit TEXT NOT NULL,score REAL NOT NULL)")
+            if is_cmu:
+                db.execute("CREATE TABLE provenance(id INTEGER PRIMARY KEY,document TEXT NOT NULL,unit TEXT NOT NULL,a_url TEXT NOT NULL,b_url TEXT NOT NULL)")
+            rows=_cmu_globalvoices_rows(source,spec) if is_cmu else _pgv_rows(source,spec) if is_pgv else _read(pair,source)
+            for n,a,b,*provenance in rows:
                 db.execute("INSERT INTO example VALUES (?,?,?)",(n,a,b))
+                if is_cmu:db.execute("INSERT INTO provenance VALUES (?,?,?,?,?)",(n,*provenance))
+                if is_pgv:db.execute("INSERT INTO alignment VALUES (?,?,?)",(n,*provenance))
                 for side,txt in enumerate((a,b)):
                     db.executemany("INSERT INTO token VALUES (?,?,?)",((side,t,n) for t in _tokens(txt,langs[side])))
                 if n%10000==0:
@@ -277,6 +421,10 @@ def verify(pair,root=ROOT):
         n=db.execute("SELECT COUNT(*) FROM example").fetchone()[0]
         if n!=SOURCES[pair]["pairs"] or db.execute("PRAGMA quick_check").fetchone()[0]!="ok":
             raise ValueError("Corpus index integrity/count mismatch")
+        if SOURCES[pair].get("provider")=="pgv" and db.execute("SELECT COUNT(*) FROM alignment").fetchone()[0]!=n:
+            raise ValueError("PGV alignment provenance count mismatch")
+        if SOURCES[pair].get("provider")=="globalvoices-cmu" and db.execute("SELECT COUNT(*) FROM provenance").fetchone()[0]!=n:
+            raise ValueError("Global Voices attribution count mismatch")
         return {"pair":pair,"pairs":n,"raw_pairs":SOURCES[pair]["raw_pairs"],"source":SOURCES[pair]}
 
 
@@ -356,7 +504,7 @@ def _examples_from(pair,codes,source,root,limit):
             # The publisher warns automatic alignment may need cleanup.
             # Retain all source pairs on disk, but do not offer examples
             # with mismatching explicit numbers to translation reviewers.
-            if spec.get("provider")=="autshumato" and not _usable_publisher_example(a,b,source):continue
+            if spec.get("provider") in {"autshumato","obs-brannan","globalvoices-cmu","pgv"} and not _usable_publisher_example(a,b,source):continue
             t=_tokens(a,codes[0]);overlap=len(q&t)
             score=overlap/max(1,len(q|t))
             if overlap<2 or score<0.16 or len(a)+len(b)>400:continue
@@ -366,6 +514,15 @@ def _examples_from(pair,codes,source,root,limit):
         result=[]
         for _,_,n,a,b in ranked[:max(0,min(limit,5))]:
             record={"source":a,"target":b,"archive":pair,"line":n,"revision":spec["revision"],"license":spec["license"],"provider":spec.get("provider","Tatoeba/OPUS")}
+            if spec.get("domain"):record["domain"]=spec["domain"]
+            if spec.get("provider")=="pgv":
+                alignment=db.execute("SELECT unit,score FROM alignment WHERE id=?",(n,)).fetchone()
+                if not alignment:continue
+                record.update(publisher_pair=spec["publisher_pair"],unit=alignment[0],alignment_score=alignment[1])
+            if spec.get("provider")=="globalvoices-cmu":
+                provenance=db.execute("SELECT document,unit,a_url,b_url FROM provenance WHERE id=?",(n,)).fetchone()
+                if not provenance:continue
+                record.update(document=provenance[0],unit=provenance[1],source_url=provenance[2+side],target_url=provenance[3-side])
             group,group_line=_group(spec,n)
             if group:record.update(source_group=group,source_group_line=group_line)
             result.append(record)

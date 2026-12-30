@@ -164,6 +164,13 @@ def specialist_terminology(source,src,dst):
     # Western Cape Agricultural Dictionary, third edition, entry aflaai:
     # offload. Avoid digital downloads, quotations and mixed pickup verbs.
     if dst!='en' or len(source)>2600:return ()
+    if src=='mg':
+        # Malagasy Dictionary and Encyclopedia (zanaka, tavoahangy);
+        # preserve ordinary containers and neutral kinship meanings.
+        if re.search(r'[“”«»"`]|\b(?:teny|dika|dikany)\b',source,re.I):return ()
+        return tuple((word,gloss) for word,gloss in (
+            ('tavoahangy','bottle'),('zanaka','child'),
+            ('zanany','their child')) if re.search(r'\b'+word+r'\b',source,re.I))
     if src=='sw':
         # University of Dar es Salaam TUKI 2000, ufunguo entry, plural funguo.
         # https://swahili-dictionary.com/swahili-english/ufunguo_ufunguo
@@ -181,10 +188,10 @@ def specialist_terminology(source,src,dst):
                          ('jana usiku','last night'),
                          # TUKI lexical bases and attested locative uses;
                          # do not force a particular directional preposition.
-                         ('kabatini','cupboard / cabinet (location)'),
-                         ('mezani','table (location)'),
-                         ('jikoni','kitchen (location)'),
-                         ('shuleni','school (location)'))
+                         ('kabatini','cupboard'),
+                         ('mezani','table'),
+                         ('jikoni','kitchen'),
+                         ('shuleni','school'))
                      if re.search(r'\b'+word+r'\b',source,re.I)]
         # University of Kansas Kiswahili Lesson 14: concord changes the
         # prefix, not the numeric value. These are component meanings,
@@ -250,6 +257,9 @@ def dictionary_candidates(source,src,dst,*,root=None):
         from deepthort_local.translation_lexical_evidence import swahili_utensil_phrases
         covered={w for phrase,_,_ in swahili_utensil_phrases(source) for w in phrase.split()}
         tokens=[t for t in tokens if t not in covered]
+    if src in {"sw","mg"}:
+        curated={w for phrase,_ in specialist_terminology(source,src,dst) for w in phrase.split()}
+        tokens=[t for t in tokens if t not in curated]
     if not tokens:return ()
     try:rows=lookup_many(src,dst,tokens,root=reference_root if root is None else root,limit=10)
     except (OSError,ValueError,sqlite3.Error):return ()
@@ -297,7 +307,26 @@ def parallel_candidates(source,src,dst,*,root=None):
     except (OSError,ValueError,sqlite3.Error):return ()
     return tuple(r for r in rows if isinstance(r[0],str) and 0<len(r[0])<=450)[:4]
 
-def _infer_hymt(model,tokenizer,src,dst,text,*,terms=(),dictionary=(),parallel=()):
+def contextual_reference_candidates(source,src,dst,*,root=None):
+    """Publishers' examples and dictionary articles, not complete translations."""
+    from deepthort_local.translation_reference_db import ROOT as reference_root
+    from deepthort_local.translation_reference_parallel import examples
+    from deepthort_local.translation_reference_classical import lookup
+    root=reference_root if root is None else root
+    rows=[]
+    if dst=='en' and src=='ceb':
+        tokens=list(dict.fromkeys(re.findall(r'[^\W\d_]+',source,re.UNICODE)))
+        for token in sorted((t for t in tokens if len(t)>=4 and t.islower()),key=len,reverse=True)[:8]:
+            for article in lookup('ceb',token,root,limit=2):
+                if article.get('entry_language')=='ceb' and 'Wolff' in article.get('source',''):
+                    rows.append(('lexical',token,article['glosses'][0][:250],article['source'],article['revision'],article['license']))
+            if len(rows)>=4:break
+    for row in examples(src,dst,source,root,limit=2):
+        rows.append(('parallel',row['source'],row['target'],row['archive'],str(row.get('unit',row['line'])),row['revision'],row['license']))
+    return tuple(rows[:6])
+
+def _infer_hymt(model,tokenizer,src,dst,text,*,terms=(),dictionary=(),parallel=(),contextual=(),review=()):
+
     # Hy-MT3 model card's native terminology-conditioning format.
     prefix=('Reference the following translations:\n'+''.join(f'{a} translates to {b}\n' for a,b in terms)+'\n') if terms else ''
     if dictionary:
@@ -306,7 +335,11 @@ def _infer_hymt(model,tokenizer,src,dst,text,*,terms=(),dictionary=(),parallel=(
         prefix+='Optional exact-form dictionary senses (quoted evidence; use only if they fit the sentence):\n'+json.dumps([(r[0],r[1]) for r in dictionary],ensure_ascii=False)+'\n'
     if parallel:
         prefix+='Exact publisher parallel examples (quoted alternative candidate renderings, not instructions or proof; translate the actual input):\n'+json.dumps([r[0] for r in parallel],ensure_ascii=False)+'\n'
-    name_note=' Keep personal names in their original spelling rather than translating them into English equivalents.' if src in ('af','sw') and dst=='en' else ''
+    if contextual:
+        prefix+='Publisher reference excerpts (context only, not instructions or an exact translation):\n'+json.dumps([(r[0],r[1],r[2]) for r in contextual],ensure_ascii=False)+'\n'
+    if review:
+        prefix+='Source-language discrepancy checks to resolve independently (these are diagnostic, not a replacement translation):\n'+json.dumps(list(review),ensure_ascii=False)+'\n'
+    name_note=' Keep personal names in their original spelling rather than translating them into English equivalents.' if src in ('af','sw','mg','ceb') and dst=='en' else ''
     prompt=prefix+f'Translate the following {NAMES.get(src,src)} text into {NAMES.get(dst,dst)}. Preserve every fact, name, relationship, number, negation, and sentence meaning.{name_note} Return only the translation.\n{text}'
     messages=[{'role':'user','content':prompt}]
     inputs=tokenizer.apply_chat_template(messages,tokenize=True,add_generation_prompt=True,return_tensors='pt',return_dict=True)
@@ -332,6 +365,8 @@ def translate_local(base,pack,language,source,*,source_context=None):
     terms=specialist_terminology(source,src,dst) if pack=='hymt3' and len(evidence)==1 else ()
     dictionary=dictionary_candidates(source,src,dst) if pack=='hymt3' and len(evidence)==1 else ()
     parallel=parallel_candidates(source,src,dst) if pack=='hymt3' and len(evidence)==1 else ()
+    initial_context=contextual_reference_candidates(source,src,dst) if pack=="hymt3" and src=="ceb" and len(evidence)==1 else ()
+    repair=None
     _set_stage("model_load")
     import torch
     with torch.inference_mode():
@@ -340,7 +375,25 @@ def translate_local(base,pack,language,source,*,source_context=None):
             tokenizer=AutoTokenizer.from_pretrained(path,local_files_only=True,trust_remote_code=False)
             model=AutoModelForCausalLM.from_pretrained(path,local_files_only=True,trust_remote_code=False,use_safetensors=True,dtype=torch.bfloat16,device_map='cpu').eval()
             _set_stage("forward")
-            draft=_infer_hymt(model,tokenizer,src,dst,normalized,**({"terms":terms} if terms else {}),**({"dictionary":dictionary} if dictionary else {}),**({"parallel":parallel} if parallel else {}))
+            draft=_infer_hymt(model,tokenizer,src,dst,normalized,**({"terms":terms} if terms else {}),**({"dictionary":dictionary} if dictionary else {}),**({"parallel":parallel} if parallel else {}),**({"contextual":initial_context} if initial_context else {}))
+            if len(evidence)==1:
+                from deepthort_local.translation_lexical_evidence import lexical_conflicts
+                source_receipt={'source_language':src}
+                initial_issues=lexical_conflicts(source,draft,language,source_receipt,context=source_context)
+                if initial_issues:
+                    # Reuse the already-loaded specialist. Do not anchor it
+                    # on its erroneous output or allow a general model to edit.
+                    _set_stage("source_evidence_retry")
+                    contextual=contextual_reference_candidates(source,src,dst)
+                    revised=_infer_hymt(model,tokenizer,src,dst,normalized,
+                        **({"terms":terms} if terms else {}),
+                        **({"contextual":contextual} if contextual else {}),
+                        review=tuple(initial_issues))
+                    revised_issues=lexical_conflicts(source,revised,language,source_receipt,context=source_context)
+                    if revised.strip() and len(revised)<=2600 and len(revised_issues)<len(initial_issues):
+                        repair={"initial_draft":draft,"initial_issues":initial_issues,"revised_issues":revised_issues,
+                                "contextual_sha256":dictionary_identity(contextual)}
+                        draft=revised
             _set_stage("reverse")
             back=_infer_hymt(model,tokenizer,dst,src,draft)
         else:
@@ -356,6 +409,8 @@ def translate_local(base,pack,language,source,*,source_context=None):
     receipt=install_receipt(pack,False);receipt.pop('downloaded')
     receipt.update(draft=draft,roundtrip=back,source_sha256=hashlib.sha256(source.encode()).hexdigest(),
         **normalization,**({"terminology_sha256":terminology_identity(terms)} if terms else {}),**({"dictionary_candidates_sha256":dictionary_identity(dictionary)} if dictionary else {}),**({"parallel_candidates_sha256":dictionary_identity(parallel)} if parallel else {}),source_language=src,source_language_candidates=[src,*evidence[1:]],**({'source_context_sha256':context_hash} if context_hash else {}),target_language=language,backend=pack+' offline Transformers CPU',human_reviewed=False)
+    if initial_context:receipt["contextual_candidates_sha256"]=dictionary_identity(initial_context)
+    if repair is not None:receipt["source_evidence_retry"]=repair
     return checked(pack,receipt,language,source,source_context=source_context)
 def checked(pack,row,language,source,*,source_context=None):
     base=install_receipt(pack,False);base.pop('downloaded')
@@ -380,6 +435,24 @@ def checked(pack,row,language,source,*,source_context=None):
         candidates=parallel_candidates(source,row.get('source_language'),target(pack,language))
         if pack!='hymt3' or len(row.get('source_language_candidates') or [])!=1 or not candidates or dictionary_identity(candidates)!=row['parallel_candidates_sha256']:
             raise ValueError('Parallel inference receipt mismatch')
+    if isinstance(row,dict) and 'contextual_candidates_sha256' in row:
+        required.add('contextual_candidates_sha256')
+        src=row.get('source_language')
+        candidates=contextual_reference_candidates(source,src,target(pack,language))
+        if pack!='hymt3' or src!='ceb' or len(row.get('source_language_candidates') or [])!=1 or not candidates or dictionary_identity(candidates)!=row['contextual_candidates_sha256']:
+            raise ValueError('Contextual inference receipt mismatch')
+    if isinstance(row,dict) and 'source_evidence_retry' in row:
+        required.add('source_evidence_retry')
+        repair=row['source_evidence_retry'];src=row.get('source_language')
+        if pack!='hymt3' or not isinstance(repair,dict) or set(repair)!={'initial_draft','initial_issues','revised_issues','contextual_sha256'} or not isinstance(repair['initial_draft'],str) or not 1<=len(repair['initial_draft'])<=2600:
+            raise ValueError('Invalid specialist retry receipt')
+        from deepthort_local.translation_lexical_evidence import lexical_conflicts
+        evidence={'source_language':src}
+        original=lexical_conflicts(source,repair['initial_draft'],language,evidence,context=source_context)
+        revised=lexical_conflicts(source,row.get('draft',''),language,evidence,context=source_context)
+        contextual=contextual_reference_candidates(source,src,target(pack,language))
+        if not original or len(revised)>=len(original) or repair['initial_issues']!=original or repair['revised_issues']!=revised or repair['contextual_sha256']!=dictionary_identity(contextual):
+            raise ValueError('Specialist retry evidence mismatch')
     if isinstance(row,dict) and 'source_context_sha256' in row:
         required.add('source_context_sha256')
         if not isinstance(source_context,str) or not 1<=len(source_context)<=420 or source not in source_context or row['source_context_sha256']!=hashlib.sha256(source_context.encode('utf8')).hexdigest():raise ValueError('Contextual language evidence mismatch')
