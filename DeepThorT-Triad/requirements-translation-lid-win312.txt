@@ -1,0 +1,4 @@
+# CPython 3.12 Windows x64 wheel, independently verified PyPI SHA-256.
+fasttext-wheel==0.9.2 --hash=sha256:8a0cc9e92377d27835a71862c68782e70c9bbd2a666a1a51b2c8261fc9892470
+# Existing py3langid pin for consistent corroboration in both interpreters.
+py3langid==0.4.0 --hash=sha256:c25bd038147951ba3a89efe9ec12cc7d2116cb6f311ff8af84ade398a8bc0616

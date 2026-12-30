@@ -32,6 +32,10 @@ def intent(prompt):
         if re.fullmatch(r'(?:cobble[, ]+)?(?:please )?install (?:an? |the )?'+source+r'[ -](?:to[ -])?'+target+r' translation pack',raw):return pair
     return None
 
+LID_NOTICE=(' Includes the pinned offline GlotLID v4 language identifier (approximately 782 MB once, '
+            '2,581 language/script labels; Apache 2.0 plus notices). It identifies source languages, not translation accuracy. '
+            'Verified local files are reused; no source texts are transmitted.')
+
 def approval_text(pair):
     if pair==full_reference.PACK:return f"Install the full structured multilingual Wiktionary extracts and linked Tatoeba sentence corpus? About {full_reference.install_receipt(False)['bytes']/1e9:.2f} GB compressed sources plus much larger SQLite indexes. Import can take hours and resumes from saved batches. Varying language/field coverage; CC BY-SA / GFDL attribution retained. No translation text is sent online, no payment. Proceed?"
     if pair==reference.PACK:
@@ -53,19 +57,19 @@ def approval_text(pair):
         msg=f"Install optional {row['repo']}? Approximately {size/10**9:.2f} GB model download plus pinned CPU dependencies. Local inference only; telemetry disabled, no subscription. Official model: https://huggingface.co/{row['repo']}\nLicence: {row['license']}."
         if row['gated']:
             msg+="\nYou must personally accept Google's terms on the official page and authenticate to Hugging Face before downloading. Cobble will not accept terms on your behalf. Read https://gemma.ai/resources/terms/ and https://gemma.ai/resources/prohibited-use/. Use your own Hugging Face read access after accepting; see TRANSLATION_NEURAL.md for sign-in instructions."
-        return msg+'\nProceed with this exact optional installation?'
+        return msg+LID_NOTICE+'\nProceed with this exact optional installation?'
 
     if pair==grammar.PACK:return f"Install the pinned MIT English, German, Norwegian Bokmål, Ukrainian and Mandarin Chinese source-grammar models plus Apache-2.0 Japanese Janome (with MeCab-IPADIC notices), Spanish GPL-3.0, French LGPL-LR, and Portuguese CC BY-SA 4.0 source-grammar data? Official separate model data downloads retain their license and attribution files; no model weights are bundled with Cobble. Approximately {grammar.TOTAL_ARCHIVES//1_000_000+1} MB download and {grammar.TOTAL_BYTES//1_000_000+1} MB installed data. Includes approximately 4 MB of pinned Chinese tokenization and pronunciation dependencies plus 20 MB Japanese dictionary/tokenizer download. Uses the existing spaCy intelligence runtime locally; no source text uploaded. Advisory linguistic evidence, not a translation-quality guarantee. Manifest SHA-256: {grammar.MANIFEST_SHA256}. Proceed?"
-    if pair==indic.PACK:return f"Install the pinned MIT IndicTrans2 model pair and isolated dependencies? Approximately 450 MB of model data; hash-verified, local CPU translation, no customer text is sent online. Manifest SHA-256: {indic.MANIFEST_SHA256}. Proceed?"
+    if pair==indic.PACK:return f"Install the pinned MIT IndicTrans2 model pair and isolated dependencies? Approximately 450 MB of model data; hash-verified, local CPU translation, no customer text is sent online. Manifest SHA-256: {indic.MANIFEST_SHA256}."+LID_NOTICE+' Proceed?'
     if pair==broad.PACK:
-        return (f'Install the pinned MADLAD-400 multilingual translation model?\n\nPublisher: {broad.REPO}\nRevision: {broad.REVISION}\nData manifest SHA-256: {broad.MANIFEST_SHA256}\nLicense: {broad.LICENSE}\nApproximately 3 GB of verified model data will download once. Local CPU inference; no customer text is sent online, no new subscription or charge. Existing verified data is reused.\n\nProceed?')
+        return (f'Install the pinned MADLAD-400 multilingual translation model?\n\nPublisher: {broad.REPO}\nRevision: {broad.REVISION}\nData manifest SHA-256: {broad.MANIFEST_SHA256}\nLicense: {broad.LICENSE}\nApproximately 3 GB of verified model data will download once. Local CPU inference; no customer text is sent online, no new subscription or charge. Existing verified data is reused.'+LID_NOTICE+'\n\nProceed?')
     row=PACKS[pair]
     return (f"Install {row['source']} to {row['target']} translation pack?\n\n"
         f"Publisher archive: {row['url']}\nSHA-256: {row['archive_sha256']}\n"
         f"Data license: {row['license']}\n"
         f"Downloads the reviewed archive (under 320 MB) and pinned conversion packages; the converted pack is approximately {sum(f['bytes'] for f in row['files'].values())//1_000_000+1} MB. "
         "Uses Cobble's existing capped native runtime. No user text is uploaded, no new subscription or charge is required. "
-        "Existing valid packs are reused.\n\nProceed with this exact pack?")
+        "Existing valid packs are reused."+LID_NOTICE+"\n\nProceed with this exact pack?")
 
 class InstallHandle:
     def __init__(self):

@@ -1,0 +1,2 @@
+# Existing reviewed neural-runtime wheel; install only when NumPy is absent.
+numpy==2.2.6 --hash=sha256:c1f9540be57940698ed329904db803cf7a402f3fc200bfe599334c9bd84a40b2

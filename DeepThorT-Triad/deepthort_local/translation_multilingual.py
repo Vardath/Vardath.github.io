@@ -121,11 +121,21 @@ def devanagari_text(source):
     return bool(letters) and all('\u0900'<=c<='\u097f' or '\ua8e0'<=c<='\ua8ff' for c in letters)
 
 def source_evidence(source):
-    from deepthort_local.translation_specialist import detect_source
+    from deepthort_local.translation_specialist import detect_source,language_assessment
     if not isinstance(source,str) or not 1<=len(source)<=420 or GAP.search(source) or ANCIENT.search(source):return ()
     code=detect_source(source)
     code=ALIASES.get(code,code)
     if code in SOURCE_CODES:return (code,)
+    # A wide classifier must not be overruled by a narrow label set that
+    # cannot even represent the identified language (e.g. Cebuano or Pidgin).
+    # Mixed/invalid evidence cannot become a confident legacy family route.
+    state,_=language_assessment(source)
+    if state in ('identified','mixed','invalid'):return ()
+    if state=='uncertain':
+        from deepthort_local.translation_lid import rank as wide_rank
+        try:wide=wide_rank(source)
+        except (ImportError,OSError,ValueError,RuntimeError,TypeError):return ()
+    else:wide=None
     # A shared script/close vocabulary may make the exact language
     # indeterminate even though translation is possible. Preserve both
     # plausible labels in the receipt instead of inventing certainty.
@@ -145,6 +155,10 @@ def source_evidence(source):
         candidates=tuple(ALIASES.get(row[0],row[0]) for row in rows[:count])
         if len(set(candidates))!=count or any(c not in SOURCE_CODES for c in candidates):continue
         if not any(set(candidates)<=family for family in families):continue
+        if wide is not None:
+            if not wide or ALIASES.get(wide[0][0],wide[0][0]) not in candidates:continue
+            covered=sum(score for label,score in wide if ALIASES.get(label,label) in candidates)
+            if covered<.80:continue
         if count==4 and (set(candidates)!=INDIC_NEIGHBOURS or not devanagari_text(source)):continue
         if set(candidates)=={'zh','wuu'}:
             # Han writing can be shared by multiple Chinese varieties. Do not
@@ -171,7 +185,9 @@ def contextual_source_evidence(source,context=None):
         or not 1<=len(context)<=420 or source not in context or GAP.search(source) or ANCIENT.search(source)
         or sum(c.isalpha() for c in source)<5 or sum(c.isalpha() for c in context)<30):return (),None
     from py3langid import rank
-    from deepthort_local.translation_specialist import detect_source
+    from deepthort_local.translation_specialist import detect_source,language_assessment
+    if language_assessment(source)[0] in ('identified','mixed','invalid','uncertain'):return (),None
+    if language_assessment(context)[0] in ('mixed','invalid','uncertain'):return (),None
     parts=[part.strip() for part in context.splitlines() if sum(c.isalpha() for c in part)>=10]
     if len(parts)<2 or len(set(parts))<2:return (),None
     rows=rank(context)

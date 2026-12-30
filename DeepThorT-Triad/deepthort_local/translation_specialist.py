@@ -140,33 +140,38 @@ def install_local(archive,base,pair):
         staged.rename(dest)
     return verify(base,pair)
 
-def detect_source(source):
-    """Offline, unrestricted language evidence. Abstain on ambiguous/mixed data.
+def _legacy_confident(text):
+    """Original unrestricted narrow classifier, retained for corroboration."""
+    try:
+        from py3langid import rank
+    except ImportError:return None
+    import math
+    results=rank(text)
+    if len(results)<2:return None
+    canonical=lambda code:'no' if code in ('no','nb','nn','nob','nno') else code
+    code=canonical(results[0][0])
+    other=next((score for label,score in results[1:] if canonical(label)!=code),None)
+    if other is None:return None
+    margin=results[0][1]-other
+    if not math.isfinite(margin) or margin<20:return None
+    return code if re.fullmatch(r'[a-z]{2,3}',code) and code!='zxx' else None
 
-    Raw likelihood separation is a conservative screening threshold, not a
-    calibrated probability. Never constrain the classifier to installed packs.
-    """
+def language_assessment(source):
+    from deepthort_local.translation_lid import assess
+    if not isinstance(source,str) or not 1<=len(source)<=420 or sum(c.isalpha() for c in source)<20:return 'too_short',None
+    return assess(source,_legacy_confident)
+
+def detect_source(source):
+    """Use wider offline evidence when installed; abstain on mixed language."""
     if not isinstance(source,str) or not 1<=len(source)<=420:return None
     if sum(c.isalpha() for c in source)<20:return None
-    from py3langid import rank
-    import math
-    def confident(text):
-        results=rank(text)
-        if len(results)<2:return None
-        # The exact Norwegian pack supports both written standards. Collapse
-        # only those labels before measuring separation from other languages.
-        canonical=lambda code:'no' if code in ('no','nb','nn','nob','nno') else code
-        code=canonical(results[0][0])
-        other=next((score for label,score in results[1:] if canonical(label)!=code),None)
-        if other is None:return None
-        margin=results[0][1]-other
-        if not math.isfinite(margin) or margin<20:return None
-        return code if re.fullmatch(r'[a-z]{2,3}',code) and code!='zxx' else None
-    code=confident(source)
+    state,code=language_assessment(source)
+    if state!='unavailable':return code if state=='identified' else None
+    code=_legacy_confident(source)
     if code is None:return None
     for part in re.split(r'[.!?]+\s+|\n+',source):
         if sum(c.isalpha() for c in part)>=20:
-            alternate=confident(part)
+            alternate=_legacy_confident(part)
             if alternate and alternate!=code:return None
     return code
 
@@ -174,7 +179,8 @@ def detect_source_for_app(source):
     """Use the same pinned private runtime as the specialist, not host Python."""
     import subprocess
     try:
-        if version('py3langid')==MANIFEST['runtime']['py3langid']:
+        from deepthort_local.translation_lid import runtime_ready
+        if runtime_ready() or version('py3langid')==MANIFEST['runtime']['py3langid']:
             return detect_source(source)
     except (PackageNotFoundError,ImportError,OSError,ValueError):pass
     from deepthort_local.triad_profiles import runtime_path

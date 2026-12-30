@@ -16,6 +16,7 @@ from deepthort_local import translation_multilingual as broad
 from deepthort_local import translation_indic as indic
 from deepthort_local import translation_modern_morphology as grammar
 from deepthort_local import translation_neural as neural
+from deepthort_local import translation_lid as lid
 from deepthort_local import translation_reference_db as reference
 from deepthort_local import translation_reference_full as full_reference
 from deepthort_local import translation_reference_editions as reference_editions
@@ -78,6 +79,50 @@ def report_stage(stage):
     print('COBBLE_PACK_STAGE '+stage,flush=True)
 
 
+def ensure_language_identifier(runtime):
+    """Install the fixed language identifier once, without replacing models."""
+    from deepthort_local.disk_gate import require_storage
+    from deepthort_local.source_security import linked
+    base=root_default();base.mkdir(parents=True,exist_ok=True)
+    if linked(base) or linked(base.parent):raise ValueError('Unsafe language identifier root')
+    reserve=require_storage(base,install=True,app_root=ROOT,temp=base)['reserve_bytes']
+    desktop=ROOT/'runtime'/'desktop-python'/'python.exe'
+    interpreters=[runtime]+([desktop] if desktop.is_file() and desktop!=runtime else [])
+    missing=[]
+    for python in interpreters:
+        check=subprocess.run([str(python),'-c','from deepthort_local.translation_lid import runtime_ready; assert runtime_ready()'],cwd=ROOT,capture_output=True,text=True)
+        if check.returncode:missing.append(python)
+    if missing:
+        report_stage('pinned_dependencies')
+        lock=str(ROOT/'requirements-translation-lid-win312.txt')
+        numpy_lock=str(ROOT/'requirements-translation-lid-numpy-win312.txt')
+        with tempfile.TemporaryDirectory(prefix='cobble-language-identifier-wheel-') as wheels:
+            download=lambda lock:subprocess.run([str(runtime),'-m','pip','--isolated','download','--only-binary=:all:','--require-hashes','--no-deps','--no-input','--index-url','https://pypi.org/simple','--dest',wheels,'-r',lock],cwd=ROOT,check=True)
+            install=lambda python,lock:subprocess.run([str(python),'-m','pip','--isolated','install','--only-binary=:all:','--require-hashes','--no-deps','--no-input','--no-index','--find-links',wheels,'-r',lock],cwd=ROOT,check=True)
+            download(lock)
+            numpy_downloaded=False
+            for python in missing:
+                # Keep any compatible existing NumPy, rather than replacing
+                # shared libraries. Missing desktop NumPy uses the reviewed pin.
+                check=subprocess.run([str(python),'-c',"from importlib.metadata import distributions; print(next((d.version for d in distributions() if (d.metadata.get('Name') or '').lower() == 'numpy'), 'missing'))"],cwd=ROOT,capture_output=True,text=True,check=True)
+                observed=check.stdout.strip()
+                if observed=='missing':
+                    if not numpy_downloaded:download(numpy_lock);numpy_downloaded=True
+                    install(python,numpy_lock)
+                elif not observed.split('.')[0].isdigit() or int(observed.split('.')[0])<2:
+                    raise ValueError('Existing NumPy is incompatible with the pinned identifier; retained unchanged')
+                install(python,lock)
+    report_stage('publisher_model_data')
+    lid.acquire(base,reserve_bytes=reserve)
+    # Actual native inference smoke through the same interpreters that use
+    # the identifier; this is not translation-quality acceptance.
+    for python in interpreters:
+        subprocess.run([str(python),'-c','from deepthort_local.translation_lid import verify_runtime,root_default; verify_runtime(root_default())'],cwd=ROOT,check=True)
+
+def _uses_language_identifier(pair):
+    return pair in (*PACKS,broad.PACK,indic.PACK,*neural.PACKS)
+
+
 def install(pair):
     from deepthort_local.triad_job import verify_root_cap
     from deepthort_local.triad_profiles import runtime_path
@@ -100,6 +145,10 @@ def install(pair):
     report_stage('installation_lock')
     with installation_guard(ROOT):
         report_stage('existing_pack_verification')
+        if _uses_language_identifier(pair):
+            # Verify the identifier separately before returning a cached pack.
+            ready=subprocess.run([str(runtime),'-I',str(__file__),'--verify-language-identifier'],cwd=ROOT,capture_output=True,text=True)
+            if ready.returncode:ensure_language_identifier(runtime)
         verified=subprocess.run([str(runtime),'-I',str(__file__),'--verify',pair],cwd=ROOT,capture_output=True,text=True)
         if verified.returncode==0:
             return receipt(False)
@@ -250,10 +299,21 @@ def install(pair):
     return receipt(True)
 
 def main():
+    if len(sys.argv)==2 and sys.argv[1]=='--verify-language-identifier':
+        from deepthort_local.triad_job import verify_root_cap
+        verify_root_cap(include_cpu=True)
+        lid.verify_runtime(root_default())
+        desktop=ROOT/'runtime'/'desktop-python'/'python.exe'
+        if desktop.is_file():
+            subprocess.run([str(desktop),'-c','from deepthort_local.translation_lid import runtime_ready; assert runtime_ready()'],cwd=ROOT,check=True)
+        return
     if len(sys.argv)==3 and sys.argv[1]=='--verify':
         from deepthort_local.triad_job import verify_root_cap
         from deepthort_local.translation_specialist import verify
         verify_root_cap(include_cpu=True)
+        if _uses_language_identifier(sys.argv[2]):
+            lid.verify(root_default())
+            if not lid.runtime_ready():raise ValueError('Pinned language identifier missing')
         if sys.argv[2]==full_reference.PACK:
             full_reference.verify();reference_redirects.verify();reference_editions.verify_all();reference_tatoeba.verify();reference_geonames.verify();reference_lexemes.verify()
         elif sys.argv[2]==reference.PACK:
