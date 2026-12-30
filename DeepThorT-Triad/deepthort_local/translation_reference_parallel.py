@@ -382,7 +382,8 @@ def translation_hint(source_code,target_code,source,root=ROOT,max_chars=650):
     from .translation_reference_tatoeba import examples as complete_examples
     from .translation_reference_alt import examples as alt_examples, _tokens as alt_tokens, code as alt_code
     from .translation_reference_talpco import examples as tal_examples, tokens as tal_tokens, code as tal_code
-    rows=complete_examples(source_code,target_code,source,root)+examples(source_code,target_code,source,root)+alt_examples(source_code,target_code,source,root)+tal_examples(source_code,target_code,source,root)
+    from .translation_reference_salt import examples as salt_examples
+    rows=complete_examples(source_code,target_code,source,root)+examples(source_code,target_code,source,root)+alt_examples(source_code,target_code,source,root)+tal_examples(source_code,target_code,source,root)+salt_examples(source_code,target_code,source,root)
     query=_tokens(source[:1200],source_code)
     unique={}
     for row in rows:

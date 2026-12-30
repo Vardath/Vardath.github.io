@@ -1684,5 +1684,71 @@
     "license": "CC BY 4.0",
     "repo": "matbahasa/TALPCo",
     "revision": "eb4746249830e2c0a8b192a464a74616da3e0453"
+  },
+  "sunbird-salt-v1.2": {
+    "attribution": "Sunbird AI; Makerere University; SALT contributors. Machine Translation For African Languages: Community Creation Of Datasets And Models In Uganda.",
+    "counts": {
+      "v1.2/salt-dev-v1.2.jsonl": 500,
+      "v1.2/salt-test-v1.2.jsonl": 500,
+      "v1.2/salt-train-v1.2.jsonl": 23947
+    },
+    "documentation": "https://github.com/SunbirdAI/salt-data-archive",
+    "expected_empty_cells": 1,
+    "files": {
+      "LICENSE.md": {
+        "bytes": 20131,
+        "sha256": "7abe19ec9bb73b36141b999b861d24ad855e808bafe0f81e84cce28556f6c297"
+      },
+      "README.md": {
+        "bytes": 1420,
+        "sha256": "758314add73feadbb84ea0bd0daa28f748b0ab996e82f84cc7fb0df8746da79b"
+      },
+      "v1.2/salt-dev-v1.2.jsonl": {
+        "bytes": 212967,
+        "sha256": "578711908d896d2e8ef13ca888ee6889b5b19e323a8d8afef428af1cfea095f2"
+      },
+      "v1.2/salt-test-v1.2.jsonl": {
+        "bytes": 217596,
+        "sha256": "e6b1b83d058ebcee8c84f2ac38f001ce2d1a043efde37b8637848f2e1989dad7"
+      },
+      "v1.2/salt-train-v1.2.jsonl": {
+        "bytes": 10345911,
+        "sha256": "f43df9c2e89589d1f03f617b3edc253106217a4807b14e23ced24da3405210f2"
+      }
+    },
+    "format": "salt-parallel",
+    "language": "mul",
+    "license": "CC BY-SA 4.0",
+    "license_url": "https://creativecommons.org/licenses/by-sa/4.0/",
+    "repo": "SunbirdAI/salt-data-archive",
+    "revision": "a58f054ee111500bb52bd7b033ecb07d1a79f12c"
+  },
+  "myanmar-open-wordnet": {
+    "attribution": "Myanmar Open Wordnet contributors",
+    "counts": {
+      "mow-0.1.3-mya_20171005165336.tab": 1198
+    },
+    "files": {
+      "mow-0.1.3-mya_20171005165336.tab": {
+        "bytes": 62541,
+        "sha256": "07a09e4e4b7d8e6b63aedb506d3bd4be8a39efe76392a94118ad11806816deb7"
+      },
+      "README.md": {
+        "bytes": 900,
+        "sha256": "628b58e72dc6588f67d49fdac4fb5946b11be8c5e6404f4eef9dceb648946cc6"
+      },
+      "License.md": {
+        "bytes": 18651,
+        "sha256": "fd3a263fe19ed8faa9068b43abaebafc02c77897b0c6fc09abc04bb592e5f16e"
+      }
+    },
+    "documentation": "https://github.com/myanmaropenwordnet/mow",
+    "format": "mow-semantic",
+    "language": "my",
+    "license": "CC BY 4.0",
+    "license_url": "https://creativecommons.org/licenses/by/4.0/",
+    "repo": "myanmaropenwordnet/mow",
+    "revision": "0c5e2d3cce95ba370a031f3a4c759de34c31478a",
+    "expected_source_rows": 1476
   }
 }

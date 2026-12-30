@@ -742,6 +742,8 @@ def reference_question(question, root=ROOT, max_chars=4500):
     if category in {"senses","synonyms","forms"}:
         from .translation_reference_african_wordnet import hint as african_wordnet_hint
         wd+=african_wordnet_hint(language,term,root,max_chars=max(0,min(1400,max_chars//2-len(wd))),category=category)
+        from .translation_reference_mow import hint as mow_hint
+        wd+=mow_hint(language,term,root,max_chars=max(0,min(1400,max_chars//2-len(wd))),category=category)
     if category in {"senses","sounds"}:
         from .translation_reference_sinitic import hint as sinitic_hint
         wd+=sinitic_hint(language,term,root,max_chars=max(0,min(1400,max_chars//2-len(wd))),category=category)

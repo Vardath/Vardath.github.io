@@ -106,6 +106,12 @@ def _entries(path,fmt,lang):
     elif fmt=="sadilar-morph":
         from .translation_reference_sadilar_morph import entries
         yield from entries(path)
+    elif fmt=="mow-semantic":
+        from .translation_reference_mow import entries
+        yield from entries(path)
+    elif fmt=="salt-parallel":
+        from .translation_reference_salt import entries
+        yield from entries(path)
     elif fmt=="talpco":
         from .translation_reference_talpco import entries
         yield from entries(path)
@@ -311,6 +317,12 @@ def verify(name,root=ROOT):
         if spec["format"] in {"alt-parallel","talpco"}:
             result["usable_rows"]=dict(db.execute("SELECT json_extract(gloss,'$.language'),SUM(json_extract(gloss,'$.usable')) FROM entries GROUP BY 1"))
             if spec.get("expected_usable_rows",result["usable_rows"])!=result["usable_rows"]:raise ValueError("Parallel usable source row count mismatch")
+        if spec["format"]=="mow-semantic":
+            result["source_rows"]=db.execute("SELECT SUM(json_extract(gloss,'$.source_rows')) FROM entries").fetchone()[0]
+            if result["source_rows"]!=spec["expected_source_rows"]:raise ValueError("MOW source row count mismatch")
+        if spec["format"]=="salt-parallel":
+            result["empty_cells"]=db.execute("SELECT SUM(j.value=0) FROM entries,json_each(entries.gloss,'$.usable') j").fetchone()[0]
+            if result["empty_cells"]!=spec["expected_empty_cells"]:raise ValueError("SALT empty cell audit mismatch")
         if spec["format"]=="talpco":
             result["annotation_gaps"]={k:db.execute("SELECT SUM(COALESCE(json_extract(gloss,?),0)) FROM entries",("$.annotations."+k,)).fetchone()[0] for k in ("pronoun_malformed_json","pronoun_text_mismatch")}
             if spec.get("expected_annotation_gaps",result["annotation_gaps"])!=result["annotation_gaps"]:raise ValueError("TALPCo annotation gap count mismatch")
@@ -396,7 +408,7 @@ def lookup(language,term,root=ROOT,limit=6):
         except ValueError:return []
     cap=max(1,min(20,limit));by_source=[]
     for name,spec in sources().items():
-        if spec["format"] in {"pali-grammar","aes-context","mtaac-archive","vedaweb-context","oshb-context","oshb-lexicon","hellwig-rigveda","historical-asv","historical-griffith","historical-muller","pali-dhammapada-root","cedict","canto","canto-readings","african-wordnet","alt-parallel","talpco","sadilar-morph"}:continue # separate contextual/grammatical evidence
+        if spec["format"] in {"pali-grammar","aes-context","mtaac-archive","vedaweb-context","oshb-context","oshb-lexicon","hellwig-rigveda","historical-asv","historical-griffith","historical-muller","pali-dhammapada-root","cedict","canto","canto-readings","african-wordnet","alt-parallel","talpco","sadilar-morph","salt-parallel","mow-semantic"}:continue # separate contextual/grammatical evidence
         if code!=spec["language"] and not (spec["language"]=="he-arc" and code in {"he","arc"}):continue
         db=_open(name,root)
         if db is None:continue

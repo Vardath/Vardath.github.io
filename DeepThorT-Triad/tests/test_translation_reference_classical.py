@@ -417,4 +417,45 @@ class ClassicalReferenceTests(unittest.TestCase):
         self.assertFalse(t.examples("en","th","The teacher reads a blue book.",self.root))
         self.assertFalse(c.lookup("mul","en:teacher",self.root))
 
+    def test_salt_full_partitions_and_translation_hints(self):
+        import json
+        from deepthort_local import translation_reference_salt as salt
+        name=salt.NAME
+        self.make(name,"mul","salt-parallel","placeholder",3)
+        base=c._dir(name,self.root);(base/"data").unlink()
+        def row(english,luganda):
+            return {"text":{"eng":english,"lug":luganda,"ach":"Atye ki peko.","lgg":"Ma vu azo.","teo":"Aja eong.","nyn":"Niinye."}}
+        files={};counts={}
+        for split,records in {"train":[row("I have a high fever today.","Nina omusujja."),row("I have a high fever tomorrow.","")],
+                              "dev":[row("I have a high fever now.","Dev answer.")],
+                              "test":[row("I have a high fever this morning.","Test answer.")]}.items():
+            filename="salt-"+split+"-v1.2.jsonl"
+            data="".join(json.dumps(r)+"\n" for r in records).encode()
+            (base/filename).write_bytes(data)
+            files[filename]={"bytes":len(data),"sha256":hashlib.sha256(data).hexdigest()}
+            counts[filename]=len(records)
+        self.spec[name].update(files=files,counts=counts,license="CC BY-SA 4.0",expected_empty_cells=1)
+        result=c.build(name,self.root,0)
+        self.assertEqual((result["entries"],result["empty_cells"]),(4,1))
+        rows=salt.examples("en","lg","I have a high fever and nausea.",self.root)
+        self.assertEqual([r["target"] for r in rows],["Nina omusujja."])
+        self.assertTrue(all(r["source_group"]=="train" for r in rows))
+        self.assertEqual(salt.examples("en","lg","I have a high fever today.",self.root),[])
+        self.assertEqual(c.lookup("en","fever",self.root),[]) # not a bilingual dictionary
+
+    def test_mow_exact_and_context_semantic_groups(self):
+        from deepthort_local import translation_reference_mow as mow
+        raw="## MOW 0.1.3\tmya\tCC BY 4.0\n00007846-n\tmya:lemma\tလူ\n00007846-n\tmya:lemma\tပုဂ္ဂိုလ်\n00007846-n\tmya:lemma\tလူ\n00007847-n\tmya:lemma\tလူ\n"
+        self.make(mow.NAME,"my","mow-semantic",raw,2)
+        self.spec[mow.NAME]["expected_source_rows"]=4
+        result=c.build(mow.NAME,self.root,0)
+        self.assertEqual((result["entries"],result["forms"],result["source_rows"]),(2,3,4))
+        rows=mow.lookup("my","လူ",self.root)
+        self.assertEqual(rows[0]["members"],["လူ","ပုဂ္ဂိုလ်"])
+        self.assertEqual(rows[0]["source_lines"],[2,3,4])
+        self.assertEqual(len(rows),2)
+        self.assertEqual(mow.lookup("en","လူ",self.root),[])
+        self.assertIn("substring candidate",mow.hint("my","လူများ",self.root,substring=True))
+        self.assertEqual(c.lookup("my","လူ",self.root),[]) # not bilingual lexical glosses
+
 if __name__=="__main__":unittest.main()
