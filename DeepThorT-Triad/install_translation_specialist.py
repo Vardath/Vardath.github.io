@@ -24,6 +24,8 @@ from deepthort_local import translation_reference_geonames as reference_geonames
 from deepthort_local import translation_reference_lexemes as reference_lexemes
 from deepthort_local import translation_reference_grambank as reference_grambank
 from deepthort_local import translation_reference_cldf as reference_cldf
+from deepthort_local import translation_reference_freedict as reference_freedict
+from deepthort_local import translation_reference_cldr as reference_cldr
 from deepthort_local import translation_reference_classical as reference_classical
 from deepthort_local import translation_reference_redirects as reference_redirects
 from deepthort_local import translation_reference_grammar as reference_grammar
@@ -118,7 +120,9 @@ def install(pair):
             syntax_remaining=sum(v['bytes']*3 for k,v in reference_syntax.SOURCES.items() if not (base/('ud-'+k+'.sqlite')).is_file())
             comparative_remaining=sum(sum(x['bytes'] for x in v['files'].values())*9 for k,v in reference_cldf.sources().items() if not (reference_cldf._dir(k,base)/'reference.sqlite').is_file())
             classical_remaining=sum(sum(x['bytes'] for x in v['files'].values())*5 for k,v in reference_classical.sources().items() if not (reference_classical._dir(k,base)/'reference.sqlite').is_file())
-            if shutil.disk_usage(base).free<reserve+remaining+syntax_remaining+comparative_remaining+classical_remaining+2500*1024**2:raise ValueError('Insufficient space for reference data and index')
+            freedict_remaining=sum(v["bytes"]*12 for k,v in reference_freedict.sources().items() if not reference_freedict._paths(base,k)[1].is_file())
+            cldr_remaining=0 if reference_cldr.ready(base) else sum(v["bytes"]*15 for v in reference_cldr.MANIFEST.values())
+            if shutil.disk_usage(base).free<reserve+remaining+syntax_remaining+comparative_remaining+classical_remaining+freedict_remaining+cldr_remaining+2500*1024**2:raise ValueError('Insufficient space for reference data and index')
             report_stage('publisher_model_data')
             subprocess.run([str(runtime),'-I',str(__file__),'--reference-data',str(reserve)],cwd=ROOT,check=True)
             report_stage('completed')
@@ -198,7 +202,7 @@ def main():
         if sys.argv[2]==full_reference.PACK:
             full_reference.verify();reference_redirects.verify();reference_editions.verify_all();reference_tatoeba.verify();reference_geonames.verify();reference_lexemes.verify()
         elif sys.argv[2]==reference.PACK:
-            reference.verify_all();reference_grammar.verify();reference_grambank.verify();reference_cldf.verify_all();reference_classical.verify_all();reference_syntax.verify_all();reference_parallel.verify_all();reference_thesaurus.verify();reference_scripts.verify();reference_phonology.verify()
+            reference.verify_all();reference_freedict.verify_all();reference_cldr.verify();reference_grammar.verify();reference_grambank.verify();reference_cldf.verify_all();reference_classical.verify_all();reference_syntax.verify_all();reference_parallel.verify_all();reference_thesaurus.verify();reference_scripts.verify();reference_phonology.verify()
         elif sys.argv[2] in neural.PACKS:
             neural.private_environment();neural.verify(root_default(),sys.argv[2]);neural._runtime(root_default())
         elif sys.argv[2]==broad.PACK:broad.verify(root_default())
@@ -226,7 +230,7 @@ def main():
         verify_root_cap(include_cpu=True)
         reserve=int(sys.argv[2]) if len(sys.argv)==3 else 1024**3
         if reserve<0:raise ValueError("Invalid reserve")
-        reference.acquire_all();reference_grammar.build(reference_grammar.acquire());reference_grambank.install();reference_cldf.install_all(reserve_bytes=reserve,progress=lambda name,n:print("REFERENCE_CLDF_FORMS_SCANNED "+name+" "+str(n),flush=True));reference_classical.install_all(reserve_bytes=reserve,progress=lambda name,n:print("REFERENCE_CLASSICAL_ENTRIES_SCANNED "+name+" "+str(n),flush=True));reference_syntax.install_all(reserve_bytes=reserve,progress=lambda name,n:print("REFERENCE_UD_TOKENS_SCANNED "+name+" "+str(n),flush=True));reference_parallel.install_all();reference_thesaurus.build(reference_thesaurus.acquire());reference_scripts.build(reference_scripts.acquire());reference_phonology.build(reference_phonology.acquire());return
+        reference.acquire_all();reference_freedict.install_all(reserve_bytes=reserve,progress=lambda name,n:print("REFERENCE_FREEDICT_ENTRIES_SCANNED "+name+" "+str(n),flush=True));reference_cldr.install(reserve_bytes=reserve,progress=lambda n:print("REFERENCE_CLDR_FILES_SCANNED "+str(n),flush=True));reference_grammar.build(reference_grammar.acquire());reference_grambank.install();reference_cldf.install_all(reserve_bytes=reserve,progress=lambda name,n:print("REFERENCE_CLDF_FORMS_SCANNED "+name+" "+str(n),flush=True));reference_classical.install_all(reserve_bytes=reserve,progress=lambda name,n:print("REFERENCE_CLASSICAL_ENTRIES_SCANNED "+name+" "+str(n),flush=True));reference_syntax.install_all(reserve_bytes=reserve,progress=lambda name,n:print("REFERENCE_UD_TOKENS_SCANNED "+name+" "+str(n),flush=True));reference_parallel.install_all();reference_thesaurus.build(reference_thesaurus.acquire());reference_scripts.build(reference_scripts.acquire());reference_phonology.build(reference_phonology.acquire());return
     if len(sys.argv)==3 and sys.argv[1]=='--neural-data' and sys.argv[2] in neural.PACKS:
         from deepthort_local.triad_job import verify_root_cap
         verify_root_cap(include_cpu=True)

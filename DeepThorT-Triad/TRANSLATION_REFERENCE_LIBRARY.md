@@ -36,7 +36,7 @@ and retain attribution and applicable share-alike obligations. See
 
 ## Installation and operation
 
-The normal **Install AI** setup includes the starter library and full structured archive, with their download/storage requirements visible in the setup approval. To install or retry the starter alone, explicitly request **Install translation reference library** from ordinary Cobble chat. To retry the full archive separately, request **Install full translation reference library**. The approved install uses the existing resource-capped child process.
+The normal **Install AI** setup installs both offline reference data stages: the complete structured dictionary archives and the broader grammar, lexical, phonology, historical-script, geographical-name and parallel-text collections. The storage and download requirements are visible in the setup approval. Both stages must verify before setup is marked complete. To retry the broad reference stage separately, request **Install translation reference library** from ordinary Cobble chat; to retry the full structured archives, request **Install full translation reference library**. The approved install uses the existing resource-capped child process.
 No extra model stays resident. It downloads fixed public source packs, checks
 the exact source byte length and immutable Git blob identity or SHA-256, then
 builds separate local SQLite indexes. It retains verified source downloads and
@@ -76,11 +76,11 @@ coverage or accuracy claim is justified; undeciphered scripts stay uncertain.
 
 ### Extended references
 
-The starter installer additionally obtains the pinned [World Atlas of Language Structures](https://wals.info/download), v2020.6, CC BY 4.0, and builds a local grammar/phonology typology index. The entire source dataset is cited, with observed values and supporting bibliography; it is not a complete grammar textbook. The verified development index contains 76,360 observations over 192 features for 2,654 language varieties. Examples include word order, negation, vowel/consonant inventories, pronouns and grammatical gender. Chat queries and established source-language translation review can retrieve this evidence; ambiguous dialect names are not guessed.
+The broad reference stage additionally obtains the pinned [World Atlas of Language Structures](https://wals.info/download), v2020.6, CC BY 4.0, and builds a local grammar/phonology typology index. The entire source dataset is cited, with observed values and supporting bibliography; it is not a complete grammar textbook. The verified development index contains 76,360 observations over 192 features for 2,654 language varieties. Examples include word order, negation, vowel/consonant inventories, pronouns and grammatical gender. Chat queries and established source-language translation review can retrieve this evidence; ambiguous dialect names are not guessed.
 
-The optional full archive installer retains the exact 3,082,476,978-byte Wiktextract English Wiktionary dump (1 October 2026; extracted 30 October), verifies the SHA-256 in the source manifest, and creates a compressed, checkpointed, language-specific SQLite index. A cancelled import can resume; unfinished indexes are not considered installed. The source archive and derived index require extra space. The full dump covers far more lexical records and languages than the starter packs, but still does not establish complete grammar or all meanings in any language.
+The full archive stage retains the exact 3,082,476,978-byte Wiktextract English Wiktionary dump (1 October 2026; extracted 30 October), verifies the SHA-256 in the source manifest, and creates a compressed, checkpointed, language-specific SQLite index. A cancelled import can resume; unfinished indexes are not considered installed. The source archive and derived index require extra space. The full dump covers far more lexical records and languages than the starter packs, but still does not establish complete grammar or all meanings in any language.
 
-The starter library also installs selected commercial-use-compatible
+The broad reference stage also installs selected commercial-use-compatible
 [Open Multilingual Wordnet v2.0](https://omwn.org/) data. The archive is
 checksum-pinned and component-specific licenses/citations/notices are retained
 with the semantic index. Only explicitly reviewed lexicons are indexed. The
@@ -99,3 +99,59 @@ reading/meaning/variant/numeric properties. It keeps distinct Cantonese, Mandari
 Japanese, Korean, Vietnamese and historical reading fields where provided.
 Unicode letter names are not proof of phonetic or etymological meaning. The
 original licence and data stay in the local reference directory.
+
+### Complete published FreeDict collection
+
+The normal offline reference installer now downloads **all 349 dictionary
+source archives** listed by the FreeDict publisher's 30 December 2026 catalogue
+(https://freedict.org/freedict-database.json). These contain 7,916,783 TEI
+entries as actually counted, including the split English–Polish source and
+all native orthographies, not a starter word list. The compressed archives
+total 258,118,900 bytes; independent SQLite indexes need additional space.
+The catalogue's headword figures differ from actual parsed entry counts for
+eight releases; the manifest records the actual counts.
+
+Each release is pinned to the publisher's SHA-512 and independently computed
+SHA-256. Raw TEI (including articles, grammar, pronunciation, usage, source
+bibliography and non-indexed passages) and accompanying rights notices remain
+in the downloaded archive. The index preserves each article's XML and makes
+headwords and available translated senses searchable, including explicit
+source/target language-pair advice during translation. The records are
+candidate meanings, never predetermined translation answers. The data remain
+separate from Cobble code. Licence terms vary by release: CC BY-SA, CC BY, GPL,
+AGPL and GFDL combinations; complete original source and publication notices
+remain with each separately downloaded dataset. Do not redistribute those
+datasets under a blanket Cobble licence. See the precise per-release manifest
+and source notices. Installed coverage and counts are reported separately
+from the available catalogue.
+
+Source archives alone do not prove their translations correct in context.
+Independent holdout evaluation remains the release gate.
+
+
+### Unicode CLDR 49 complete locale data
+
+The normal offline reference installation acquires both official Unicode 49
+archives with their published SHA-512 and independently measured SHA-256:
+[production and below-basic exemplars](https://unicode.org/Public/cldr/49/).
+Both complete archives and their Unicode-3.0 licence notices are retained.
+The verified union contains 5,224 distinct files, 2,689 individual locale
+files (including below-basic locales), 779,977 indexed locale-label records,
+and 572,422 named-entity/calendar/number/unit candidate records. Also indexed
+312 supplemental locale-rule groups with 1,540 locale-rule links. Duplicate
+files are indexed only once; production is preferred. Locale labels are
+matched on the same CLDR semantic path and supplied as context-dependent
+evidence, not as ordinary dictionary translations. Inherited/missing
+markers and unconfirmed/provisional labels are not used as translation
+candidates. The archive contains supplementary grammar/plural, writing-system,
+measurement and formatting reference data, with source and licence preserved.
+The locale label index alone is not an implementation of CLDR's full inheritance
+and formatting algorithms, nor a measure of translation accuracy.
+
+### Source exclusion and review
+
+The PanLex current official database licence is CC BY-NC-SA 4.0 and requires
+written permission for commercial use (https://panlex.org/license/). A third-party
+mirror describing itself as CC0 does not resolve that conflict. Until a specific
+commercial-use-compatible snapshot has a verified licence from the publisher,
+that collection is not installed automatically.

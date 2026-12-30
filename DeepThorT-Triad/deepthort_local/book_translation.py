@@ -490,9 +490,19 @@ def _lexical_review_hint(source,receipt,*,target=None):
     from .translation_reference_db import translation_hint, target_translation_hint, target_reference_code, morphology_hint
     from .translation_reference_classical import translation_hint as classical_hint
     suffix+=classical_hint(code,source,max_chars=950)
-    suffix+=translation_hint(code,source,max_chars=1400)
+    # Privilege direct source–target dictionaries and locale-specific named entities
+    # over generic English glosses; cap optional hints to leave room for contextual
+    # and grammatical evidence on small local models.
+    target_code=target_reference_code(target)
+    from .translation_reference_freedict import translation_hint as freedict_hint
+    suffix+=freedict_hint(code,target_code,source,max_chars=700)
+    from .translation_reference_cldr import translation_hint as cldr_hint, grammatical_hint as cldr_grammar_hint
+    suffix+=cldr_hint(code,target_code,source,max_chars=500)
+    if any(c.isdigit() for c in source):
+        suffix+=cldr_grammar_hint(target_code,max_chars=300)
+    suffix+=translation_hint(code,source,max_chars=max(0,min(1400,2400-len(suffix))))
     from .translation_reference_lexemes import translation_hint as lexeme_hint
-    suffix+=lexeme_hint(code,source,max_chars=max(0,min(650,2400-len(suffix))),target=target_reference_code(target))
+    suffix+=lexeme_hint(code,source,max_chars=max(0,min(650,2400-len(suffix))),target=target_code)
     from .translation_reference_cldf import translation_hint as comparative_hint
     suffix+=comparative_hint(code,source,max_chars=max(0,min(700,2400-len(suffix))))
     suffix+=morphology_hint(code,source,max_chars=700)

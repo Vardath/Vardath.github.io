@@ -57,7 +57,7 @@ def main():
     # An English archive is substantially larger than the smaller editions.
     # On constrained hosted runners, explicitly report whether the full archive fit.
     complete['english_full']='not staged; runner storage reserve'
-    if shutil.disk_usage(install).free > 28*1024**3:
+    if shutil.disk_usage(install).free > 35*1024**3:
         src=full.acquire()
         count=full.build(src,reserve_bytes=15*1024**3)
         full.verify()
