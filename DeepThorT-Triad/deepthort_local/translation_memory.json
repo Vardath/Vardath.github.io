@@ -1056,7 +1056,8 @@
       "Preserve Irish personal-name diacritics where the base name can be established; grammatical lenition does not authorize stripping the fada or Anglicising an attested original name."
     ],
     "modern.th-english": [
-      "Thai clock words and explicit periods carry exact daypart information. Preserve the period in English or give an unambiguous 24-hour time; do not render an explicit evening hour with an unqualified twelve-hour clock. Hyphenation of half-past must not hide a missing AM/PM distinction."
+      "Thai clock words and explicit periods carry exact daypart information. Preserve the period in English or give an unambiguous 24-hour time; do not render an explicit evening hour with an unqualified twelve-hour clock. Hyphenation of half-past must not hide a missing AM/PM distinction.",
+      "Thai whitespace can separate clauses rather than individual words. Determine which action an explicit before or after clock phrase modifies; do not attach a time at the start of a new clause to the preceding command."
     ],
     "modern.lt-english": [
       "Distinguish an envelope (vokas, inflected voko etc.) from a box (dėžė). Preserve explicit negation, deadline and preposition, and interpret half-hour expressions relative to the next hour, not as that exact hour."

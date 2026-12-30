@@ -136,6 +136,8 @@ def normalize_specialist_source(source,source_code,target_code):
     # review and provenance. The normalized copy is an inference input only.
     if not isinstance(source,str) or len(source)>2600:
         return source
+    if target_code=='en' and source_code=='th':
+        return _normalize_thai_clocks(source)
     if target_code=='en' and source_code in ('af','lt','sw'):
         return _normalize_relative_clocks(source,source_code)
     if source_code!='en' or target_code not in ('km','ka'):
@@ -267,6 +269,38 @@ def _thai_clock_relations(text):
         results.append({'form':match.group().strip(),'relation':{'ก่อน':'before','หลัง':'after','เวลา':'at',None:'at'}[g['rel']],
                         'clock_modulo_12':f'{h%12 or 12}:{minute:02d}','clock_24h':f'{h:02d}:{minute:02d}'})
     return results
+
+def _normalize_thai_clocks(source):
+    """Use unambiguous numeric clock notation for the inference copy only.
+
+    Thai usually has no inter-word spaces, but spaces can separate clauses.
+    Only normalize an explicit relation at such a boundary. Keep ambiguous
+    expressions, quoted text and incomplete minute expressions untouched.
+    See NIU SEAsite Thai Time System and W3C Thai Layout Requirements.
+    """
+    if re.search(r"""["“”„«»`]|(?<!\w)'[^']+'(?!\w)""",source):return source
+    if re.search(r'คำพูด|คำว่า|ข้อความ|วลี|สะกด|หมายถึง|แปลว่า|ตัวอย่าง|อ้างอิง',source):return source
+    replacements=[]
+    for hit in _thai_clock_relations(source):
+        form=hit['form']
+        relation=re.match(r'(ก่อน|หลัง|เวลา)\s*',form)
+        if not relation or form[relation.end():].startswith('ตี'):continue
+        matches=list(re.finditer(re.escape(form),source))
+        if len(matches)!=1:continue
+        m=matches[0]
+        # A fused word such as วันก่อน could be the previous day.
+        if m.start() and not (source[m.start()-1].isspace() or
+                              source[m.start()-1] in '.!?;,:。！？'):continue
+        tail=source[m.end():]
+        if re.match(r'\s*(?:[0-9๐-๙]|นาที|นาฬิกา|ครึ่ง|'+
+                    '|'.join(sorted(_TH_CLOCK_WORDS,key=len,reverse=True))+r')',tail):continue
+        prefix=relation.group(1)
+        value=(prefix if prefix=='เวลา' else prefix+'เวลา')+' '+hit['clock_24h']+' น.'
+        if tail and not tail[0].isspace() and tail[0].isalnum():value+=' '
+        replacements.append((m.start(),m.end(),value))
+    for a,b,value in sorted(set(replacements),reverse=True):
+        source=source[:a]+value+source[b:]
+    return source
 
 # University of Kansas Kiswahili, Lesson 17, gives the conventional
 # sunrise/sunset-relative clock, with explicit hour/daypart combinations.

@@ -30,6 +30,24 @@ class CalendarEvidenceTests(unittest.TestCase):
         for code,source in [('af','Die woord "voor halfvyf".'),('lt','Prieš pusę penkių metų.'),('sw','Nilikaa saa sita.'),('sw','Neno baada ya saa saba mchana.')]:
             self.assertEqual(normalize_specialist_source(source,code,'en'),source)
 
+    def test_normalize_thai_explicit_daypart_at_clause_boundary(self):
+        from deepthort_local.translation_calendar_evidence import normalize_specialist_source,normalized_source_identity
+        source='รอที่บ้าน ก่อนห้าโมงเย็น กลับหลังสองทุ่ม'
+        # Only the first relation is at a genuine whitespace boundary; fused
+        # text is left intact rather than risking a changed grammatical scope.
+        expected='รอที่บ้าน ก่อนเวลา 17:00 น. กลับหลังสองทุ่ม'
+        self.assertEqual(normalize_specialist_source(source,'th','en'),expected)
+        self.assertEqual(normalized_source_identity(source,'th','en')['normalized_source_sha256'],
+                         __import__('hashlib').sha256(expected.encode()).hexdigest())
+        self.assertEqual(normalize_specialist_source('หลังสองทุ่มครึ่ง ไปตลาด','th','en'),
+                         'หลังเวลา 20:30 น. ไปตลาด')
+        self.assertEqual(normalize_specialist_source('หลังบ่ายสามโมงให้โทรมา','th','en'),
+                         'หลังเวลา 15:00 น. ให้โทรมา')
+        for text in ['ก่อนตีสามคน','วันก่อนห้าโมงเย็น','หลังหกโมงเย็นสิบห้านาที',
+                     'คำว่า หลังสองทุ่ม หมายถึงอะไร','"หลังสองทุ่ม"','ก่อนเจ็ดโมงเช้า 15 นาที']:
+            self.assertEqual(normalize_specialist_source(text,'th','en'),text)
+        self.assertEqual(normalize_specialist_source(source,'th','fr'),source)
+
     def test_half_before(self):
         for source,code,want in [('um halb neun','de','8:30'),('klokken halv fem','nb','4:30'),('klokken halv syv','da','6:30'),('klockan halv tio','sv','9:30')]:
             with self.subTest(source=source):self.assertEqual(clock_mentions(source,code)[0]['clock_modulo_12'],want)
