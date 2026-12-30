@@ -223,6 +223,8 @@ def build(pack_id, source=None, root=ROOT, *, upgrade=False):
             db.execute("PRAGMA journal_mode=DELETE")
             db.executescript("CREATE TABLE metadata (k TEXT PRIMARY KEY,v TEXT NOT NULL); CREATE TABLE entry (id INTEGER PRIMARY KEY,head TEXT NOT NULL,data TEXT NOT NULL); CREATE TABLE form (form TEXT NOT NULL,entry_id INTEGER NOT NULL,PRIMARY KEY(form,entry_id)) WITHOUT ROWID; CREATE TABLE reverse_gloss (gloss TEXT NOT NULL,entry_id INTEGER NOT NULL,sense TEXT NOT NULL,PRIMARY KEY(gloss,entry_id,sense)) WITHOUT ROWID;")
             db.executemany("INSERT INTO metadata VALUES (?,?)",[("schema",str(SCHEMA)),("source",json.dumps(spec,ensure_ascii=False))])
+            if spec["kind"]=="tsv" and spec.get("code") is None:
+                db.execute("INSERT INTO metadata VALUES (?,?)",("name_reverse_index","1"))
             n=0
             for head, forms, data in _records(source,spec):
                 if not isinstance(head,str) or not head.strip():continue
@@ -231,7 +233,7 @@ def build(pack_id, source=None, root=ROOT, *, upgrade=False):
                 cursor=db.execute("INSERT INTO entry(head,data) VALUES (?,?)",(head,body))
                 form_keys={key(f) for f in forms[:MAX_FORMS] if isinstance(f,str) and 0<len(f)<=240}
                 db.executemany("INSERT OR IGNORE INTO form VALUES (?,?)",[(f,cursor.lastrowid) for f in form_keys if f])
-                if spec.get("code") not in {"en",None} and spec["kind"]!="unimorph":
+                if spec["kind"]!="unimorph" and (spec.get("code") not in {"en",None} or spec["kind"]=="tsv" and spec.get("code") is None):
                     db.executemany("INSERT OR IGNORE INTO reverse_gloss VALUES (?,?,?)",
                                    [(g,cursor.lastrowid,sense) for g,sense in set(_reverse_keys(data))])
                 n+=1
@@ -323,12 +325,13 @@ def lookup(code, form, root=ROOT, limit=8, *, category=None):
 def reverse_lookup_many(code, english_forms, root=ROOT, limit=6):
     """Exact English gloss -> target-language candidate, with provenance."""
     root=Path(root)
-    if not code or code=="en" or not root.is_dir() or linked(root) or linked(root.parent):return {}
+    if not isinstance(code,str) or not code or code=="en" or not root.is_dir() or linked(root) or linked(root.parent):return {}
     forms=list(dict.fromkeys(key(f) for f in english_forms if isinstance(f,str) and 0<len(f)<=240))[:150]
     results={f:[] for f in forms};identities={f:set() for f in forms}
     limit=max(1,min(limit,20))
     for pack_id,spec in sorted(packs().items(),key=lambda item:item[1]["kind"]!="jsonl"):
-        if spec.get("code")!=code or spec["kind"]=="unimorph":continue
+        name_only=spec["kind"]=="tsv" and spec.get("code") is None and key(spec.get("name",""))==key(code)
+        if (spec.get("code")!=code and not name_only) or spec["kind"]=="unimorph":continue
         path=root/(pack_id+".sqlite")
         if linked(path) or not path.is_file():continue
         try:
@@ -351,6 +354,7 @@ def reverse_lookup_many(code, english_forms, root=ROOT, limit=6):
                             other=[g for x in data.get("senses",[]) if isinstance(x,dict) for g in x.get("glosses",[]) if isinstance(g,str) and g!=sense]
                         entry={"target_form":head,"english_gloss":sense,"source":spec["url"],"revision":spec["revision"],"license":spec["license"]}
                         if other:entry["other_senses"]=[g[:100] for g in other[:4]]
+                        if name_only:entry["source_scope"]="Named reference only; no verified standard-language code or model support. Reconstructed forms are source hypotheses."
                         if data.get("pos"):entry["part_of_speech"]=data["pos"]
                         if inflections:entry["forms"]=inflections
                         out.append(entry)
@@ -807,6 +811,9 @@ def reference_question(question, root=ROOT, max_chars=4500):
         morphology+=pali_grammar_hint(language,term,root,max_chars=1300,allow_unattached_endings=True)
     from .translation_reference_lexemes import hint_evidence as lexeme_evidence
     wd=lexeme_evidence(language,term,root,category=category,max_chars=max(0,min(1200,max_chars//3)))
+    if category in {"senses","forms"}:
+        from .translation_reference_abaza import hint as abaza_hint
+        wd+=abaza_hint(language,term,root,max_chars=max(0,min(1350,max_chars//2-len(wd))))
     from .translation_reference_cldf import hint as comparative_hint
     if category in {"senses","etymology_text","sounds"}:
         wd+=comparative_hint(language,term,root,max_chars=max(0,min(1000,max_chars//2-len(wd))))
@@ -891,7 +898,16 @@ def _index_schema(path,spec,*,integrity=False):
     with closing(sqlite3.connect(path.resolve().as_uri()+"?mode=ro&immutable=1",uri=True)) as db, db:
         db.execute("PRAGMA trusted_schema=OFF")
         meta=dict(db.execute("SELECT k,v FROM metadata"))
-        if meta.get("schema") not in {"1",str(SCHEMA)} or json.loads(meta["source"])!=spec or int(meta["entries"])<=0:
+        stored=json.loads(meta["source"])
+        legacy_retag=False
+        # A precisely identified formerly untagged TSV may reuse the original
+        # source bytes. Its old metadata must match every other pinned field,
+        # and it must rebuild its previously omitted reverse-gloss index.
+        if spec.get("legacy_null_code") is True and spec.get("kind")=="tsv":
+            old={k:v for k,v in spec.items() if k!="legacy_null_code"}
+            old["code"]=None
+            legacy_retag=stored==old
+        if meta.get("schema") not in {"1",str(SCHEMA)} or (stored!=spec and not legacy_retag) or int(meta["entries"])<=0:
             raise ValueError("Reference index metadata mismatch")
         version=int(meta["schema"])
         if version==SCHEMA:
@@ -900,7 +916,8 @@ def _index_schema(path,spec,*,integrity=False):
             db.execute("SELECT gloss,entry_id,sense FROM reverse_gloss LIMIT 1").fetchone()
         if integrity and db.execute("PRAGMA quick_check").fetchone()[0]!="ok":
             raise ValueError("Reference index integrity check failed")
-        return version
+        legacy_named=spec["kind"]=="tsv" and spec.get("code") is None and meta.get("name_reverse_index")!="1"
+        return 1 if legacy_retag or legacy_named else version
 
 
 def verify_index(pack_id, root=ROOT):

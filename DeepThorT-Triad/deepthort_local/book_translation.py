@@ -646,6 +646,9 @@ def _lexical_review_hint(source,receipt,*,target=None):
     # Use an independent bounded budget before the native corpora.
     if code=="my":suffix+=translation_hint(code,source,max_chars=1400)
     suffix+=classical_hint(code,source,max_chars=950)
+    if code=="abq":
+        from .translation_reference_abaza import hint as abaza_hint
+        suffix+=abaza_hint(code,source,max_chars=1350)
     if code=="egy":
         from .translation_reference_egyptian_context import hint as egyptian_context
         from .translation_reference_db import ROOT as reference_root

@@ -2213,5 +2213,32 @@
     "expected_continuations": 9,
     "expected_missing_annotations": 1,
     "expected_reference_only": 10
+  },
+  "spoken-abaza-tapanta": {
+    "repo": "LingConLab/data_oral_abaza_corpus",
+    "revision": "7989e22fee9b56b2bf6c8a7479b09453cf9edd66",
+    "language": "abq",
+    "format": "abaza-context",
+    "license": "CC BY-SA 4.0 (https://creativecommons.org/licenses/by-sa/4.0/)",
+    "citation": "Panova, Sorokina, Arkadiev, Sokur; Spoken corpus of Abaza (Tapanta), HSE University, https://github.com/LingConLab/data_oral_abaza_corpus; adapted searchable token index; Russian glosses.",
+    "files": {
+      "data_oral_abaza_corpus.csv": {
+        "bytes": 2100295,
+        "sha256": "c0e2f9d1bb0c61911fcef9872863cafc81b72429bca304134fd5d41cd183e62f"
+      },
+      "README.md": {
+        "bytes": 1919,
+        "sha256": "f7499db42a77f5b764c7eb4241e75be18c766038b018bf5efc311816ee5879da"
+      },
+      "LICENSE": {
+        "bytes": 20138,
+        "sha256": "28a9529c7d0bb4dc51f4bf5c116a3d16ef247a052f7591466768ddf563fd1cf5"
+      }
+    },
+    "counts": {
+      "data_oral_abaza_corpus.csv": 4094
+    },
+    "expected_usable": 3611,
+    "expected_sentences": 516
   }
 }

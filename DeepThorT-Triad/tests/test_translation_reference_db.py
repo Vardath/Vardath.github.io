@@ -305,3 +305,59 @@ class ThaiSourceBoundaryTests(TestCase):
             terms=v._matched('th','หนึ่งสองสามสี่ห้าหกเจ็ดแปดเก้า',None)
             self.assertIn('หนึ่ง',terms[:4])
             self.assertIn('เก้า',terms[:4])
+
+class RetaggedReferenceTests(TestCase):
+    def test_legacy_null_code_index_rebuilds_from_verified_source(self):
+        with TemporaryDirectory() as directory:
+            root=Path(directory)
+            raw="аԥсуа\t<ul><li>Abkhaz</li></ul>\n".encode("utf8")
+            source=root/"fixture.source"
+            source.write_bytes(raw)
+            old={"id":"fixture","name":"Abkhaz","kind":"tsv","code":None,
+                 "bytes":len(raw),"sha256":hashlib.sha256(raw).hexdigest(),
+                 "url":"https://example.invalid/abkhaz.tsv","license":"fixture","revision":"test"}
+            with patch.object(ref,"packs",return_value={"fixture":old}):
+                self.assertEqual(ref.ensure_index("fixture",root),1)
+                self.assertTrue(ref.lookup("Abkhaz","аԥсуа",root))
+                self.assertEqual(ref.reverse_lookup("ab","Abkhaz",root),[])
+            new={**old,"code":"ab","legacy_null_code":True}
+            with patch.object(ref,"packs",return_value={"fixture":new}):
+                self.assertEqual(ref.ensure_index("fixture",root),1)
+                self.assertEqual(ref.verify_index("fixture",root),1)
+                self.assertTrue(ref.lookup("ab","аԥсуа",root))
+                self.assertEqual(ref.reverse_lookup("ab","Abkhaz",root)[0]["target_form"],"аԥсуа")
+                self.assertEqual(ref.lookup("ru","аԥсуа",root),[])
+                self.assertEqual(source.read_bytes(),raw)
+            changed={**new,"revision":"wrong"}
+            with patch.object(ref,"packs",return_value={"fixture":changed}):
+                with self.assertRaisesRegex(ValueError,"metadata mismatch"):
+                    ref.ensure_index("fixture",root)
+
+    def test_unambiguous_language_codes_not_confused_with_unknown_varieties(self):
+        packs={p["name"]:p for p in ref.packs().values() if p["kind"]=="tsv"}
+        self.assertGreaterEqual(sum(bool(p.get("legacy_null_code")) for p in packs.values()),49)
+        for name,code in {"Abkhaz":"ab","Aromanian":"rup","Tocharian A":"xto","Tocharian B":"txb","North Frisian":"frr","Zazaki":"zza","Vilamovian":"wym"}.items():
+            self.assertEqual(packs[name]["code"],code)
+        self.assertIsNone(packs["Proto-Indo-European"]["code"])
+        self.assertIsNone(packs["Rwanda-Rundi"]["code"])
+
+    def test_named_reconstruction_reverse_index_without_fabricating_language_code(self):
+        with TemporaryDirectory() as directory:
+            root=Path(directory)
+            raw="*h₁éḱwos\t<ul><li>horse</li></ul>\n".encode("utf8")
+            source=root/"fixture.source"
+            source.write_bytes(raw)
+            spec={"id":"fixture","name":"Proto-Indo-European","kind":"tsv","code":None,
+                  "bytes":len(raw),"sha256":hashlib.sha256(raw).hexdigest(),
+                  "url":"https://example.invalid/proto.tsv","license":"fixture","revision":"test"}
+            with patch.object(ref,"packs",return_value={"fixture":spec}):
+                ref.ensure_index("fixture",root)
+                self.assertEqual(ref.reverse_lookup("Proto-Indo-European","horse",root)[0]["target_form"],"*h₁éḱwos")
+                self.assertIn("Reconstructed forms",ref.reverse_lookup("proto-indo-european","horse",root)[0]["source_scope"])
+                self.assertEqual(ref.reverse_lookup("ine","horse",root),[])
+                with sqlite3.connect(root/"fixture.sqlite") as db:
+                    db.execute("DELETE FROM metadata WHERE k='name_reverse_index'")
+                    db.execute("DELETE FROM reverse_gloss")
+                with patch.object(ref,"acquire",side_effect=AssertionError("No re-download")):
+                    ref.ensure_index("fixture",root)
+                self.assertEqual(ref.reverse_lookup("Proto-Indo-European","horse",root)[0]["target_form"],"*h₁éḱwos")

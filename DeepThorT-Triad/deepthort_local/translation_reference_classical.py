@@ -167,6 +167,9 @@ def _entries(path,fmt,lang):
     elif fmt in {"is-idioms","is-pronunciation"}:
         from .translation_reference_icelandic import entries
         yield from entries(path,fmt)
+    elif fmt=="abaza-context":
+        from .translation_reference_abaza import entries
+        yield from entries(path)
     elif fmt=="avestan-peterson":
         from .translation_reference_avestan import entries
         yield from entries(path)
@@ -422,6 +425,10 @@ def verify(name,root=ROOT):
         if spec["format"] in {"historical-ocr","historical-steere"}:
             result["word_count"]=db.execute("SELECT SUM(json_extract(gloss,'$.word_count')) FROM entries").fetchone()[0]
             if result["word_count"]!=spec["expected_word_count"]:raise ValueError("Historical OCR word count mismatch")
+        if spec["format"]=="abaza-context":
+            result["usable"],result["sentences"]=db.execute("SELECT SUM(json_extract(gloss,'$.usable')),COUNT(DISTINCT json_extract(gloss,'$.sentence_id')) FROM entries").fetchone()
+            for field in ("usable","sentences"):
+                if result[field]!=spec["expected_"+field]:raise ValueError("Abaza corpus audit mismatch")
         if spec["format"]=="avestan-peterson":
             result["variants"],result["continuations"],result["missing_annotations"],result["reference_only"]=db.execute("SELECT SUM(json_extract(gloss,'$.variant')),SUM(json_extract(gloss,'$.continuations')),SUM(json_array_length(gloss,'$.source_annotations')=0),SUM(json_extract(gloss,'$.reference_only')) FROM entries").fetchone()
             for field in ("variants","continuations","missing_annotations","reference_only"):
@@ -551,7 +558,7 @@ def lookup(language,term,root=ROOT,limit=6):
         except ValueError:return []
     cap=max(1,min(20,limit));by_source=[]
     for name,spec in sources().items():
-        if spec["format"] in {"pali-grammar","aes-context","mtaac-archive","vedaweb-context","oshb-context","oshb-lexicon","hellwig-rigveda","historical-asv","historical-griffith","historical-muller","pali-dhammapada-root","cedict","canto","canto-readings","african-wordnet","alt-parallel","talpco","sadilar-morph","salt-parallel","mow-semantic","historical-ocr","historical-steere","historical-edd","wikidir-variants","mwspc-register","my-wiktionary-native","is-idioms","is-pronunciation","is-wordweb","th-volubilis","dbnary-ontolex"}:continue # separate contextual/grammatical evidence
+        if spec["format"] in {"abaza-context","pali-grammar","aes-context","mtaac-archive","vedaweb-context","oshb-context","oshb-lexicon","hellwig-rigveda","historical-asv","historical-griffith","historical-muller","pali-dhammapada-root","cedict","canto","canto-readings","african-wordnet","alt-parallel","talpco","sadilar-morph","salt-parallel","mow-semantic","historical-ocr","historical-steere","historical-edd","wikidir-variants","mwspc-register","my-wiktionary-native","is-idioms","is-pronunciation","is-wordweb","th-volubilis","dbnary-ontolex"}:continue # separate contextual/grammatical evidence
         if code!=spec["language"] and not (spec["language"]=="he-arc" and code in {"he","arc"}):continue
         db=_open(name,root)
         if db is None:continue

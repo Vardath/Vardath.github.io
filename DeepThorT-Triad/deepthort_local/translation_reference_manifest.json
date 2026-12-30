@@ -3,10 +3,12 @@
   "revision": "be0cfb8d614470bc8b9d9006ddff8b921cd5c2e3",
   "source": "https://github.com/Vuizur/Wiktionary-Dictionaries",
   "license": "CC BY-SA 3.0 / GFDL (source README)",
+  "code_crosswalk": "Reviewed language-name aliases against IANA Language Subtag Registry, 2026-12-29, SHA-256 725edc4c3278c978f4c7085df22c765f9afa5d6a251c47cfb919fa2e15bb90c8. Macrolanguage labels remain scoped to the published source; ambiguous varieties and reconstructed languages stay name-only.",
   "files": [
     {
       "name": "Abkhaz",
-      "code": null,
+      "code": "ab",
+      "legacy_null_code": true,
       "file": "Abkhaz-English Wiktionary dictionary.tsv",
       "bytes": 94322,
       "git_blob": "a2726f3127812ee29f2c988382f5ce6e5c86162a"
@@ -62,7 +64,8 @@
     },
     {
       "name": "Alemannic German",
-      "code": null,
+      "code": "gsw",
+      "legacy_null_code": true,
       "file": "Alemannic German-English Wiktionary dictionary.tsv",
       "bytes": 130212,
       "git_blob": "2f8f4c3b70f3215decd8144a63e6a5cf80b522a5"
@@ -125,7 +128,8 @@
     },
     {
       "name": "Aromanian",
-      "code": null,
+      "code": "rup",
+      "legacy_null_code": true,
       "file": "Aromanian-English Wiktionary dictionary.tsv",
       "bytes": 283512,
       "git_blob": "de442621c00ed3c0d77cd4acbf69f403dfed4331"
@@ -153,7 +157,8 @@
     },
     {
       "name": "Avar",
-      "code": null,
+      "code": "av",
+      "legacy_null_code": true,
       "file": "Avar-English Wiktionary dictionary.tsv",
       "bytes": 55580,
       "git_blob": "005881d9ce0da9c2998ea51d283c862fb778f9c2"
@@ -223,7 +228,8 @@
     },
     {
       "name": "Bikol Central",
-      "code": null,
+      "code": "bcl",
+      "legacy_null_code": true,
       "file": "Bikol Central-English Wiktionary dictionary.tsv",
       "bytes": 367711,
       "git_blob": "96d4e4a361d33e64e0869f9180edd8310afb3b57"
@@ -244,7 +250,8 @@
     },
     {
       "name": "Brunei Malay",
-      "code": null,
+      "code": "kxd",
+      "legacy_null_code": true,
       "file": "Brunei Malay-English Wiktionary dictionary.tsv",
       "bytes": 32123,
       "git_blob": "5369a2e59ecd4453344014c13afbb67d62771de4"
@@ -265,7 +272,8 @@
     },
     {
       "name": "Buryat",
-      "code": null,
+      "code": "bua",
+      "legacy_null_code": true,
       "file": "Buryat-English Wiktionary dictionary.tsv",
       "bytes": 34653,
       "git_blob": "45c13471f2c7f2b14d467def1b95bdf5461f95a3"
@@ -454,7 +462,8 @@
     },
     {
       "name": "Dupaningan Agta",
-      "code": null,
+      "code": "duo",
+      "legacy_null_code": true,
       "file": "Dupaningan Agta-English Wiktionary dictionary.tsv",
       "bytes": 39988,
       "git_blob": "1ab8f042e9d941bdcde2e2f33d76f72485b1f18e"
@@ -552,7 +561,8 @@
     },
     {
       "name": "Franco-Provençal",
-      "code": null,
+      "code": "frp",
+      "legacy_null_code": true,
       "file": "Franco-Provençal-English Wiktionary dictionary.tsv",
       "bytes": 99875,
       "git_blob": "674b373f7ed321c1d55675d8f990eb94aa47113e"
@@ -573,7 +583,8 @@
     },
     {
       "name": "Fula",
-      "code": null,
+      "code": "ff",
+      "legacy_null_code": true,
       "file": "Fula-English Wiktionary dictionary.tsv",
       "bytes": 67328,
       "git_blob": "9ddd345be96eabd30c4ddf0ccbc4131c2e6de8a2"
@@ -643,7 +654,8 @@
     },
     {
       "name": "Greenlandic",
-      "code": null,
+      "code": "kl",
+      "legacy_null_code": true,
       "file": "Greenlandic-English Wiktionary dictionary.tsv",
       "bytes": 212834,
       "git_blob": "1463c5a3818cbe7b43de41676851c2542b088f3b"
@@ -783,7 +795,8 @@
     },
     {
       "name": "Interlingua",
-      "code": null,
+      "code": "ia",
+      "legacy_null_code": true,
       "file": "Interlingua-English Wiktionary dictionary.tsv",
       "bytes": 211853,
       "git_blob": "ff65056b652308106df61c3ebc877d5cbb9e281a"
@@ -825,7 +838,8 @@
     },
     {
       "name": "Jeju",
-      "code": null,
+      "code": "jje",
+      "legacy_null_code": true,
       "file": "Jeju-English Wiktionary dictionary.tsv",
       "bytes": 78385,
       "git_blob": "7a47b994f06c5ae7e389d65b05cfd6d98f2db95c"
@@ -860,7 +874,8 @@
     },
     {
       "name": "Kapampangan",
-      "code": null,
+      "code": "pam",
+      "legacy_null_code": true,
       "file": "Kapampangan-English Wiktionary dictionary.tsv",
       "bytes": 38890,
       "git_blob": "3d14e84581298aadea08e3608630a87a3eb18209"
@@ -930,7 +945,8 @@
     },
     {
       "name": "Konkani",
-      "code": null,
+      "code": "kok",
+      "legacy_null_code": true,
       "file": "Konkani-English Wiktionary dictionary.tsv",
       "bytes": 57614,
       "git_blob": "ef6823db31eb4ecac8ddf5ff6e5f0a92453abb69"
@@ -1028,7 +1044,8 @@
     },
     {
       "name": "Lindu",
-      "code": null,
+      "code": "klw",
+      "legacy_null_code": true,
       "file": "Lindu-English Wiktionary dictionary.tsv",
       "bytes": 32176,
       "git_blob": "e036f89dd80fca269448026fa88c63d8b03346b1"
@@ -1049,7 +1066,8 @@
     },
     {
       "name": "Livonian",
-      "code": null,
+      "code": "liv",
+      "legacy_null_code": true,
       "file": "Livonian-English Wiktionary dictionary.tsv",
       "bytes": 109588,
       "git_blob": "4c35efbf42d167d223700a2b9fc629d1b07b5f31"
@@ -1070,7 +1088,8 @@
     },
     {
       "name": "Louisiana Creole French",
-      "code": null,
+      "code": "lou",
+      "legacy_null_code": true,
       "file": "Louisiana Creole French-English Wiktionary dictionary.tsv",
       "bytes": 30888,
       "git_blob": "3920a6939fdbd549308949287a8a8218ddd31782"
@@ -1231,7 +1250,8 @@
     },
     {
       "name": "Mauritian Creole",
-      "code": null,
+      "code": "mfe",
+      "legacy_null_code": true,
       "file": "Mauritian Creole-English Wiktionary dictionary.tsv",
       "bytes": 52783,
       "git_blob": "25c4af23cc2e883de5b2f76f6e11940df120dbcd"
@@ -1245,7 +1265,8 @@
     },
     {
       "name": "Middle Dutch",
-      "code": null,
+      "code": "dum",
+      "legacy_null_code": true,
       "file": "Middle Dutch-English Wiktionary dictionary.tsv",
       "bytes": 174835,
       "git_blob": "179373e05ceb916f8abe6e968037b66b6919667c"
@@ -1273,14 +1294,16 @@
     },
     {
       "name": "Middle Korean",
-      "code": null,
+      "code": "okm",
+      "legacy_null_code": true,
       "file": "Middle Korean-English Wiktionary dictionary.tsv",
       "bytes": 99831,
       "git_blob": "05ca7cea0c1a05009524910469f7fd24eb08169f"
     },
     {
       "name": "Min Nan",
-      "code": null,
+      "code": "nan",
+      "legacy_null_code": true,
       "file": "Min Nan-English Wiktionary dictionary.tsv",
       "bytes": 42978,
       "git_blob": "656b88220b4e5361f559110b35a16abf56765184"
@@ -1357,7 +1380,8 @@
     },
     {
       "name": "Nivkh",
-      "code": null,
+      "code": "niv",
+      "legacy_null_code": true,
       "file": "Nivkh-English Wiktionary dictionary.tsv",
       "bytes": 35375,
       "git_blob": "dbfa9b0c708604e67199be575fb0722afb8b483e"
@@ -1371,7 +1395,8 @@
     },
     {
       "name": "North Frisian",
-      "code": null,
+      "code": "frr",
+      "legacy_null_code": true,
       "file": "North Frisian-English Wiktionary dictionary.tsv",
       "bytes": 83582,
       "git_blob": "ed0f5d49f70992a30e408bb705adbc846fdff99d"
@@ -1385,7 +1410,8 @@
     },
     {
       "name": "Northern Ndebele",
-      "code": null,
+      "code": "nd",
+      "legacy_null_code": true,
       "file": "Northern Ndebele-English Wiktionary dictionary.tsv",
       "bytes": 27652,
       "git_blob": "01d756fe073d0fd142f9a77f125f8e05fdcd6d40"
@@ -1427,7 +1453,8 @@
     },
     {
       "name": "Ojibwe",
-      "code": null,
+      "code": "oj",
+      "legacy_null_code": true,
       "file": "Ojibwe-English Wiktionary dictionary.tsv",
       "bytes": 155541,
       "git_blob": "373047465022bcbbf95f1f88dbb09a3d1845e29f"
@@ -1441,7 +1468,8 @@
     },
     {
       "name": "Old Armenian",
-      "code": null,
+      "code": "xcl",
+      "legacy_null_code": true,
       "file": "Old Armenian-English Wiktionary dictionary.tsv",
       "bytes": 2036114,
       "git_blob": "e99eefd4e767144d54aa44ba45dbdadf3d4783b2"
@@ -1462,7 +1490,8 @@
     },
     {
       "name": "Old East Slavic",
-      "code": null,
+      "code": "orv",
+      "legacy_null_code": true,
       "file": "Old East Slavic-English Wiktionary dictionary.tsv",
       "bytes": 67203,
       "git_blob": "197564d2e728fa1ebefd8f63b98734a9c0cadfbd"
@@ -1518,7 +1547,8 @@
     },
     {
       "name": "Old Javanese",
-      "code": null,
+      "code": "kaw",
+      "legacy_null_code": true,
       "file": "Old Javanese-English Wiktionary dictionary.tsv",
       "bytes": 36463,
       "git_blob": "5b48c999d46387943424e1dae74cedc6bbc12942"
@@ -1532,7 +1562,8 @@
     },
     {
       "name": "Old Occitan",
-      "code": null,
+      "code": "pro",
+      "legacy_null_code": true,
       "file": "Old Occitan-English Wiktionary dictionary.tsv",
       "bytes": 35394,
       "git_blob": "2db06fdc97b084314035778e62988f88f8b086c8"
@@ -1574,7 +1605,8 @@
     },
     {
       "name": "Oriya",
-      "code": null,
+      "code": "or",
+      "legacy_null_code": true,
       "file": "Oriya-English Wiktionary dictionary.tsv",
       "bytes": 43314,
       "git_blob": "b1326c9139be3fe73c2acc07e3be064e65b3e12a"
@@ -1595,7 +1627,8 @@
     },
     {
       "name": "Ottoman Turkish",
-      "code": null,
+      "code": "ota",
+      "legacy_null_code": true,
       "file": "Ottoman Turkish-English Wiktionary dictionary.tsv",
       "bytes": 346421,
       "git_blob": "f084f9b3c14605407713921f6ac33976b0ac91ca"
@@ -1609,7 +1642,8 @@
     },
     {
       "name": "Papiamentu",
-      "code": null,
+      "code": "pap",
+      "legacy_null_code": true,
       "file": "Papiamentu-English Wiktionary dictionary.tsv",
       "bytes": 45229,
       "git_blob": "a114c450fd645ea37cb5a979796a513ebedc9a81"
@@ -1651,7 +1685,8 @@
     },
     {
       "name": "Piedmontese",
-      "code": null,
+      "code": "pms",
+      "legacy_null_code": true,
       "file": "Piedmontese-English Wiktionary dictionary.tsv",
       "bytes": 39444,
       "git_blob": "e5709bcdcacf5336bdf69273151fd274cb14c09d"
@@ -1798,7 +1833,8 @@
     },
     {
       "name": "Romani",
-      "code": null,
+      "code": "rom",
+      "legacy_null_code": true,
       "file": "Romani-English Wiktionary dictionary.tsv",
       "bytes": 57398,
       "git_blob": "183011740ac59093ad906ff9a705eb995ab3c881"
@@ -1812,7 +1848,8 @@
     },
     {
       "name": "Romansch",
-      "code": null,
+      "code": "rm",
+      "legacy_null_code": true,
       "file": "Romansch-English Wiktionary dictionary.tsv",
       "bytes": 200340,
       "git_blob": "4c19693a873377bdca0a51092efa3a8f3c11a2db"
@@ -1840,7 +1877,8 @@
     },
     {
       "name": "Sambali",
-      "code": null,
+      "code": "xsb",
+      "legacy_null_code": true,
       "file": "Sambali-English Wiktionary dictionary.tsv",
       "bytes": 26604,
       "git_blob": "eb2ebcf098ac5d88bd508f630ffee7c39e527acd"
@@ -1861,7 +1899,8 @@
     },
     {
       "name": "Saterland Frisian",
-      "code": null,
+      "code": "stq",
+      "legacy_null_code": true,
       "file": "Saterland Frisian-English Wiktionary dictionary.tsv",
       "bytes": 124882,
       "git_blob": "6a7ee3e366d35861af211afc6fe4564ebbfe9746"
@@ -1924,7 +1963,8 @@
     },
     {
       "name": "Slovene",
-      "code": null,
+      "code": "sl",
+      "legacy_null_code": true,
       "file": "Slovene-English Wiktionary dictionary.tsv",
       "bytes": 698316,
       "git_blob": "6448676c16b532b8356bba43ba7a8fc6963a621d"
@@ -1938,7 +1978,8 @@
     },
     {
       "name": "Sotho",
-      "code": null,
+      "code": "st",
+      "legacy_null_code": true,
       "file": "Sotho-English Wiktionary dictionary.tsv",
       "bytes": 34520,
       "git_blob": "3eb8522fb1092babdf8efe6e74b5dcb7d7713397"
@@ -1959,7 +2000,8 @@
     },
     {
       "name": "Southern Ndebele",
-      "code": null,
+      "code": "nr",
+      "legacy_null_code": true,
       "file": "Southern Ndebele-English Wiktionary dictionary.tsv",
       "bytes": 39975,
       "git_blob": "be13303fa12a1da8a059178f0ff111e3a594ce52"
@@ -2001,7 +2043,8 @@
     },
     {
       "name": "Swazi",
-      "code": null,
+      "code": "ss",
+      "legacy_null_code": true,
       "file": "Swazi-English Wiktionary dictionary.tsv",
       "bytes": 116684,
       "git_blob": "3c8ed2080081c1d52e3afebd6669050ec6e95bfe"
@@ -2113,14 +2156,16 @@
     },
     {
       "name": "Tocharian A",
-      "code": null,
+      "code": "xto",
+      "legacy_null_code": true,
       "file": "Tocharian A-English Wiktionary dictionary.tsv",
       "bytes": 20534,
       "git_blob": "4e04d420c2c0dcdb81e5fc6e8db4c0cc14f65048"
     },
     {
       "name": "Tocharian B",
-      "code": null,
+      "code": "txb",
+      "legacy_null_code": true,
       "file": "Tocharian B-English Wiktionary dictionary.tsv",
       "bytes": 124339,
       "git_blob": "11a6880caaa92fc58553604f2d582203304fee54"
@@ -2134,7 +2179,8 @@
     },
     {
       "name": "Tokelauan",
-      "code": null,
+      "code": "tkl",
+      "legacy_null_code": true,
       "file": "Tokelauan-English Wiktionary dictionary.tsv",
       "bytes": 53264,
       "git_blob": "d4ee5d87220dcf1eb2a55b5e0bb189adab053382"
@@ -2253,7 +2299,8 @@
     },
     {
       "name": "Vilamovian",
-      "code": null,
+      "code": "wym",
+      "legacy_null_code": true,
       "file": "Vilamovian-English Wiktionary dictionary.tsv",
       "bytes": 74556,
       "git_blob": "9783941bca10e2363e2e65fde5515b33160e7258"
@@ -2288,7 +2335,8 @@
     },
     {
       "name": "Waray-Waray",
-      "code": null,
+      "code": "war",
+      "legacy_null_code": true,
       "file": "Waray-Waray-English Wiktionary dictionary.tsv",
       "bytes": 39807,
       "git_blob": "60133d0c4c84c24799eb8d74e4efc79b31bfc742"
@@ -2372,14 +2420,16 @@
     },
     {
       "name": "Yucatec Maya",
-      "code": null,
+      "code": "yua",
+      "legacy_null_code": true,
       "file": "Yucatec Maya-English Wiktionary dictionary.tsv",
       "bytes": 24478,
       "git_blob": "1d86db02f718d46a5855850ca4feb645023abbf9"
     },
     {
       "name": "Zazaki",
-      "code": null,
+      "code": "zza",
+      "legacy_null_code": true,
       "file": "Zazaki-English Wiktionary dictionary.tsv",
       "bytes": 43461,
       "git_blob": "8e061da4fc51b2c688f0f6c9523c4d7aa9a954cb"
