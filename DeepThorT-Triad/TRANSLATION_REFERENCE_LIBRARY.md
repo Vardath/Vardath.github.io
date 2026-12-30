@@ -398,3 +398,14 @@ phonemic diacritics. It quotes German glosses as German, not English or
 verified new translations. The ordinary offline reference installation
 includes this specific layer; unrelated VedaWeb translations with
 noncommercial terms are not imported.
+
+
+### Complete Hebrew/Aramaic contextual and historical lexical sources
+
+- Open Scriptures Hebrew Bible (WLC public-domain underlying text; CC BY 4.0 annotations) includes all 39 books, 23,213 verses and 306,785 word annotations (301,837 Hebrew, 4,948 Aramaic). Retains source word IDs, lemma, morphological codes, qere/ketiv alternatives and original spelling. Only indexed search keys are normalized; source spelling is not altered. Verse IDs are original OSIS numbering, not silently mapped to English.
+- Open Scriptures HebrewLexicon contains 8,674 Strong entries, 11,845 BDB entries, 10,221 lexical index entries, 9,299 augmented Strong cross-reference records, and two source POS tables (187 entries). Full source article XML, status and source references retained; the publisher identifies BDB as ongoing transcription, not an assertion that every BDB annotation is complete. Some proper names lack a language classification; not treated as Hebrew or Aramaic by inference. TWOT numbers are reference IDs only, not imported copyrighted TWOT entries.
+- Both sources are installed with normal offline references. Existing exact classical lookup reuses the verified source archive/Strong file if already installed; no additional copy required. Provenance and license per source are retained.
+
+### Independent Rigveda morpho-lexical and verb-argument annotations
+
+Hellwig, Hettrich, Modi and Pinkal (LREC 2018), CC BY 4.0, release pinned by digest. The original 171,107 morpho-lexical rows and all ten published verb-argument XML files are retained along with all ten merged annotation files and source documentation. The merged publisher files each end with one incomplete row; retain these as marked incomplete, do not use them as evidence or reconstruct missing fields. Retain direct, heuristic and later annotation statuses. Record counts are not translations; overlapping editions are separately credited, not counted as unique languages. The original CSV is reused by the existing exact-verse workflow.

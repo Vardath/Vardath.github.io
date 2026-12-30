@@ -76,6 +76,18 @@ def pali_packs(question):
         if m and int(m[1])<=verse<=int(m[2]):selected.append(name)
     return tuple(selected)
 
+def _source_path(root,name):
+    root=Path(root)
+    local=root/name
+    if local.exists() or local.is_symlink() or root!=ROOT:return local
+    from .translation_reference_db import ROOT as offline_root
+    mapping={"morphhb.zip":("oshb-context","morphhb.zip"),"HebrewStrong.xml":("oshb-lexicon","HebrewStrong.xml"),
+             "rigveda.csv":("hellwig-rigveda","morpho-lexical/rigveda.csv")}
+    if name in mapping:
+        layer,rel=mapping[name];candidate=offline_root/"classical-lexica"/layer/rel
+        if not any(linked(x) for x in (candidate.parent,candidate.parent.parent,candidate.parent.parent.parent)) and validated(candidate,name):return candidate
+    return local
+
 def prepare(question,root=ROOT):
     """Explicit classical-translation requests may fetch public reference files."""
     kind=requested(question)
@@ -85,7 +97,7 @@ def prepare(question,root=ROOT):
     names=('rigveda.csv','rigveda-griffith.txt') if kind=='sanskrit' else pali_packs(question) if kind=='pali' else ('morphhb.zip','HebrewStrong.xml','asv.json')
     if kind=='sanskrit' and vedic_requested(question):names+=tuple(VEDIC_PACKS)
     for name in names:
-        p=root/name
+        p=_source_path(root,name)
         if validated(p,name):continue
         optional=name in VEDIC_PACKS
         if p.exists() or p.is_symlink():
@@ -412,11 +424,11 @@ def aid(question,records,root=ROOT):
     if not kind:return []
     root=Path(root)
     sources=('rigveda.csv','rigveda-griffith.txt') if kind=='sanskrit' else pali_packs(question) if kind=='pali' else ('morphhb.zip','HebrewStrong.xml')
-    if not all(validated(root/name,name) for name in sources):return []
+    if not all(validated(_source_path(root,name),name) for name in sources):return []
     evidence=[]
     for record in records:
         content=record['content']
-        result=sanskrit(content,root/'rigveda.csv',root/'rigveda-griffith.txt') if kind=='sanskrit' else pali(content,root,verse_number=pali_locator(question)) if kind=='pali' else hebrew(content,root/'morphhb.zip',root/'HebrewStrong.xml',root/'asv.json' if validated(root/'asv.json','asv.json') else None,kind)
+        result=sanskrit(content,_source_path(root,'rigveda.csv'),root/'rigveda-griffith.txt') if kind=='sanskrit' else pali(content,root,verse_number=pali_locator(question)) if kind=='pali' else hebrew(content,_source_path(root,'morphhb.zip'),_source_path(root,'HebrewStrong.xml'),root/'asv.json' if validated(root/'asv.json','asv.json') else None,kind)
         if result:evidence.append({'filename':record['name'],**result})
         if kind=='sanskrit' and vedic_requested(question) and all(validated(root/name,name) for name in VEDIC_PACKS):
             dependencies=vedic_dependencies(content,[root/name for name in VEDIC_PACKS])

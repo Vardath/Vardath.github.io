@@ -64,7 +64,7 @@ def coverage(root=ROOT):
     result['classical']={}
     for name,spec in classical.sources().items():
         item=_query(classical._open,(name,root),'SELECT file,COUNT(*) FROM entries GROUP BY file ORDER BY file',('file','records'))
-        category={'pali-grammar':'grammar','slp1-thesaurus':'synonym-group source verse','aes-context':'editor-annotated sentence','mtaac-archive':'attested corpus token','vedaweb-context':'annotated Vedic token'}.get(spec['format'],'lexical article')
+        category={'pali-grammar':'grammar','slp1-thesaurus':'synonym-group source verse','aes-context':'editor-annotated sentence','mtaac-archive':'attested corpus token','vedaweb-context':'annotated Vedic token','oshb-context':'annotated Biblical token','oshb-lexicon':'historical lexical entry and cross-reference','hellwig-rigveda':'multi-layer Rigveda annotated token/argument'}.get(spec['format'],'lexical article')
         for row in item['rows']:row.update(language=spec['language'],category=category)
         item.update(language=spec['language'],category=category)
         if spec["format"]=="aed-lexicon":
@@ -78,6 +78,14 @@ def coverage(root=ROOT):
                     SUM(json_extract(gloss,'$.has_editor_translation')) FROM entries""",
                 ("tokens","complete_hieroglyph_tokens","editor_translated_sentences"))["rows"]
             item["lookup_links"]=_query(classical._open,(name,root),"SELECT COUNT(*) FROM mentions",("links",))["rows"]
+        if spec["format"]=="hellwig-rigveda":
+            item["annotations"]=_query(classical._open,(name,root),"SELECT json_extract(gloss,'$.annotation_layer'),COUNT(*),SUM(json_extract(gloss,'$.incomplete')) FROM entries GROUP BY 1",("layer","entries","incomplete_rows"))["rows"]
+        if spec["format"]=="oshb-context":
+            item["annotations"]=_query(classical._open,(name,root),
+                "SELECT json_extract(gloss,'$.entry_language'),COUNT(*),COUNT(DISTINCT json_extract(gloss,'$.verse')) FROM entries GROUP BY 1",("language","tokens","verses"))["rows"]
+            item["lookup_links"]=_query(classical._open,(name,root),"SELECT COUNT(*) FROM mentions",("links",))["rows"]
+        if spec["format"]=="oshb-lexicon":
+            item["annotations"]=_query(classical._open,(name,root),"SELECT file,COUNT(*) FROM entries GROUP BY 1",("file","entries"))["rows"]
         if spec["format"]=="vedaweb-context":
             item["annotations"]=_query(classical._open,(name,root),
                 "SELECT COUNT(DISTINCT json_extract(gloss,'$.verse')),SUM(json_extract(gloss,'$.has_german_gloss')) FROM entries",("verses","german_glossed_tokens"))["rows"]

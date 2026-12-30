@@ -31,6 +31,8 @@ def acquire(name,root=ROOT,reserve_bytes=1024**3):
         if shutil.disk_usage(base).free<reserve_bytes+info["bytes"]:raise ValueError("Insufficient classical reference storage")
         url=("https://codeload.github.com/"+spec["repo"]+"/tar.gz/"+spec["revision"]
              if spec["format"]=="mtaac-archive" and rel=="source.tar.gz"
+             else "https://codeload.github.com/"+spec["repo"]+"/zip/"+spec["revision"]
+             if spec["format"]=="oshb-context" and rel=="morphhb.zip"
              else "https://raw.githubusercontent.com/"+spec["repo"]+"/"+spec["revision"]+"/"+rel)
         with op.open(urllib.request.Request(url,headers={"User-Agent":"Cobble offline language references"}),timeout=120) as r,stage.open("wb") as w:
             if r.geturl()!=url:raise ValueError("Unexpected classical source location")
@@ -101,6 +103,15 @@ def _pali_grammar_entries(path):
 def _entries(path,fmt,lang):
     if fmt=="pali-grammar":
         yield from _pali_grammar_entries(path)
+    elif fmt=="hellwig-rigveda":
+        from .translation_reference_hellwig import entries
+        yield from entries(path)
+    elif fmt=="oshb-lexicon":
+        from .translation_reference_oshb import lexicon_entries
+        yield from lexicon_entries(path)
+    elif fmt=="oshb-context":
+        from .translation_reference_oshb import entries
+        yield from entries(path)
     elif fmt=="vedaweb-context":
         from .translation_reference_vedic_context import entries
         yield from entries(path)
@@ -281,6 +292,16 @@ def verify(name,root=ROOT):
             for field in ("lookup_links","annotated_tokens"):
                 expected=spec.get("expected_"+field)
                 if expected is not None and result[field]!=expected:raise ValueError("Sumerian index "+field+" count mismatch")
+        if spec["format"]=="hellwig-rigveda":
+            result["incomplete_rows"]=db.execute("SELECT SUM(json_extract(gloss,'$.incomplete')) FROM entries").fetchone()[0]
+            result["annotation_layers"]=dict(db.execute("SELECT json_extract(gloss,'$.annotation_layer'),COUNT(*) FROM entries GROUP BY 1"))
+            expected=spec.get("expected_incomplete_rows")
+            if expected is not None and result["incomplete_rows"]!=expected:raise ValueError("Rigveda incomplete merged row count mismatch")
+        if spec["format"]=="oshb-context":
+            result["verses"],result["hebrew_tokens"],result["aramaic_tokens"],result["read_alternatives"],result["written_alternatives"]=db.execute("SELECT COUNT(DISTINCT json_extract(gloss,'$.verse')),SUM(json_extract(gloss,'$.entry_language')='he'),SUM(json_extract(gloss,'$.entry_language')='arc'),SUM(json_extract(gloss,'$.reading')='read-alternative'),SUM(json_extract(gloss,'$.reading')='written') FROM entries").fetchone()
+            for field in ("verses","hebrew_tokens","aramaic_tokens","read_alternatives","written_alternatives"):
+                expected=spec.get("expected_"+field)
+                if expected is not None and result[field]!=expected:raise ValueError("OSHB index "+field+" count mismatch")
         if spec["format"]=="vedaweb-context":
             result["verses"],result["german_glossed_tokens"]=db.execute("SELECT COUNT(DISTINCT json_extract(gloss,'$.verse')),SUM(json_extract(gloss,'$.has_german_gloss')) FROM entries").fetchone()
             result["lookup_links"]=db.execute("SELECT COUNT(*) FROM mentions").fetchone()[0]
@@ -335,7 +356,7 @@ def lookup(language,term,root=ROOT,limit=6):
         except ValueError:return []
     cap=max(1,min(20,limit));by_source=[]
     for name,spec in sources().items():
-        if spec["format"] in {"pali-grammar","aes-context","mtaac-archive","vedaweb-context"}:continue # separate contextual/grammatical evidence
+        if spec["format"] in {"pali-grammar","aes-context","mtaac-archive","vedaweb-context","oshb-context","oshb-lexicon","hellwig-rigveda"}:continue # separate contextual/grammatical evidence
         if code!=spec["language"] and not (spec["language"]=="he-arc" and code in {"he","arc"}):continue
         db=_open(name,root)
         if db is None:continue

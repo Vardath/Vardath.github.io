@@ -732,11 +732,18 @@ def reference_question(question, root=ROOT, max_chars=4500):
     from .translation_reference_classical import hint as classical_hint
     if category in {"senses","etymology_text","forms","synonyms"}:
         wd+=classical_hint(language,term,root,max_chars=max(0,min(1500,max_chars//2-len(wd))),category=category)
+    if category in {"senses","forms","etymology_text","sounds"}:
+        from .translation_reference_oshb import lexical_hint as oshb_lexical
+        wd+=oshb_lexical(language,term,root,max_chars=max(0,min(1500,max_chars//2-len(wd))),category=category)
     if category in {"senses","forms"}:
+        from .translation_reference_oshb import hint as oshb_context
+        wd+=oshb_context(language,term,root,max_chars=max(0,min(1500,max_chars//2-len(wd))))
         from .translation_reference_egyptian_context import hint as egyptian_context
         wd+=egyptian_context(language,term,root,max_chars=max(0,min(1500,max_chars//2-len(wd))))
         from .translation_reference_vedic_context import hint as vedic_context
         wd+=vedic_context(language,term,root,max_chars=max(0,min(1500,max_chars//2-len(wd))))
+        from .translation_reference_hellwig import hint as hellwig_context
+        wd+=hellwig_context(language,term,root,max_chars=max(0,min(1500,max_chars//2-len(wd))))
         from .translation_reference_sumerian import hint as sumerian_context
         wd+=sumerian_context(language,term,root,max_chars=max(0,min(1500,max_chars//2-len(wd))))
     rows=lookup(language,term,root,5,category=category)

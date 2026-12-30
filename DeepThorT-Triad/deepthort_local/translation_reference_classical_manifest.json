@@ -689,5 +689,210 @@
     "expected_verses": 10552,
     "expected_german_glossed_tokens": 164758,
     "expected_lookup_links": 1047011
+  },
+  "oshb-context": {
+    "repo": "openscriptures/morphhb",
+    "revision": "db6c5c9b46b8f39346f10915ddb1a70dcd429901",
+    "language": "he-arc",
+    "format": "oshb-context",
+    "license": "CC BY 4.0",
+    "citation": "Original work of the Open Scriptures Hebrew Bible available at https://github.com/openscriptures/morphhb; Westminster Leningrad Codex public-domain text; annotated forms and morphology CC BY 4.0",
+    "files": {
+      "morphhb.zip": {
+        "bytes": 20856245,
+        "sha256": "607f76d5def08654c2ef59ac1d318794cec7fcf6c9f3c6c445adfc9d35467c8a"
+      }
+    },
+    "counts": {
+      "morphhb.zip": 306785
+    },
+    "index_bytes_estimate": 180000000,
+    "expected_verses": 23213,
+    "expected_hebrew_tokens": 301837,
+    "expected_aramaic_tokens": 4948,
+    "expected_read_alternatives": 1278,
+    "expected_written_alternatives": 1268
+  },
+  "oshb-lexicon": {
+    "repo": "openscriptures/HebrewLexicon",
+    "revision": "a961acd2be93a96696a3d328b2b01b4ab36d0039",
+    "language": "he-arc",
+    "format": "oshb-lexicon",
+    "license": "CC BY 4.0",
+    "citation": "Open Scriptures Hebrew Bible Project, HebrewLexicon https://github.com/openscriptures/HebrewLexicon; historic Strong and BDB public-domain text; CC BY 4.0 digital annotations, TWOT numbers are references only",
+    "files": {
+      "AugIndex.xml": {
+        "bytes": 213975,
+        "sha256": "e7217ca8ff8ff3f21f9cf1bbe87411adf55f6aa88bcf5ed9ddc886cc6b160c5d"
+      },
+      "BrownDriverBriggs.xml": {
+        "bytes": 2911253,
+        "sha256": "2b52658a4323d91674cda4090ab8b3ebddfff640f4f18143c28300e80b2c38f8"
+      },
+      "HebrewStrong.xml": {
+        "bytes": 2749042,
+        "sha256": "a628f4f89f8bdaf2483fd3faf1abc8653cc6717758dfc9f24beb7571d9bdd0c4"
+      },
+      "LexicalIndex.xml": {
+        "bytes": 1782592,
+        "sha256": "8f7a605c58899d2f44430149c143c00903976e1e91232476677972a69e5bc85f"
+      },
+      "README.txt": {
+        "bytes": 2242,
+        "sha256": "b3d16b1dcd70a48a8086a776a29bfa63e9817cdf617d26da6edbecff75c492d8"
+      },
+      "BDBPartsOfSpeech.xml": {
+        "bytes": 8830,
+        "sha256": "156d1efd8add719dfa20f57f58fb2a9a21959f62d5a38ce8f1d41d889c052b91"
+      },
+      "PartsOfSpeech.xml": {
+        "bytes": 3662,
+        "sha256": "bf10cd86e8aea793b71a3cbb2b44e4f4bfcc1b8ba4955e7a3e605e1278428cab"
+      }
+    },
+    "counts": {
+      "HebrewStrong.xml": 8674,
+      "LexicalIndex.xml": 10221,
+      "BrownDriverBriggs.xml": 11845,
+      "AugIndex.xml": 9299,
+      "BDBPartsOfSpeech.xml": 135,
+      "PartsOfSpeech.xml": 52
+    },
+    "index_bytes_estimate": 40000000
+  },
+  "hellwig-rigveda": {
+    "repo": "sanskrit-texts/rigveda",
+    "revision": "5a070cfcbd8b08395a6b9f44338e8233b01528d8",
+    "language": "sa",
+    "format": "hellwig-rigveda",
+    "license": "CC BY 4.0",
+    "citation": "Oliver Hellwig, Heinrich Hettrich, Ashutosh Modi, Manfred Pinkal (2018), Multi-layer Annotation of the Rigveda, LREC; https://github.com/sanskrit-texts/rigveda",
+    "files": {
+      "merged/readme.md": {
+        "bytes": 1426,
+        "sha256": "352008db75b4fc37fd40e80f6209b27a7710b08562de517f53bfea64d727c27e"
+      },
+      "merged/rigveda-1-annotated.csv": {
+        "bytes": 6343680,
+        "sha256": "fab4d4da067819281a22df1d452d886a1d0aec90c542d6ef3680f5464892650e"
+      },
+      "merged/rigveda-10-annotated.csv": {
+        "bytes": 6065664,
+        "sha256": "e1bd7f5d85dc402bd686a93347d918fdddba71ce0fe60bc1bb12d3f0b6b86ca6"
+      },
+      "merged/rigveda-2-annotated.csv": {
+        "bytes": 1525760,
+        "sha256": "9c56087f31e40c80ea28b2bcee307c5f7c424aefa3b12b7e8da5beed2428a46a"
+      },
+      "merged/rigveda-3-annotated.csv": {
+        "bytes": 2017792,
+        "sha256": "ffee3da59311d1becc896fc6324c778218e4f4169204db22c2ca2cbe891d3e04"
+      },
+      "merged/rigveda-4-annotated.csv": {
+        "bytes": 1907200,
+        "sha256": "e471b4065857fdb1378dbc130a0b6162093569851ab82636e1722b46d04d3db9"
+      },
+      "merged/rigveda-5-annotated.csv": {
+        "bytes": 2268672,
+        "sha256": "6e9e7755b87b0078bc1f86b02a4e10023dd114a1274ca3e6f0a205e73801f4f6"
+      },
+      "merged/rigveda-6-annotated.csv": {
+        "bytes": 2441216,
+        "sha256": "e45c36b8cdc3202009293ad633d57786946202b3766d0b8572f1a5ace2dcbc15"
+      },
+      "merged/rigveda-7-annotated.csv": {
+        "bytes": 2744320,
+        "sha256": "d71e2c2779e732a5ceb3ebd846fd65886ff27098028a7912bbc41223516e1371"
+      },
+      "merged/rigveda-8-annotated.csv": {
+        "bytes": 4145664,
+        "sha256": "3e055608238b2f91c092b5330f11d6c86c0fcd008266190203b51c35e354c2ed"
+      },
+      "merged/rigveda-9-annotated.csv": {
+        "bytes": 2704896,
+        "sha256": "32cd7785aa82205b03a5b3cfc449daad7c0a6c2d1686ee84a46c25436d0fbd4c"
+      },
+      "morpho-lexical/readme.md": {
+        "bytes": 1632,
+        "sha256": "21dbb4d6df439ebc9d8ae0ef2d72919a8fd58e4c06dea91cb9635bd07ee31320"
+      },
+      "readme.md": {
+        "bytes": 1441,
+        "sha256": "c3c131873cb0b0315a3de3bd1e6616a5b40c16632336fdd47acc09f84c43f897"
+      },
+      "verb-argument/RVBuch01.xml": {
+        "bytes": 3795044,
+        "sha256": "9572caec856cae5e720666577a9dd8adeea9bb6b8d8ae578ad7eaff8a7a4d3bc"
+      },
+      "verb-argument/RVBuch02.xml": {
+        "bytes": 928461,
+        "sha256": "4c8455658e5e7f7effcd6d22cef5d2710ffa61c3fb99a8d23a6bffeaefbb3d8a"
+      },
+      "verb-argument/RVBuch03.xml": {
+        "bytes": 1180290,
+        "sha256": "ffc70b54f07c079191243d19ed25749d99da46df848d0b3b2161949b4da65d47"
+      },
+      "verb-argument/RVBuch04.xml": {
+        "bytes": 1139443,
+        "sha256": "8b0c831696ea0593e48000bbb9ecfdfefae2e27b5459e786de7e32fb2ecfef30"
+      },
+      "verb-argument/RVBuch05.xml": {
+        "bytes": 1309238,
+        "sha256": "61801e85deb5894d0eafe2db970eb44675cb4797c13d6d7977a61ee9187acfb5"
+      },
+      "verb-argument/RVBuch06.xml": {
+        "bytes": 1396150,
+        "sha256": "f88984edb198b6a793e0fd5c4e47a6b0b26ef0db01e44f779dbe8d4c674d401d"
+      },
+      "verb-argument/RVBuch07.xml": {
+        "bytes": 1639703,
+        "sha256": "149079ebf1561cf6fe7a854d1d9e820c291d76bc12964f33f45b17d5747208bf"
+      },
+      "verb-argument/RVBuch08.xml": {
+        "bytes": 2244276,
+        "sha256": "4f7f9d37a1c2e187f7506cb238d480f182d455d7de86bb683be1aaf3b21aa575"
+      },
+      "verb-argument/RVBuch09.xml": {
+        "bytes": 1722365,
+        "sha256": "d961b07d049d4cd5eb72d644980cd07c6b09c1041c9b777d3e6d7ee544902097"
+      },
+      "verb-argument/RVBuch10.xml": {
+        "bytes": 2606737,
+        "sha256": "863b29975dae92d1c15c5e9705dc3195965b8b13590867eaa327c19cfbefeb08"
+      },
+      "verb-argument/readme.md": {
+        "bytes": 134,
+        "sha256": "c99f6de66e2bb4502567557371dd0dfc9b07f424f14fd1a2d400dec0bbafcee5"
+      },
+      "morpho-lexical/rigveda.csv": {
+        "bytes": 28910923,
+        "sha256": "cee551fb32abc19da80b3232c603a51654ab48fafbdc893c5ac3afb1398f434c"
+      }
+    },
+    "counts": {
+      "morpho-lexical/rigveda.csv": 171107,
+      "merged/rigveda-1-annotated.csv": 34047,
+      "merged/rigveda-2-annotated.csv": 8137,
+      "merged/rigveda-3-annotated.csv": 10517,
+      "merged/rigveda-4-annotated.csv": 10191,
+      "merged/rigveda-5-annotated.csv": 12283,
+      "merged/rigveda-6-annotated.csv": 13210,
+      "merged/rigveda-7-annotated.csv": 14812,
+      "merged/rigveda-8-annotated.csv": 22985,
+      "merged/rigveda-9-annotated.csv": 14722,
+      "merged/rigveda-10-annotated.csv": 31258,
+      "verb-argument/RVBuch01.xml": 5394,
+      "verb-argument/RVBuch02.xml": 1327,
+      "verb-argument/RVBuch03.xml": 1694,
+      "verb-argument/RVBuch04.xml": 1584,
+      "verb-argument/RVBuch05.xml": 1862,
+      "verb-argument/RVBuch06.xml": 1970,
+      "verb-argument/RVBuch07.xml": 2310,
+      "verb-argument/RVBuch08.xml": 3208,
+      "verb-argument/RVBuch09.xml": 2457,
+      "verb-argument/RVBuch10.xml": 5208
+    },
+    "expected_incomplete_rows": 10,
+    "index_bytes_estimate": 350000000
   }
 }

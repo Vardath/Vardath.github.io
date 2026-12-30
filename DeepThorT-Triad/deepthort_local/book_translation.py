@@ -494,10 +494,17 @@ def _lexical_review_hint(source,receipt,*,target=None):
         from .translation_reference_egyptian_context import hint as egyptian_context
         from .translation_reference_db import ROOT as reference_root
         suffix+=egyptian_context(code,source,reference_root,max_chars=1400)
+    if code in {"he","heb","arc"}:
+        from .translation_reference_oshb import hint as oshb_hint, lexical_hint as oshb_lexical
+        from .translation_reference_db import ROOT as reference_root
+        suffix+=oshb_hint(code,source,reference_root,max_chars=1000)
+        suffix+=oshb_lexical(code,source,reference_root,max_chars=1000)
     if code=="sa":
         from .translation_reference_vedic_context import hint as vedic_context
         from .translation_reference_db import ROOT as reference_root
-        suffix+=vedic_context(code,source,reference_root,max_chars=1400)
+        suffix+=vedic_context(code,source,reference_root,max_chars=1000)
+        from .translation_reference_hellwig import hint as hellwig_context
+        suffix+=hellwig_context(code,source,reference_root,max_chars=1000)
     if code=="sux":
         from .translation_reference_sumerian import hint as sumerian_context
         from .translation_reference_db import ROOT as reference_root

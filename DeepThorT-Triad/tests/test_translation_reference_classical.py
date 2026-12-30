@@ -182,4 +182,83 @@ class ClassicalReferenceTests(unittest.TestCase):
         with self.assertRaises(ValueError):c.build("greek",self.root,0)
         self.assertFalse(c.ready(self.root))
 
+
+    def test_oshb_context_retains_variants_languages_and_actual_lemma(self):
+        from deepthort_local import translation_reference_oshb as oshb
+        import zipfile
+        self.make("oshb-context","he-arc","oshb-context","placeholder",4)
+        path=c._dir("oshb-context",self.root)/"data"
+        with zipfile.ZipFile(path,"w") as z:
+            z.writestr("morphhb-"+"a"*40+"/wlc/Gen.xml",'''<osis xmlns="http://www.bibletechnologies.net/2003/OSIS/namespace"><verse osisID="Gen.1.1">
+                <w id="word1" lemma="b/7225" morph="HR/Ncfsa">בְּ/רֵאשִׁ֖ית</w>
+                <w id="word2" lemma="4430" morph="HNcmsa" type="x-ketiv">מלך</w>
+                <note type="variant"><w id="word3" lemma="4430" morph="HNcmsa">מֶלֶךְ</w></note>
+                </verse><verse osisID="Dan.2.4"><w id="word4" lemma="4430" morph="ANcmsd/Td">מַלְכָּ/א֙</w></verse></osis>''')
+        data=path.read_bytes()
+        self.spec["oshb-context"]["files"]["data"]={"bytes":len(data),"sha256":hashlib.sha256(data).hexdigest()}
+        v=c.build("oshb-context",self.root,0)
+        self.assertEqual((v["entries"],v["verses"],v["hebrew_tokens"],v["aramaic_tokens"],v["read_alternatives"]),(4,2,3,1,1))
+        hits=oshb.lookup("hebrew","בְּרֵאשִׁית",self.root)
+        self.assertEqual((hits[0]["source_id"],hits[0]["match"]),("word1","pointed"))
+        hits=oshb.lookup("hebrew","מלך",self.root)
+        self.assertEqual({(x["reading"],x["position"]) for x in hits},{("written",2),("read-alternative",2)})
+        self.assertEqual(oshb.lookup("aramaic","4430",self.root)[0]["source_id"],"word4")
+        self.assertFalse(oshb.lookup("aramaic","בראשית",self.root))
+        self.assertFalse(c.lookup("Hebrew","בראשית",self.root))
+        self.assertIn("not consecutive",oshb.hint("hebrew","מלך",self.root,1500))
+
+    def test_oshb_lexical_article_is_not_automatically_hebrew(self):
+        from deepthort_local import translation_reference_oshb as oshb
+        self.make("oshb-lexicon","he-arc","oshb-lexicon","placeholder",3)
+        base=c._dir("oshb-lexicon",self.root);(base/"data").unlink()
+        raw=b'''<lexicon xmlns="http://openscriptures.github.com/morphhb/namespace"><entry id="H1"><w xml:lang="heb" pron="father">&#1488;&#1489;</w><source>historical root</source><meaning><def>father</def></meaning><usage>parent</usage></entry><entry id="H2"><w xml:lang="arc">&#1488;&#1489;</w><usage>father</usage></entry><entry id="H3"><w xml:lang="x-pn">&#1488;&#1489;</w><usage>a name</usage></entry></lexicon>'''
+        (base/"HebrewStrong.xml").write_bytes(raw)
+        self.spec["oshb-lexicon"]["files"]={"HebrewStrong.xml":{"bytes":len(raw),"sha256":hashlib.sha256(raw).hexdigest()}}
+        self.spec["oshb-lexicon"]["counts"]={"HebrewStrong.xml":3}
+        self.assertEqual(c.build("oshb-lexicon",self.root,0)["entries"],3)
+        self.assertEqual({x["entry_language"] for x in oshb.lexical_lookup("hebrew","אב",self.root)},{"he","name-unspecified"})
+        self.assertEqual({x["entry_language"] for x in oshb.lexical_lookup("aramaic","אב",self.root)},{"arc","name-unspecified"})
+        self.assertEqual(oshb.lexical_lookup("hebrew","H1",self.root)[0]["source_origin"],"historical root")
+        self.assertIn("historical root",oshb.lexical_hint("hebrew","אב",self.root,1500,category="etymology_text"))
+
+    def test_oshb_explicit_lexicon_link_retrieves_differently_spelled_bdb(self):
+        from deepthort_local import translation_reference_oshb as oshb
+        self.make("oshb-lexicon","he-arc","oshb-lexicon","placeholder",2)
+        base=c._dir("oshb-lexicon",self.root);(base/"data").unlink()
+        files={
+            "LexicalIndex.xml": '<lexicon xmlns="http://openscriptures.github.com/morphhb/namespace"><part xml:lang="heb"><entry id="abc"><w>אב</w><xref strong="1" bdb="a.bb.cc"/></entry></part></lexicon>',
+            "BrownDriverBriggs.xml": '<lexicon xmlns="http://openscriptures.github.com/morphhb/namespace"><part xml:lang="heb"><entry id="a.bb.cc"><w>אבי</w><sense><def>father</def></sense></entry></part></lexicon>'}
+        self.spec["oshb-lexicon"]["files"]={};self.spec["oshb-lexicon"]["counts"]={}
+        for name,raw in files.items():
+            b=raw.encode();(base/name).write_bytes(b)
+            self.spec["oshb-lexicon"]["files"][name]={"bytes":len(b),"sha256":hashlib.sha256(b).hexdigest()}
+            self.spec["oshb-lexicon"]["counts"][name]=1
+        c.build("oshb-lexicon",self.root,0)
+        hits=oshb.lexical_lookup("hebrew","1",self.root,4)
+        self.assertEqual(hits[1]["match"],"bdb explicit cross-reference")
+        self.assertEqual(hits[1]["glosses"],["father"])
+        self.assertFalse(oshb.lexical_lookup("aramaic","1",self.root))
+
+    def test_hellwig_merged_incomplete_is_retained_not_retrieved(self):
+        from deepthort_local import translation_reference_hellwig as h
+        self.make(h.NAME,"sa","hellwig-rigveda","placeholder",3)
+        base=c._dir(h.NAME,self.root);(base/"data").unlink()
+        original=["1","1","1","1","1","agnim","1","agnim","agni","","","5705","4374367","0","NOUN","3","1","1","_","_",""]
+        complete=["1","1","1","1","1","agnim","1","agnim","agni","","","5705","4374367","0","NOUN","3","1","1","_","_","","i1","Akk","m","ob","heu","0","0"]
+        raw={"rigveda.csv":"#".join(h.ORIGINAL)+"\n"+"#".join(original)+"\n",
+             "merged.csv":"$".join(h.MERGED)+"\n"+"$".join(complete)+"\n"+"$".join(complete[:13])}
+        self.spec[h.NAME]["files"]={};self.spec[h.NAME]["counts"]={}
+        for name,data in raw.items():
+            b=data.encode();(base/name).write_bytes(b)
+            self.spec[h.NAME]["files"][name]={"bytes":len(b),"sha256":hashlib.sha256(b).hexdigest()}
+            self.spec[h.NAME]["counts"][name]=1 if name=="rigveda.csv" else 2
+        verify=c.build(h.NAME,self.root,0)
+        self.assertEqual(verify["incomplete_rows"],1)
+        self.assertEqual(verify["annotation_layers"],{"merged":2,"morpho-lexical":1})
+        hits=h.lookup("agnim",self.root)
+        self.assertEqual({x["source_row"] for x in hits},{2})
+        self.assertIn("heu",h.hint("Sanskrit","agnim",self.root,2000))
+        self.assertFalse(any(x.get("annotation_layer") for x in c.lookup("Sanskrit","agnim",self.root)))
+        self.assertFalse(h.hint("French","agnim",self.root,2000))
+
 if __name__=="__main__":unittest.main()
