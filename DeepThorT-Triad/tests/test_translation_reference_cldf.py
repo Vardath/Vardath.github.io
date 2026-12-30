@@ -1,4 +1,4 @@
-import csv,hashlib,json,unittest
+import csv,hashlib,io,json,tarfile,unittest
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from unittest.mock import patch
@@ -28,6 +28,21 @@ class ComparativeReferenceTests(unittest.TestCase):
         self.assertFalse(c.lookup("en","dunia",self.root))
         self.assertEqual(c.lookup("en","world",self.root,category="concept")[0]["form"],"world")
         self.assertIn("not exact translation",c.hint("sw","dunia",self.root,max_chars=1500))
+    def test_acquires_exact_git_export_bytes(self):
+        rel="cldf/forms.csv"; path=self.base/rel
+        original=path.read_bytes(); self.assertIn(b"\r\n",original)
+        path.unlink()
+        payload=io.BytesIO()
+        with tarfile.open(fileobj=payload,mode="w:gz") as archive:
+            info=tarfile.TarInfo("repo-test/"+rel);info.size=len(original)
+            archive.addfile(info,io.BytesIO(original))
+        class Response(io.BytesIO):
+            def geturl(self):return "https://codeload.github.com/test/repo/tar.gz/test"
+        with patch.object(c.urllib.request,"build_opener") as opener:
+            opener.return_value.open.return_value=Response(payload.getvalue())
+            c.acquire("wold",self.root,0)
+        self.assertEqual(path.read_bytes(),original)
+        self.assertEqual(c.build("wold",self.root,0)["forms"],2)
     def test_digest_failure(self):
         p=self.base/"cldf/forms.csv";p.write_bytes(p.read_bytes()+b"corrupt")
         with self.assertRaises(ValueError):c.build("wold",self.root,0)

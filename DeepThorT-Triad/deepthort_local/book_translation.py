@@ -495,13 +495,19 @@ def _lexical_review_hint(source,receipt,*,target=None):
     # and grammatical evidence on small local models.
     target_code=target_reference_code(target)
     from .translation_reference_freedict import translation_hint as freedict_hint
-    suffix+=freedict_hint(code,target_code,source,max_chars=700)
+    direct=freedict_hint(code,target_code,source,max_chars=700)
     from .translation_reference_apertium import translation_hint as apertium_hint, grammar_hint as apertium_grammar_hint
-    suffix+=apertium_hint(code,target_code,source,max_chars=500)
+    direct+=apertium_hint(code,target_code,source,max_chars=500)
     from .translation_reference_giella import translation_hint as giella_hint
-    suffix+=giella_hint(code,target_code,source,max_chars=500)
+    direct+=giella_hint(code,target_code,source,max_chars=500)
     from .translation_reference_thesaurus import translation_hint as thesaurus_hint
-    suffix+=thesaurus_hint(code,target_code,source,max_chars=500)
+    direct+=thesaurus_hint(code,target_code,source,max_chars=500)
+    suffix+=direct
+    # Fallible graph relations are a secondary lead, not a replacement for
+    # bilingual dictionaries, established semantic IDs, or independent review.
+    if not direct:
+        from .translation_reference_conceptnet import translation_hint as conceptnet_hint
+        suffix+=conceptnet_hint(code,target_code,source,max_chars=350)
     from .translation_reference_cldr import translation_hint as cldr_hint, grammatical_hint as cldr_grammar_hint
     suffix+=cldr_hint(code,target_code,source,max_chars=500)
     if any(c.isdigit() for c in source):

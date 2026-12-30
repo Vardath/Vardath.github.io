@@ -6,7 +6,7 @@ confirmation. Original source files (including auxiliary tables) are retained.
 """
 from contextlib import closing, contextmanager
 from pathlib import Path
-import csv, hashlib, io, json, os, shutil, sqlite3, urllib.request, zipfile, zlib
+import csv, hashlib, io, json, os, shutil, sqlite3, tarfile, tempfile, urllib.request, zipfile, zlib
 from .translation_reference_db import ROOT, _safe_root, _verified, _NoRedirect, linked, key
 
 MANIFEST=Path(__file__).with_name("translation_reference_cldf_manifest.json")
@@ -28,25 +28,44 @@ def _source_path(base,name):
     return p
 
 def acquire(name,root=ROOT,reserve_bytes=1024**3):
-    spec=sources()[name];base=_safe_root(_dir(name,root));op=urllib.request.build_opener(_NoRedirect())
+    # The audited manifest pins the publisher's Git archive bytes, not the raw
+    # Git blob. Git export applies CRLF attributes to some CSV files; raw
+    # endpoints return LF only and cannot satisfy the archive-byte digest.
+    spec=sources()[name];base=_safe_root(_dir(name,root))
+    pending={}
     for rel,details in spec["files"].items():
         dest=_source_path(base,rel);_safe_root(dest.parent)
         if _verified(dest,details):continue
         if dest.exists():raise ValueError("Changed CLDF cached source: "+rel)
-        partial=dest.with_name(dest.name+".download")
-        if linked(partial):raise ValueError("Linked CLDF partial")
-        # Fixed SHA and revision; a failed transfer may safely be restarted.
-        if shutil.disk_usage(base).free<reserve_bytes+details["bytes"]:raise ValueError("Insufficient CLDF source storage")
-        url="https://raw.githubusercontent.com/"+spec["repo"]+"/"+spec["revision"]+"/"+rel
-        with op.open(urllib.request.Request(url,headers={"User-Agent":"Cobble offline language references"}),timeout=120) as r,partial.open("wb") as out:
-            if r.geturl()!=url:raise ValueError("Unexpected CLDF source location")
-            count=0
-            for block in iter(lambda:r.read(1024*1024),b""):
-                count+=len(block)
-                if count>details["bytes"]:raise ValueError("Oversized CLDF source")
-                out.write(block)
-        if not _verified(partial,details):raise ValueError("CLDF source digest mismatch: "+rel)
-        os.replace(partial,dest)
+        pending[rel]=details
+    if not pending:return base
+    if shutil.disk_usage(base).free<reserve_bytes+sum(v["bytes"] for v in pending.values()):raise ValueError("Insufficient CLDF source storage")
+    url="https://codeload.github.com/"+spec["repo"]+"/tar.gz/"+spec["revision"]
+    prefix=spec["repo"].split("/")[-1]+"-"+spec["revision"]+"/"
+    op=urllib.request.build_opener(_NoRedirect())
+    seen=set()
+    request=urllib.request.Request(url,headers={"User-Agent":"Cobble offline language references"})
+    with op.open(request,timeout=120) as response:
+        if response.geturl()!=url:raise ValueError("Unexpected CLDF archive location")
+        with tarfile.open(fileobj=response,mode="r|gz") as archive:
+            for m in archive:
+                if not m.name.startswith(prefix):continue
+                rel=m.name[len(prefix):]
+                if rel not in pending:continue
+                if rel in seen or not m.isfile() or m.size!=pending[rel]["bytes"]:raise ValueError("Unexpected CLDF archive member: "+rel)
+                dest=_source_path(base,rel)
+                stage=None
+                try:
+                    with tempfile.NamedTemporaryFile(dir=dest.parent,delete=False) as out:
+                        stage=Path(out.name)
+                        with archive.extractfile(m) as inp:
+                            shutil.copyfileobj(inp,out,1024*1024)
+                    if not _verified(stage,pending[rel]):raise ValueError("CLDF archive member digest mismatch: "+rel)
+                    if dest.exists() or linked(dest):raise ValueError("Conflicting CLDF source: "+rel)
+                    os.replace(stage,dest);seen.add(rel)
+                finally:
+                    if stage is not None:stage.unlink(missing_ok=True)
+    if seen!=set(pending):raise ValueError("Incomplete CLDF archive: "+name)
     return base
 
 @contextmanager

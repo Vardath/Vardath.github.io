@@ -287,6 +287,9 @@ def lookup(code, form, root=ROOT, limit=8, *, category=None):
     if category or len(result)<limit:
         from .translation_reference_thesaurus import lookup as thesaurus_lookup
         result.extend(thesaurus_lookup(code,form,root,limit if category else limit-len(result)))
+    if category in ("senses","synonyms","antonyms","etymology_text","forms") or (category is None and len(result)<limit):
+        from .translation_reference_conceptnet import lookup as conceptnet_lookup
+        result.extend(conceptnet_lookup(code,form,root,limit if category else limit-len(result)))
     if code!="en" and (category in ("senses","sounds","grammar","forms") or (category is None and len(result)<limit)):
         from .translation_reference_freedict import english_lookup
         result.extend(english_lookup(code,form,root,limit if category else limit-len(result)))
@@ -797,9 +800,10 @@ def install_receipt(downloaded):
     from .translation_reference_syntax import SOURCES as syntax_sources
     from .translation_reference_parallel import SOURCES as parallel_sources
     from .translation_reference_thesaurus import SOURCE as thesaurus_source
+    from .translation_reference_conceptnet import SOURCE as conceptnet_source
     from .translation_reference_scripts import FILES as script_sources
     from .translation_reference_phonology import FILES as phonology_sources
-    return {"pair":PACK,"manifest_sha256":MANIFEST_SHA256,"packs":len(packs()),"grammar_revision":grammar_revision,"grambank_revision":grambank_revision,"cldf_revisions":{k:v["revision"] for k,v in cldf_sources().items()},"classical_revisions":{k:v["revision"] for k,v in classical_sources().items()},"freedict_revisions":{k:v["sha256"] for k,v in freedict_sources().items()},"cldr_sources":{k:v["sha256"] for k,v in cldr_sources.items()},"apertium_sources":{k:v["sha256"] for k,v in apertium_sources().items()},"giella_sources":{k:v["sha256"] for k,v in giella_sources().items()},"syntax_sources":{k:v["sha256"] for k,v in syntax_sources.items()},"parallel_sources":{k:v["sha256"] for k,v in parallel_sources.items()},"thesaurus_sha256":thesaurus_source["sha256"],"unihan_sha256":script_sources["Unihan.zip"][1],"phoible_sha256":phonology_sources["phoible.csv"][1],"downloaded":downloaded}
+    return {"pair":PACK,"manifest_sha256":MANIFEST_SHA256,"packs":len(packs()),"grammar_revision":grammar_revision,"grambank_revision":grambank_revision,"cldf_revisions":{k:v["revision"] for k,v in cldf_sources().items()},"classical_revisions":{k:v["revision"] for k,v in classical_sources().items()},"freedict_revisions":{k:v["sha256"] for k,v in freedict_sources().items()},"cldr_sources":{k:v["sha256"] for k,v in cldr_sources.items()},"apertium_sources":{k:v["sha256"] for k,v in apertium_sources().items()},"giella_sources":{k:v["sha256"] for k,v in giella_sources().items()},"syntax_sources":{k:v["sha256"] for k,v in syntax_sources.items()},"parallel_sources":{k:v["sha256"] for k,v in parallel_sources.items()},"thesaurus_sha256":thesaurus_source["sha256"],"conceptnet_sha256":conceptnet_source["sha256"],"unihan_sha256":script_sources["Unihan.zip"][1],"phoible_sha256":phonology_sources["phoible.csv"][1],"downloaded":downloaded}
 
 
 def main():
@@ -807,6 +811,7 @@ def main():
     parser.add_argument("--root",type=Path,default=ROOT)
     parser.add_argument("--list",action="store_true")
     parser.add_argument("--coverage",action="store_true")
+    parser.add_argument("--coverage-detailed",action="store_true",help="Per-source language and data category counts; may take time on full local indexes")
     parser.add_argument("--install",nargs="+")
     parser.add_argument("--lookup",nargs=2,metavar=("LANG","FORM"))
     args=parser.parse_args()
@@ -827,6 +832,9 @@ def main():
                 for lang,category,n in full_db.execute("SELECT code,category,n FROM stats ORDER BY code,category"):
                     full_data.setdefault(lang,{})[category]=n
         print(json.dumps({"dictionary_packs":coverage(args.root),"full_english_edition_by_language":full_data,"native_editions":edition_coverage(args.root,per_language=True),"syntax_corpora":syntax_coverage(args.root),"freedict_pairs":freedict_coverage(args.root),"cldr_locales":cldr_coverage(args.root),"apertium_sources":apertium_coverage(args.root),"giella_sources":giella_coverage(args.root)},ensure_ascii=False,indent=2))
+    if args.coverage_detailed:
+        from .translation_reference_inventory import coverage as detailed
+        print(json.dumps(detailed(args.root),ensure_ascii=False,indent=2))
     if args.install:
         for k in args.install:print(k,ensure_index(k,root=args.root),"records")
     if args.lookup:print(json.dumps(lookup(*args.lookup,root=args.root),ensure_ascii=False,indent=2))
@@ -854,6 +862,8 @@ def setup_components(app_root):
                        ("grammar-wals.sqlite","unicode17.sqlite","phonology-phoible.sqlite"))
     from . import translation_reference_thesaurus as thesaurus
     starter=starter and thesaurus.ready(root)
+    from . import translation_reference_conceptnet as conceptnet
+    starter=starter and conceptnet.ready(root)
     from . import translation_reference_phonology as phonology
     db=phonology._open(root)
     if db is None or not all(present(root/"phonology-phoible"/n) for n in phonology.FILES):starter=False

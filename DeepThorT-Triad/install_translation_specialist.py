@@ -34,6 +34,7 @@ from deepthort_local import translation_reference_grammar as reference_grammar
 from deepthort_local import translation_reference_syntax as reference_syntax
 from deepthort_local import translation_reference_parallel as reference_parallel
 from deepthort_local import translation_reference_thesaurus as reference_thesaurus
+from deepthort_local import translation_reference_conceptnet as reference_conceptnet
 from deepthort_local import translation_reference_scripts as reference_scripts
 from deepthort_local import translation_reference_phonology as reference_phonology
 INSTALL_PACKS=(*PACKS,broad.PACK,indic.PACK,grammar.PACK,*neural.PACKS,reference.PACK,*((full_reference.PACK,) if full_reference.spec() else ()))
@@ -104,7 +105,8 @@ def install(pair):
             from deepthort_local.source_security import linked
             already=full_source.stat().st_size if full_source.is_file() and not linked(full_source) else partial_source.stat().st_size if partial_source.is_file() and not linked(partial_source) else 0
             remaining=max(0,full_reference.spec()["bytes"]-already)
-            if shutil.disk_usage(base).free<reserve+remaining:raise ValueError('Insufficient storage for full translation reference source')
+            conceptnet_remaining=0 if reference_conceptnet.ready(base) else 5*1024**3
+            if shutil.disk_usage(base).free<reserve+conceptnet_remaining+remaining:raise ValueError('Insufficient storage for full translation reference source')
             report_stage('publisher_model_data')
             subprocess.run([str(runtime),'-I',str(__file__),'--reference-full-data',str(reserve)],cwd=ROOT,check=True)
             report_stage('completed')
@@ -206,7 +208,7 @@ def main():
         if sys.argv[2]==full_reference.PACK:
             full_reference.verify();reference_redirects.verify();reference_editions.verify_all();reference_tatoeba.verify();reference_geonames.verify();reference_lexemes.verify()
         elif sys.argv[2]==reference.PACK:
-            reference.verify_all();reference_freedict.verify_all();reference_cldr.verify();reference_apertium.verify_all();reference_giella.verify_all();reference_grammar.verify();reference_grambank.verify();reference_cldf.verify_all();reference_classical.verify_all();reference_syntax.verify_all();reference_parallel.verify_all();reference_thesaurus.verify();reference_scripts.verify();reference_phonology.verify()
+            reference.verify_all();reference_freedict.verify_all();reference_cldr.verify();reference_apertium.verify_all();reference_giella.verify_all();reference_grammar.verify();reference_grambank.verify();reference_cldf.verify_all();reference_classical.verify_all();reference_syntax.verify_all();reference_parallel.verify_all();reference_thesaurus.verify();reference_conceptnet.verify();reference_scripts.verify();reference_phonology.verify()
         elif sys.argv[2] in neural.PACKS:
             neural.private_environment();neural.verify(root_default(),sys.argv[2]);neural._runtime(root_default())
         elif sys.argv[2]==broad.PACK:broad.verify(root_default())
@@ -234,7 +236,7 @@ def main():
         verify_root_cap(include_cpu=True)
         reserve=int(sys.argv[2]) if len(sys.argv)==3 else 1024**3
         if reserve<0:raise ValueError("Invalid reserve")
-        reference.acquire_all();reference_freedict.install_all(reserve_bytes=reserve,progress=lambda name,n:print("REFERENCE_FREEDICT_ENTRIES_SCANNED "+name+" "+str(n),flush=True));reference_cldr.install(reserve_bytes=reserve,progress=lambda n:print("REFERENCE_CLDR_FILES_SCANNED "+str(n),flush=True));reference_apertium.install_all(reserve_bytes=reserve,progress=lambda name,n:print("REFERENCE_APERTIUM_ENTRIES_SCANNED "+name+" "+str(n),flush=True));reference_giella.install_all(reserve_bytes=reserve,progress=lambda name,n:print("REFERENCE_GIELLA_ENTRIES_SCANNED "+name+" "+str(n),flush=True));reference_grammar.build(reference_grammar.acquire());reference_grambank.install();reference_cldf.install_all(reserve_bytes=reserve,progress=lambda name,n:print("REFERENCE_CLDF_FORMS_SCANNED "+name+" "+str(n),flush=True));reference_classical.install_all(reserve_bytes=reserve,progress=lambda name,n:print("REFERENCE_CLASSICAL_ENTRIES_SCANNED "+name+" "+str(n),flush=True));reference_syntax.install_all(reserve_bytes=reserve,progress=lambda name,n:print("REFERENCE_UD_TOKENS_SCANNED "+name+" "+str(n),flush=True));reference_parallel.install_all();reference_thesaurus.build(reference_thesaurus.acquire());reference_scripts.build(reference_scripts.acquire());reference_phonology.build(reference_phonology.acquire());return
+        reference.acquire_all();reference_freedict.install_all(reserve_bytes=reserve,progress=lambda name,n:print("REFERENCE_FREEDICT_ENTRIES_SCANNED "+name+" "+str(n),flush=True));reference_cldr.install(reserve_bytes=reserve,progress=lambda n:print("REFERENCE_CLDR_FILES_SCANNED "+str(n),flush=True));reference_apertium.install_all(reserve_bytes=reserve,progress=lambda name,n:print("REFERENCE_APERTIUM_ENTRIES_SCANNED "+name+" "+str(n),flush=True));reference_giella.install_all(reserve_bytes=reserve,progress=lambda name,n:print("REFERENCE_GIELLA_ENTRIES_SCANNED "+name+" "+str(n),flush=True));reference_grammar.build(reference_grammar.acquire());reference_grambank.install();reference_cldf.install_all(reserve_bytes=reserve,progress=lambda name,n:print("REFERENCE_CLDF_FORMS_SCANNED "+name+" "+str(n),flush=True));reference_classical.install_all(reserve_bytes=reserve,progress=lambda name,n:print("REFERENCE_CLASSICAL_ENTRIES_SCANNED "+name+" "+str(n),flush=True));reference_syntax.install_all(reserve_bytes=reserve,progress=lambda name,n:print("REFERENCE_UD_TOKENS_SCANNED "+name+" "+str(n),flush=True));reference_parallel.install_all();reference_thesaurus.build(reference_thesaurus.acquire());reference_conceptnet.build(reference_conceptnet.acquire(),reserve_bytes=reserve,progress=lambda n:print("REFERENCE_CONCEPTNET_ASSERTIONS_SCANNED "+str(n),flush=True));reference_scripts.build(reference_scripts.acquire());reference_phonology.build(reference_phonology.acquire());return
     if len(sys.argv)==3 and sys.argv[1]=='--neural-data' and sys.argv[2] in neural.PACKS:
         from deepthort_local.triad_job import verify_root_cap
         verify_root_cap(include_cpu=True)

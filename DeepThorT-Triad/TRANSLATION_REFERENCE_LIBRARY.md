@@ -80,12 +80,13 @@ The broad reference stage additionally obtains the pinned [World Atlas of Langua
 
 The full archive stage retains the exact 3,082,476,978-byte Wiktextract English Wiktionary dump (1 October 2026; extracted 30 October), verifies the SHA-256 in the source manifest, and creates a compressed, checkpointed, language-specific SQLite index. A cancelled import can resume; unfinished indexes are not considered installed. The source archive and derived index require extra space. The full dump covers far more lexical records and languages than the starter packs, but still does not establish complete grammar or all meanings in any language.
 
-The broad reference stage also installs selected commercial-use-compatible
+The broad reference stage installs the complete licensed
 [Open Multilingual Wordnet v2.0](https://omwn.org/) data. The archive is
 checksum-pinned and component-specific licenses/citations/notices are retained
 with the semantic index. Only explicitly reviewed lexicons are indexed. The
-development import verified 16 lexicons, 591,576 synsets and 1,119,182
-form-to-sense links. Synonyms belong to a particular documented meaning, not
+development import verified all 32 released lexicons, 1,192,770 synsets and
+2,084,688 form-to-sense links. Direct shared interlingual concept links also
+provide explicitly labelled candidate words between indexed languages. Synonyms belong to a particular documented meaning, not
 arbitrary word substitution, and cross-language equivalence is not assumed.
 The source archive is not bundled in the source repository. Archive versions
 at publisher "latest" URLs may change; an exact-hash mismatch must stop the
@@ -187,3 +188,44 @@ Source availability, indexed records and genuine translation accuracy are
 different metrics. The local dictionary candidates and grammar hints are
 advisory and must be checked in context. No data source can make a translation
 accurate merely by being installed.
+
+
+### GiellaLT, expanded morphology and linguistic coverage
+
+The broad reference stage now includes 100 audited complete GiellaLT source
+archives (https://github.com/giellalt), 1,350,819 dictionary entries verified
+from source. Named author-specific or dialect variants retain their identities;
+ambiguous directions are not promoted to generic translations. Nine audited
+repositories with missing, ambiguous, unfinished or unclear-licensed datasets
+are not silently installed.
+
+The pinned UniMorph catalogue now contains 178 packs, including the full
+Sanskrit Heritage inflection archive: 4,343,662 source rows, of which 4,343,660
+valid rows were indexed and two invalid rows were excluded. All 38 additional
+packs were independently imported and sampled for exact lookup. Inflections
+can be ambiguous; grammar and sentence-context decisions still belong to the
+translation pipeline.
+
+In addition to the full English Wiktionary archive, the extended reference
+collection contains 20 further full Wiktionary editions, full Tatoeba
+sentences and links, selected complete licensed classical lexicons, the full
+Grambank/WALS feature data, CLDF comparative sources, eligible Universal
+Dependencies corpora, PHOIBLE phonological sources, official Unicode data, and
+GeoNames/Wikidata source archives with language-scoped names and lexemes.
+Record totals overlap between sources and must not be treated as unique words.
+The per-source manifest and installed indexes are the source of truth.
+
+### ConceptNet semantic and etymological relations
+
+The reference stage verifies the full original ConceptNet 5.7 assertion
+archive (34,074,917 assertions in 304 language codes, 497,963,447 compressed
+bytes). The dedicated SQLite index selects linguistic relations including
+synonyms, antonyms, word forms, definitions, derivations and etymological
+relationships, with their original term URIs, direction, dataset, licence and
+weight. The unmodified raw archive contains the rest of the graph. Do not
+interpret ConceptNet edges as established etymologies, literal translations,
+or truth. Definitions, forms and candidate synonyms remain evidence for
+contextual verification. The collection is CC BY-SA 4.0; original source
+credits are at https://github.com/commonsense/conceptnet5/blob/master/DATA-CREDITS.md.
+
+Use the installed runtime command `python -m deepthort_local.translation_reference_db --coverage-detailed` for source-specific per-language and per-category coverage. This deliberately keeps counts separate by dataset and direction rather than combining overlaps into a fictitious count of unique words. Large indexes may require time for this diagnostic.

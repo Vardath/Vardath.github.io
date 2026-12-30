@@ -1,0 +1,59 @@
+"""Detailed offline coverage by source, language identifier and data category.
+
+Counts overlap across sources and code systems. Missing data is not evidence
+of a language having no feature. This report deliberately does not score MT.
+"""
+from contextlib import closing
+import sqlite3
+from .translation_reference_db import ROOT
+
+
+def _query(opener,args,sql,fields):
+    db=None
+    try:
+        db=opener(*args)
+        if db is None:return {'installed':False,'rows':[]}
+        with closing(db):
+            return {'installed':True,'rows':[dict(zip(fields,row)) for row in db.execute(sql)]}
+    except (sqlite3.Error,ValueError,OSError,TypeError):return {'installed':False,'rows':[],'error':'Unreadable or invalid index'}
+
+
+def coverage(root=ROOT):
+    from . import translation_reference_thesaurus as omw, translation_reference_conceptnet as cn
+    from . import translation_reference_grammar as wals, translation_reference_grambank as gb
+    from . import translation_reference_phonology as pho, translation_reference_cldf as cldf
+    from . import translation_reference_tatoeba as tat, translation_reference_geonames as geo
+    from . import translation_reference_lexemes as lex, translation_reference_cldr as cldr
+    from . import translation_reference_apertium as apertium, translation_reference_giella as giella
+    from . import translation_reference_freedict as freedict, translation_reference_classical as classical
+    from . import translation_reference_full as full, translation_reference_editions as editions
+    from . import translation_reference_syntax as ud, translation_reference_parallel as parallel
+    from .translation_reference_db import coverage as lexical_coverage
+    result={'schema':1,'warning':'Counts overlap; identifiers are source-specific; installed coverage is not translation accuracy.'}
+    result['lexical_packs']=lexical_coverage(root)
+    result['full_english_edition']=_query(full._open,(root,),'SELECT code,category,n FROM stats ORDER BY code,category',('language','category','records'))
+    result['wiktionary_editions']=editions.coverage(root,per_language=True)
+    result['syntax_corpora']=ud.coverage(root)
+    result['aligned_parallel']={n:_query(parallel._open,(n,root),'SELECT COUNT(*) FROM example',('sentence_pairs',)) for n in parallel.SOURCES}
+    result['wordnet']=_query(omw._open,(root,),'''SELECT l.code,l.id,(SELECT COUNT(*) FROM synset s WHERE s.lexicon=l.id),(SELECT COUNT(*) FROM sense f WHERE f.lexicon=l.id) FROM lexicon l ORDER BY l.code,l.id''',('language','lexicon','synsets','form_senses'))
+    # Work from one source URI endpoint at a time; directed counts intentionally
+    # remain separate rather than falsely reporting unique concepts.
+    result['conceptnet']={}
+    for col in ('a','b'):
+        lang=f"substr(substr({col},4),1,instr(substr({col},4),'/')-1)"
+        item=_query(cn._open,(root,),f'SELECT {lang},r,COUNT(*) FROM edge GROUP BY 1,2 ORDER BY 1,2',('language','relation','assertions'))
+        for row in item['rows']:row['relation']=cn.RELATIONS[row['relation']]
+        result['conceptnet'][('source_endpoint' if col=='a' else 'target_endpoint')]=item
+    result['wals']=_query(wals._open,(root,),'''SELECT l.iso,l.id,l.name,COUNT(f.id) FROM language l LEFT JOIN feature f ON f.language=l.id GROUP BY l.id ORDER BY l.iso,l.id''',('iso','variety','name','grammar_observations'))
+    result['grambank']=_query(gb._open,(root,),'''SELECT l.iso,l.glottocode,l.id,l.name,COUNT(o.id) FROM (SELECT id,iso,glotto AS glottocode,name FROM language) l LEFT JOIN observation o ON o.language=l.id GROUP BY l.id ORDER BY l.iso,l.id''',('iso','glottocode','variety','name','grammar_observations'))
+    result['phonology']=_query(pho._open,(root,),'''SELECT i.iso,i.glottocode,i.language,COUNT(DISTINCT i.id),COUNT(s.inventory) FROM inventory i LEFT JOIN segment s ON s.inventory=i.id GROUP BY i.iso,i.glottocode,i.language ORDER BY i.iso,i.glottocode''',('iso','glottocode','language','inventories','phoneme_records'))
+    result['comparative']={n:_query(cldf._open,(n,root),'''SELECT l.iso,l.glotto,l.id,l.name,COUNT(f.id) FROM languages l LEFT JOIN forms f ON f.language=l.id GROUP BY l.id ORDER BY l.iso,l.id''',('iso','glottocode','variety','name','forms')) for n in cldf.sources()}
+    result['tatoeba']=_query(tat._open,(root,),'''SELECT lang,COUNT(*) FROM sentence GROUP BY lang ORDER BY lang''',('language','sentences'))
+    result['geonames']=_query(geo._open,(root,),'''SELECT lang,COUNT(*) FROM alias GROUP BY lang ORDER BY lang''',('language','name_aliases'))
+    result['wikidata_lexemes']=_query(lex._open,(root,),'''SELECT code,COUNT(*),COUNT(DISTINCT lexeme) FROM form GROUP BY code ORDER BY code''',('language','forms','distinct_lexemes'))
+    result['cldr']=_query(cldr._open,(root,),'''SELECT l.locale,p.category,COUNT(*) FROM label l JOIN path p ON p.id=l.path GROUP BY l.locale,p.category ORDER BY l.locale,p.category''',('locale','category','labels'))
+    result['apertium']={n:_query(apertium._open,(n,root),'SELECT lang,target,COUNT(*) FROM lookup GROUP BY lang,target ORDER BY lang,target',('source','target','form_links')) for n in apertium.sources()}
+    result['giellalt']={n:_query(giella._open,(n,root),'SELECT target,COUNT(*) FROM form GROUP BY target ORDER BY target',('target','form_links')) for n in giella.sources()}
+    result['freedict']={n:_query(freedict._open,(n,root),'SELECT COUNT(*) FROM entry',('entries',)) for n in freedict.sources()}
+    result['classical']={n:_query(classical._open,(n,root),'SELECT COUNT(*) FROM entries',('entries',)) for n in classical.sources()}
+    return result
