@@ -64,6 +64,10 @@ def acquire(name,root=ROOT,reserve_bytes=1024**3):
             from .translation_reference_icelandic import URLS
             if rel not in URLS:raise ValueError("Unknown Icelandic source")
             url=URLS[rel]
+        if spec["format"]=="bosworth-toller":
+            from .translation_reference_bosworth import source_url
+            url=source_url(rel)
+            if url!=info.get("url"):raise ValueError("Unknown Bosworth–Toller source URL")
         if spec["format"]=="wikidir-variants":
             from .translation_reference_wikidir import source_url
             url=source_url(rel)
@@ -159,6 +163,9 @@ def _entries(path,fmt,lang):
     elif fmt in {"is-idioms","is-pronunciation"}:
         from .translation_reference_icelandic import entries
         yield from entries(path,fmt)
+    elif fmt=="bosworth-toller":
+        from .translation_reference_bosworth import entries
+        yield from entries(path)
     elif fmt=="wikidir-variants":
         from .translation_reference_wikidir import entries
         yield from entries(path)
@@ -408,6 +415,11 @@ def verify(name,root=ROOT):
         if spec["format"] in {"historical-ocr","historical-steere"}:
             result["word_count"]=db.execute("SELECT SUM(json_extract(gloss,'$.word_count')) FROM entries").fetchone()[0]
             if result["word_count"]!=spec["expected_word_count"]:raise ValueError("Historical OCR word count mismatch")
+        if spec["format"]=="bosworth-toller":
+            result["deleted"],result["checked"],result["definitions"]=db.execute("SELECT SUM(json_extract(gloss,'$.publisher_deleted')),SUM(json_extract(gloss,'$.editor_checked')),SUM(json_extract(gloss,'$.definitions_present')) FROM entries").fetchone()
+            for field in ("deleted","checked","definitions"):
+                if result[field]!=spec["expected_"+field]:raise ValueError("Bosworth–Toller source audit mismatch")
+            if db.execute("SELECT COUNT(*) FROM forms f JOIN entries e ON e.id=f.id WHERE json_extract(e.gloss,'$.publisher_deleted')=1").fetchone()[0]:raise ValueError("Deleted Bosworth–Toller entry indexed")
         if spec["format"]=="wikidir-variants":
             result["variants"]=db.execute("SELECT SUM(json_array_length(gloss,'$.variants')) FROM entries").fetchone()[0]
             if result["variants"]!=spec["expected_variants"]:raise ValueError("WikiDIR variant count mismatch")
@@ -519,7 +531,7 @@ def build(name,root=ROOT,reserve_bytes=1024**3,progress=None):
 def install_all(root=ROOT,reserve_bytes=1024**3,progress=None):
     return {name:(acquire(name,root,reserve_bytes),build(name,root,reserve_bytes,progress))[1] for name in sources()}
 
-_CODES={"egyptian":"egy","ancient egyptian":"egy","middle egyptian":"egy","late egyptian":"egy","ancient greek":"grc","classical greek":"grc","latin":"la","lat":"la","coptic":"cop","sanskrit":"sa","san":"sa","vedic sanskrit":"sa","pali":"pi","pāli":"pi","pli":"pi","koine greek":"grc","biblical hebrew":"he","hebrew":"he","heb":"he","biblical aramaic":"arc","aramaic":"arc"}
+_CODES={"old english":"ang","anglo-saxon":"ang","anglo saxon":"ang","egyptian":"egy","ancient egyptian":"egy","middle egyptian":"egy","late egyptian":"egy","ancient greek":"grc","classical greek":"grc","latin":"la","lat":"la","coptic":"cop","sanskrit":"sa","san":"sa","vedic sanskrit":"sa","pali":"pi","pāli":"pi","pli":"pi","koine greek":"grc","biblical hebrew":"he","hebrew":"he","heb":"he","biblical aramaic":"arc","aramaic":"arc"}
 def lookup(language,term,root=ROOT,limit=6):
     code=_CODES.get(key(language),key(language));query=key(term);out=[]
     if code=="sa" and any("\u0900"<=c<="\u097f" for c in term):
@@ -534,7 +546,7 @@ def lookup(language,term,root=ROOT,limit=6):
         if db is None:continue
         with closing(db):
             queries=[query]
-            if code in {"grc","la","he","arc"} and _bare(query)!=query:queries.append(_bare(query))
+            if code in {"grc","la","he","arc","ang"} and _bare(query)!=query:queries.append(_bare(query))
             rows=[];seen=set()
             for q in queries:
                 for n,file,head,gloss in db.execute("SELECT e.id,e.file,e.head,e.gloss FROM forms f JOIN entries e ON f.id=e.id WHERE f.term=? LIMIT ?",(q,cap)):
@@ -592,6 +604,9 @@ def hint(language,term,root=ROOT,max_chars=1200,category="senses"):
     prefix=" Local classical dictionary lookup (headword candidates, not contextual translation): "
     for row in rows:
         row.pop("file",None);row.pop("revision",None)
+        if row.get("entry_language")=="ang":
+            for field in ("attested_examples","equivalents_by_source_language","source_forms","cross_reference_ids","publisher_deleted","definitions_present"):
+                row.pop(field,None)
         if row.get("entry_language")=="egy":
             row.pop("bibliography",None)
             if category!="etymology_text":row.pop("source_relationships",None)
@@ -614,7 +629,7 @@ def hint(language,term,root=ROOT,max_chars=1200,category="senses"):
         rows.pop()
     return ""
 def translation_hint(language,text,root=ROOT,max_chars=1000):
-    if _CODES.get(key(language),key(language)) not in {"grc","la","sa","cop","he","arc","egy"}:return ""
+    if _CODES.get(key(language),key(language)) not in {"grc","la","sa","cop","he","arc","egy","ang"}:return ""
     # Include combining signs, which are essential to classical scripts.
     from .classical_lexicon import words
     terms=words(text)

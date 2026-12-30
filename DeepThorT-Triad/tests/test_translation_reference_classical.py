@@ -704,3 +704,34 @@ class WikiDIRDialectTests(unittest.TestCase):
                 self.assertIn("WikiDIR",reference_question('What does "Züry" mean in Swiss German?',root))
                 self.assertEqual(c.lookup("gsw","Züry",root),[])
             with self.assertRaises(ValueError):w.source_url("../unknown.jsonl")
+
+
+class BosworthTollerTests(unittest.TestCase):
+    def test_complete_source_includes_deleted_but_excludes_from_lookup(self):
+        import csv
+        import io
+        from deepthort_local import translation_reference_bosworth as b
+        from deepthort_local.translation_reference_classical import translation_hint
+        with TemporaryDirectory() as directory:
+            root=Path(directory)
+            stream=io.StringIO(newline="")
+            w=csv.writer(stream,delimiter=";")
+            w.writerow(["id","headword","body"])
+            w.writerow(["1","cýning",'<entry id="000001" delete="0"><checked>1</checked><form><orth>cýning</orth><search>cýning</search></form><gramGrp><pos>noun</pos></gramGrp><column><def><equiv lang="eng">king</equiv><equiv lang="lat">rex</equiv></def><etym>Historical note</etym><examples><ex><oe>se cyning</oe><trans lang="eng">the king</trans><references>ref</references></ex></examples></column></entry>'])
+            w.writerow(["2","deleted",'<entry id="000002" delete="1"><checked>0</checked><form><orth>deleted</orth><search>deleted</search></form><gramGrp/><column><def>do not show</def></column></entry>'])
+            raw=stream.getvalue().encode()
+            spec={b.NAME:{"repo":"test","revision":"test","language":"ang","format":"bosworth-toller","license":"CC BY 4.0","citation":"Bosworth–Toller fixture","files":{b.FILENAME:{"bytes":len(raw),"sha256":hashlib.sha256(raw).hexdigest(),"url":b.URL}},"counts":{b.FILENAME:2},"expected_deleted":1,"expected_checked":1,"expected_definitions":2}}
+            base=root/"classical-lexica"/b.NAME
+            base.mkdir(parents=True);(base/b.FILENAME).write_bytes(raw)
+            with patch.object(c,"sources",return_value=spec):
+                self.assertEqual(c.build(b.NAME,root,0)["entries"],2)
+                hit=c.lookup("Old English","cyning",root)[0]
+                self.assertIn("king",hit["glosses"])
+                self.assertTrue(hit["editor_checked"])
+                self.assertEqual(hit["equivalents_by_source_language"]["lat"],["rex"])
+                self.assertEqual(hit["attested_examples"][0]["translations"][0]["text"],"the king")
+                self.assertEqual(c.lookup("ang","deleted",root),[])
+                self.assertEqual(c.lookup("en","cyning",root),[])
+                self.assertIn("king",translation_hint("ang","cyning",root,max_chars=1000))
+                self.assertIn("Historical note",c.hint("ang","cyning",root,max_chars=1200,category="etymology_text"))
+            with self.assertRaises(ValueError):b.source_url("../arbitrary")

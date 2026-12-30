@@ -2170,5 +2170,26 @@
       "dictionaries/pfl.jsonl": 157
     },
     "expected_variants": 438
+  },
+  "bosworth-toller-2021": {
+    "repo": "lindat.mff.cuni.cz/11234/1-3532",
+    "revision": "2021-11234-1-3532",
+    "language": "ang",
+    "format": "bosworth-toller",
+    "license": "CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/)",
+    "citation": "Tichý, Roček et al. (2021), Bosworth–Toller’s Anglo-Saxon Dictionary online, Charles University; https://hdl.handle.net/11234/1-3532 ; adapted as searchable index of published export",
+    "files": {
+      "bosworth_entries_export.csv": {
+        "bytes": 88387561,
+        "sha256": "1e01962280c33490e869cf65b94012de4cc32b9074e9a1183f37f8b45acae5b1",
+        "url": "https://lindat.mff.cuni.cz/repository/server/api/core/bitstreams/3010b742-b2c4-4152-870a-716ce1652e7c/content"
+      }
+    },
+    "counts": {
+      "bosworth_entries_export.csv": 62815
+    },
+    "expected_deleted": 1169,
+    "expected_checked": 15241,
+    "expected_definitions": 47707
   }
 }

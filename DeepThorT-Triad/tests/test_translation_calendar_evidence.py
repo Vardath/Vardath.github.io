@@ -17,7 +17,7 @@ class CalendarEvidenceTests(unittest.TestCase):
         cases=[
             ('af','Kom voor halfvyf. Wag ná halftien.','Kom voor 4:30. Wag ná 9:30.'),
             ('lt','Prieš pusę penkių ateik. Po pusės devynių grįžk.','Prieš 4:30 ateik. Po 8:30 grįžk.'),
-            ('sw','Fika baada ya saa saba mchana. Ondoka kabla ya saa kumi jioni.','Fika baada ya 13:00. Ondoka kabla ya 16:00.'),
+            ('sw','Fika baada ya saa saba mchana. Ondoka kabla ya saa kumi jioni.','Fika baada ya 13:00 mchana. Ondoka kabla ya 16:00 jioni.'),
         ]
         # Avoid confusing afternoon and evening conventions: saa kumi jioni
         # is 16:00 by the existing explicit daypart parser.
@@ -29,6 +29,20 @@ class CalendarEvidenceTests(unittest.TestCase):
                 self.assertEqual(normalize_specialist_source(source,code,'fr'),source)
         for code,source in [('af','Die woord "voor halfvyf".'),('lt','Prieš pusę penkių metų.'),('sw','Nilikaa saa sita.'),('sw','Neno baada ya saa saba mchana.')]:
             self.assertEqual(normalize_specialist_source(source,code,'en'),source)
+
+    def test_swahili_normalization_preserves_explicit_dayparts(self):
+        from deepthort_local.translation_calendar_evidence import normalize_specialist_source
+        for phrase,expected in [
+            ('kabla ya saa nne asubuhi','kabla ya 10:00 asubuhi'),
+            ('baada ya saa sita mchana','baada ya 12:00 mchana'),
+            ('hadi saa kumi na mbili jioni','hadi 18:00 jioni'),
+            ('mpaka saa tano usiku','mpaka 23:00 usiku'),
+            ('kabla ya saa kumi na moja alfajiri','kabla ya 05:00 alfajiri'),
+            ('baada ya saa tatu na nusu asubuhi','baada ya 09:30 asubuhi'),
+        ]:
+            with self.subTest(phrase=phrase):
+                self.assertEqual(normalize_specialist_source('Subiri '+phrase+'.','sw','en'),
+                                 'Subiri '+expected+'.')
 
     def test_normalize_thai_explicit_daypart_at_clause_boundary(self):
         from deepthort_local.translation_calendar_evidence import normalize_specialist_source,normalized_source_identity

@@ -413,6 +413,13 @@ def _normalize_relative_clocks(source,code):
         tail=source[m.end():]
         if code=='lt' and re.match(r'\s+(?:metų|dienų|mėnesių|kilogramų|valandų)\b',tail,re.I):continue
         clock=hit['clock_24h'] if code=='sw' else hit['clock_modulo_12']
+        if code=='sw':
+            # Keep the explicit source daypart alongside the Western clock
+            # notation. Without it a model may emit an ambiguous 10:00 or
+            # 12:00, or lose a meaningful morning/evening qualifier.
+            period=re.search(r'\b(?:asubuhi|mchana|jioni|usiku|alfajiri)$',form)
+            if not period:continue
+            clock+=' '+period.group()
         replacements.append((m.start(),m.end(),relation.group()+clock))
     for a,b,value in sorted(set(replacements),reverse=True):
         source=source[:a]+value+source[b:]
