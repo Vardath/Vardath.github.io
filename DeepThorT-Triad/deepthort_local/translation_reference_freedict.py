@@ -7,7 +7,7 @@ import xml.etree.ElementTree as ET
 from .translation_reference_db import ROOT, _safe_root, _verified, _NoRedirect, linked, key, words
 
 MANIFEST=Path(__file__).with_name("translation_reference_freedict_manifest.json")
-SCHEMA=1
+SCHEMA=2
 
 @lru_cache(maxsize=1)
 def sources():
@@ -75,7 +75,14 @@ def _open(name,root):
 def build(name,root=ROOT,reserve_bytes=1024**3):
     spec=sources()[name];source,final=_paths(root,name)
     if not _valid(source,spec):raise ValueError("FreeDict source unavailable")
-    if final.exists():return verify(name,root)
+    if final.exists():
+        # Schema 1 retained the article but omitted translations in quote@type.
+        # Replace only an owned complete index of the exact same source.
+        if linked(final):raise ValueError("Conflicting FreeDict index")
+        with closing(sqlite3.connect(final.resolve().as_uri()+"?mode=ro&immutable=1",uri=True)) as probe:
+            metadata=dict(probe.execute("SELECT k,v FROM metadata"))
+        old={"identity":json.dumps({"schema":1,"source":spec},sort_keys=True),"complete":"1"}
+        if metadata!=old:return verify(name,root)
     stage=final.with_suffix(".part")
     if linked(final) or linked(stage):raise ValueError("Conflicting FreeDict index")
     # Installation is serialized by the application's existing installation lock.
@@ -119,7 +126,7 @@ def build(name,root=ROOT,reserve_bytes=1024**3):
                         n+=1
                         form_nodes=[f for f in node if _local(f.tag)=="form"] or [node]
                         head_forms=list(dict.fromkeys(_text(v) for f in form_nodes for v in f.iter() if _local(v.tag)=="orth" and _text(v)))
-                        translations=list(dict.fromkeys([_text(v) for v in node.iter() if _local(v.tag) in ("def","tr") and _text(v)]+[_text(q) for c in node.iter() if _local(c.tag)=="cit" and c.get("type") in ("trans","translation","equiv") for q in c if _local(q.tag)=="quote" and _text(q)]))
+                        translations=list(dict.fromkeys([_text(v) for v in node.iter() if (_local(v.tag) in ("def","tr") or (_local(v.tag)=="quote" and v.get("type") in ("trans","translation","equiv"))) and _text(v)]+[_text(q) for c in node.iter() if _local(c.tag)=="cit" and c.get("type") in ("trans","translation","equiv") for q in c if _local(q.tag)=="quote" and _text(q)]))
                         pronunciation=list(dict.fromkeys(_text(v) for v in node.iter() if _local(v.tag)=="pron" and _text(v)))
                         grammar=list(dict.fromkeys(_text(v) for v in node.iter() if _local(v.tag)=="gramGrp" and _text(v)))
                         summary={"forms":head_forms,"translations":translations,"pronunciation":pronunciation,"grammar":grammar}

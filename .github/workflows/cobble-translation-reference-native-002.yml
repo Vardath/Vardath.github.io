@@ -3,7 +3,7 @@ on:
   workflow_dispatch:
   push:
     branches: [cobble-fresh-windows]
-    paths: [.github/workflows/cobble-translation-reference-native-002.yml]
+    paths: [.github/workflows/cobble-translation-reference-native-002.yml, .github/ci/translation-reference-native-002/**]
 permissions:
   contents: read
   actions: read
