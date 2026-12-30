@@ -1,0 +1,57 @@
+name: Cobble complete large-edition DBnary index verification
+on:
+  workflow_dispatch:
+  push:
+    branches: [cobble-fresh-windows]
+    paths:
+      - .github/workflows/cobble-dbnary-large-index.yml
+      - .github/ci/dbnary-large-index/**
+permissions:
+  contents: read
+concurrency:
+  group: cobble-dbnary-large-index
+  cancel-in-progress: false
+jobs:
+  full-edition:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {edition: en, term: water}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 350
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          sparse-checkout: |
+            DeepThorT-Triad
+            .github/ci/dbnary-large-index
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Prepare disk for complete publisher indexes
+        shell: bash
+        run: |
+          set -euo pipefail
+          df -h "$RUNNER_TEMP"
+          # Remove only preinstalled, unrelated SDKs from an ephemeral hosted Linux runner.
+          # Keep CI, system, compiler and Python components intact.
+          if [[ "$RUNNER_ENVIRONMENT" == github-hosted && "$GITHUB_ACTIONS" == true ]]; then
+            for sdk in /usr/share/dotnet /usr/local/lib/android /opt/ghc /usr/local/share/boost; do
+              if [[ -d "$sdk" && ! -L "$sdk" ]]; then sudo rm -rf -- "$sdk"; fi
+            done
+          fi
+          df -h "$RUNNER_TEMP"
+      - name: Install exact offline parser
+        run: |
+          printf '%s\n' 'pyoxigraph==0.5.14 --hash=sha256:c021113cf40bcda7a547166d6de0cc30181ccb6f4b804a23b0963ce260be4bb7' > "$RUNNER_TEMP/requirements-dbnary-linux.txt"
+          python -m pip --isolated install --only-binary=:all: --require-hashes --no-deps --no-input --index-url https://pypi.org/simple -r "$RUNNER_TEMP/requirements-dbnary-linux.txt"
+      - name: Acquire all eight archives, index and verify actual lexical retrieval
+        run: python -u .github/ci/dbnary-large-index/verify.py '${{ matrix.edition }}' '${{ matrix.term }}'
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: dbnary-complete-index-${{ matrix.edition }}
+          path: ${{ runner.temp }}/Dbnary-index-receipt.json
+          if-no-files-found: ignore
