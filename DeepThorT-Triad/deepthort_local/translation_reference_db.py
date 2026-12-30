@@ -391,6 +391,11 @@ def reverse_lookup_many(code, english_forms, root=ROOT, limit=6):
             # English glosses. Keep other candidates as contextual alternatives.
             old=results[form]
             results[form]=rows+[r for r in old if not any(key(r["target_form"])==key(a["target_form"]) for a in rows)]
+    from .translation_reference_sinitic import code as sinitic_code, reverse as sinitic_reverse
+    if sinitic_code(code) in {"zh","yue"}:
+        for form in results:
+            rows=sinitic_reverse(code,form,root,limit)
+            results[form]=rows+[r for r in results[form] if not any(key(r["target_form"])==key(a["target_form"]) for a in rows)]
     return {f:rows[:limit] for f,rows in results.items()}
 
 def reverse_lookup(code,english_form,root=ROOT,limit=6):
@@ -732,6 +737,9 @@ def reference_question(question, root=ROOT, max_chars=4500):
     from .translation_reference_classical import hint as classical_hint
     if category in {"senses","etymology_text","forms","synonyms"}:
         wd+=classical_hint(language,term,root,max_chars=max(0,min(1500,max_chars//2-len(wd))),category=category)
+    if category in {"senses","sounds"}:
+        from .translation_reference_sinitic import hint as sinitic_hint
+        wd+=sinitic_hint(language,term,root,max_chars=max(0,min(1400,max_chars//2-len(wd))),category=category)
     if category in {"senses","forms","etymology_text","sounds"}:
         from .translation_reference_oshb import lexical_hint as oshb_lexical
         wd+=oshb_lexical(language,term,root,max_chars=max(0,min(1500,max_chars//2-len(wd))),category=category)

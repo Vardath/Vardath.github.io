@@ -306,4 +306,29 @@ class ClassicalReferenceTests(unittest.TestCase):
         self.assertFalse(h.pali_ready(self.root))
         self.assertIsNone(h.pali_evidence(full,self.root))
 
+    def test_sinitic_separate_readings_and_definitions(self):
+        from deepthort_local import translation_reference_sinitic as sinitic
+        self.make(sinitic.MANDARIN,"zh","cedict","圖書館 图书馆 [tu2 shu1 guan3] /library/CL:家[jia1]/\n",1)
+        self.make(sinitic.CANTONESE,"yue","canto","唔該 唔该 [wu2 gai1] {m4 goi1} /please/thank you/ # source comment\n",1)
+        self.make(sinitic.READINGS,"yue","canto-readings","圖書館 图书馆 [tu2 shu1 guan3] {tou4 syu1 gun2}\n",1)
+        for n in (sinitic.MANDARIN,sinitic.CANTONESE,sinitic.READINGS):
+            self.assertEqual(c.build(n,self.root,0)["entries"],1)
+        self.assertEqual(sinitic.lookup("Mandarin","图书馆",self.root)[0]["glosses"][0],"library")
+        self.assertFalse(sinitic.lookup("Mandarin","唔該",self.root))
+        self.assertEqual(sinitic.lookup("Cantonese","唔該",self.root)[0]["jyutping"],"m4 goi1")
+        readings=sinitic.lookup("Cantonese","圖書館",self.root)[0]
+        self.assertTrue(readings["reading_only"])
+        self.assertNotIn("glosses",readings)
+        self.assertNotIn("definition_language",readings)
+        self.assertFalse(sinitic.lookup("Cantonese","圖書館",self.root,reading_evidence=False))
+        self.assertFalse(sinitic.hint("Cantonese","圖書館",self.root))
+        self.assertIn("tou4 syu1 gun2",sinitic.hint("Cantonese","圖書館",self.root,category="sounds"))
+        self.assertIn("library",sinitic.hint("Mandarin","我去圖書館。",self.root,1200))
+        self.assertEqual(sinitic.reverse("Chinese","library",self.root)[0]["simplified"],"图书馆")
+        self.assertFalse(sinitic.reverse("Chinese","CL:家[jia1]",self.root))
+        self.assertFalse(sinitic.reverse("Cantonese","library",self.root))
+        self.assertFalse(sinitic.reverse("Chinese","lib",self.root))
+        from deepthort_local.translation_reference_db import reverse_lookup
+        self.assertEqual(reverse_lookup("zh","library",self.root)[0]["target_form"],"圖書館")
+
 if __name__=="__main__":unittest.main()

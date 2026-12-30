@@ -1111,5 +1111,83 @@
     },
     "index_bytes_estimate": 1000000,
     "expected_source_numbering_gaps": 1
+  },
+  "cc-cedict": {
+    "repo": "rhcarvalho/cedict",
+    "revision": "dd1a5b9f82a9df107b79888c9f30a9933ec696f1",
+    "language": "zh",
+    "format": "cedict",
+    "license": "CC BY-SA 4.0",
+    "citation": "CC-CEDICT, MDBG, 2026-12-29, original CEDICT by Paul Andrew Denisowski, https://cc-cedict.org/wiki/start",
+    "files": {
+      "cedict_1_0_ts_utf-8_mdbg.txt": {
+        "bytes": 9901523,
+        "sha256": "5c3a87bda29f9bfe7e8a271739df578e4f130b029b2ba1da9560ec74087466b8"
+      },
+      "README.md": {
+        "bytes": 1674,
+        "sha256": "964850f6cdb88c6fbbfec30e385daed7a8ac002ad1c0d20fd29a5c902a111444"
+      },
+      "NOTICE": {
+        "bytes": 61,
+        "sha256": "318ffaf79faf06cbc1fddb87c2b10c92c1afbb1ced7a1a906af1e8ac2c337dfc"
+      }
+    },
+    "counts": {
+      "cedict_1_0_ts_utf-8_mdbg.txt": 125680
+    },
+    "index_bytes_estimate": 70000000
+  },
+  "cc-canto": {
+    "repo": "amadeusine/cc-canto-data",
+    "revision": "a687e469f6d5ee6873283ad3ec6fc1b35f518465",
+    "language": "yue",
+    "format": "canto",
+    "license": "CC BY-SA 3.0",
+    "citation": "CC-Canto (Pleco Inc.), 2017-02-02, https://cccanto.org/download.html",
+    "files": {
+      "cccanto-webdist.txt": {
+        "bytes": 3446663,
+        "sha256": "eaa38ce3e20555361c90397f587ab17da0ef75c9554da9ea7ce11100d2d9a920"
+      },
+      "README.md": {
+        "bytes": 914,
+        "sha256": "719cc0581ea65d4a3d2b4561b75e493b680fcd043b5146a45c6d9b088cf62940"
+      },
+      "LICENSE.md": {
+        "bytes": 21213,
+        "sha256": "fc089bc9d88724ad826f6608972bcf7674ec89a44965bcb4cd9d8eb7c7de892a"
+      }
+    },
+    "counts": {
+      "cccanto-webdist.txt": 34335
+    },
+    "index_bytes_estimate": 20000000
+  },
+  "cc-cedict-canto-readings": {
+    "repo": "amadeusine/cc-canto-data",
+    "revision": "a687e469f6d5ee6873283ad3ec6fc1b35f518465",
+    "language": "yue",
+    "format": "canto-readings",
+    "license": "CC BY-SA 3.0",
+    "citation": "CC-CEDICT Cantonese Readings (Pleco Software Incorporated), 2015-09-23, https://cccanto.org/download.html",
+    "files": {
+      "cccedict-canto-readings.txt": {
+        "bytes": 5328574,
+        "sha256": "93ecbd7b7d58741bb8205107c736632438bf42dc07042b4090a66ce765432b0b"
+      },
+      "README.md": {
+        "bytes": 914,
+        "sha256": "719cc0581ea65d4a3d2b4561b75e493b680fcd043b5146a45c6d9b088cf62940"
+      },
+      "LICENSE.md": {
+        "bytes": 21213,
+        "sha256": "fc089bc9d88724ad826f6608972bcf7674ec89a44965bcb4cd9d8eb7c7de892a"
+      }
+    },
+    "counts": {
+      "cccedict-canto-readings.txt": 105862
+    },
+    "index_bytes_estimate": 50000000
   }
 }

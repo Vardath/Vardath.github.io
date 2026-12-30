@@ -509,6 +509,9 @@ def _lexical_review_hint(source,receipt,*,target=None):
         from .translation_reference_sumerian import hint as sumerian_context
         from .translation_reference_db import ROOT as reference_root
         suffix+=sumerian_context(code,source,reference_root,max_chars=1400)
+    from .translation_reference_sinitic import hint as sinitic_hint
+    from .translation_reference_db import ROOT as reference_root
+    suffix+=sinitic_hint(code,source,reference_root,max_chars=900)
     if code=="pi":
         from .translation_reference_historical import pali_hint
         from .translation_reference_db import ROOT as reference_root
