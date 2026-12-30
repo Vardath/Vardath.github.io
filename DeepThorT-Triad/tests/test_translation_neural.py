@@ -92,6 +92,17 @@ class NeuralTests(unittest.TestCase):
         self.assertEqual(receipt['source_sha256'],hashlib.sha256(source.encode()).hexdigest())
         self.assertEqual(receipt['normalized_source_sha256'],hashlib.sha256(b'Leave at 20:25.').hexdigest())
 
+    def test_native_failure_diagnostic_does_not_expose_input(self):
+        with patch.object(n, "_STAGE","forward"):
+            marker=n._error_marker(ValueError("private source text"))
+        self.assertEqual(marker,"COBBLE_NEURAL_FAILURE:forward:ValueError")
+        self.assertEqual(n._safe_failure("private input\n"+marker,1),
+                         "Neural native translation failed (exit 1) at forward (ValueError)")
+        self.assertEqual(n._safe_failure("private input\nCOBBLE_NEURAL_FAILURE:forward:secret",7),
+                         "Neural native translation failed (exit 7); stage unavailable")
+        with patch.object(n, "_STAGE","model_load"):
+            self.assertIn("model_load:MemoryError",n._error_marker(MemoryError("private path")))
+
     def test_gemma_template(self):
         calls=[]
         def fake(**kw):

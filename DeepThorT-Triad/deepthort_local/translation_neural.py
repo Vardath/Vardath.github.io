@@ -11,6 +11,25 @@ from deepthort_local import translation_multilingual as broad
 MANIFEST=json.loads(Path(__file__).with_name('translation_neural_manifest.json').read_text('utf8'))
 PACKS=tuple(MANIFEST)
 RUNTIME='neural-translation-runtime'
+# Only process-stage and allowlisted exception categories cross the child
+# boundary. Tracebacks/exception messages may contain private source text.
+_STAGE='request'
+_STAGES=frozenset(("request","admission","source","model_load","forward","reverse","receipt"))
+_ERROR_TYPES=frozenset(("ValueError","RuntimeError","OSError","ImportError","ModuleNotFoundError","MemoryError","TypeError","KeyError","AttributeError","PermissionError","FileNotFoundError","OverflowError","IndexError"))
+def _set_stage(stage):
+    global _STAGE
+    _STAGE=stage
+def _error_marker(error):
+    kind=type(error).__name__
+    return 'COBBLE_NEURAL_FAILURE:'+_STAGE+':'+(kind if kind in _ERROR_TYPES else 'OtherError')
+def _safe_failure(stderr,returncode):
+    result='Neural native translation failed (exit '+str(int(returncode))+')'
+    for line in reversed((stderr or '').splitlines()):
+        parts=line.split(':')
+        if len(parts)==3 and parts[0]=='COBBLE_NEURAL_FAILURE' and parts[1] in _STAGES and parts[2] in _ERROR_TYPES|{'OtherError'}:
+            return result+' at '+parts[1]+' ('+parts[2]+')'
+    return result+'; stage unavailable'
+
 # Source-language evidence is still conservative; unsupported/classical text
 # remains with the reference-assisted pipeline, never a fabricated translation.
 HY_CODES=frozenset('zh en fr it km de my vi fa pt ms gu es id ur ja tl te tr hi mr ru he ar pl bn ko cs ta th nl uk el cy si ro ca pa hu gl sd bg eu as sr af or hr lb kn sk mt ml sl eo sq yi lo mk hy jv be ka su lt az ceb lv uz war et ky sw fi tk am sv tg so da tt mg nb ba ht nn ku is ckb ga ps gd ne'.split())
@@ -151,29 +170,37 @@ def _infer_gemma(pipe,src,dst,text):
     if not isinstance(answer,str):raise ValueError('Unexpected TranslateGemma output')
     return answer.strip()
 def translate_local(base,pack,language,source,*,source_context=None):
+    _set_stage("admission")
     private_environment(offline=True)
     src=available(base,pack,language,source,source_context=source_context)
     if not src:raise ValueError('No admitted modern translation route')
+    _set_stage("source")
     evidence,context_hash=broad.contextual_source_evidence(source,source_context)
     dst=target(pack,language);path=verify(base,pack);_runtime(base)
     from deepthort_local.translation_calendar_evidence import normalize_specialist_source,normalized_source_identity
     normalized=normalize_specialist_source(source,src,dst) if len(evidence)==1 else source
     normalization=normalized_source_identity(source,src,dst) if normalized!=source else {}
+    _set_stage("model_load")
     import torch
     with torch.inference_mode():
         if pack=='hymt3':
             from transformers import AutoTokenizer,AutoModelForCausalLM
             tokenizer=AutoTokenizer.from_pretrained(path,local_files_only=True,trust_remote_code=False)
             model=AutoModelForCausalLM.from_pretrained(path,local_files_only=True,trust_remote_code=False,use_safetensors=True,dtype=torch.bfloat16,device_map='cpu').eval()
+            _set_stage("forward")
             draft=_infer_hymt(model,tokenizer,src,dst,normalized)
+            _set_stage("reverse")
             back=_infer_hymt(model,tokenizer,dst,src,draft)
         else:
             from transformers import AutoProcessor,AutoModelForImageTextToText,pipeline
             processor=AutoProcessor.from_pretrained(path,local_files_only=True,trust_remote_code=False)
             model=AutoModelForImageTextToText.from_pretrained(path,local_files_only=True,trust_remote_code=False,use_safetensors=True,dtype=torch.bfloat16,device_map='cpu').eval()
             pipe=pipeline('image-text-to-text',model=model,processor=processor)
+            _set_stage("forward")
             draft=_infer_gemma(pipe,src,dst,normalized)
+            _set_stage("reverse")
             back=_infer_gemma(pipe,dst,src,draft)
+    _set_stage('receipt')
     receipt=install_receipt(pack,False);receipt.pop('downloaded')
     receipt.update(draft=draft,roundtrip=back,source_sha256=hashlib.sha256(source.encode()).hexdigest(),
         **normalization,source_language=src,source_language_candidates=[src,*evidence[1:]],**({'source_context_sha256':context_hash} if context_hash else {}),target_language=language,backend=pack+' offline Transformers CPU',human_reviewed=False)
@@ -208,9 +235,9 @@ def _call(pack,operation,language,source,cancelled,*,source_context=None):
             try:
                 while True:
                     if cancelled():raise InterruptedError('Local translation cancelled')
-                    try:output,_=p.communicate(packet,timeout=.5);break
+                    try:output,stderr=p.communicate(packet,timeout=.5);break
                     except subprocess.TimeoutExpired:packet=None
-                if p.returncode:raise ValueError('Neural native translation failed')
+                if p.returncode:raise ValueError(_safe_failure(stderr,p.returncode))
             finally:
                 if p.poll() is None:p.kill();p.communicate()
     if len(output)>50000:raise ValueError('Oversized local translation receipt')
@@ -225,12 +252,16 @@ def available_for_app(pack,language,source,cancelled=lambda:False,*,source_conte
 def invoke(pack,language,source,cancelled=lambda:False,*,source_context=None):
     return checked(pack,_call(pack,'--translate',language,source,cancelled,**({'source_context':source_context} if source_context is not None else {})),language,source,source_context=source_context)
 if __name__=='__main__':
-    private_environment()
-    deny_inference_network()
-    from deepthort_local.triad_job import verify_root_cap
-    verify_root_cap(include_cpu=True)
-    if len(sys.argv)!=3 or sys.argv[1] not in PACKS or sys.argv[2] not in ('--available','--translate'):raise SystemExit('Invalid local translation request')
-    packet=json.load(sys.stdin)
-    if set(packet) not in ({'language','source'},{'language','source','source_context'}):raise ValueError('Invalid request fields')
-    fn=available if sys.argv[2]=='--available' else translate_local
-    print(json.dumps(fn(root_default(),sys.argv[1],packet['language'],packet['source'],source_context=packet.get('source_context')),ensure_ascii=True),flush=True)
+    try:
+        private_environment()
+        deny_inference_network()
+        from deepthort_local.triad_job import verify_root_cap
+        verify_root_cap(include_cpu=True)
+        if len(sys.argv)!=3 or sys.argv[1] not in PACKS or sys.argv[2] not in ('--available','--translate'):raise SystemExit('Invalid local translation request')
+        packet=json.load(sys.stdin)
+        if set(packet) not in ({'language','source'},{'language','source','source_context'}):raise ValueError('Invalid request fields')
+        fn=available if sys.argv[2]=='--available' else translate_local
+        print(json.dumps(fn(root_default(),sys.argv[1],packet['language'],packet['source'],source_context=packet.get('source_context')),ensure_ascii=True),flush=True)
+    except Exception as error:
+        print(_error_marker(error),file=sys.stderr,flush=True)
+        raise SystemExit(1) from None
