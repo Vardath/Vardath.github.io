@@ -34,6 +34,10 @@ def acquire(name,root=ROOT,reserve_bytes=1024**3):
              else "https://codeload.github.com/"+spec["repo"]+"/zip/"+spec["revision"]
              if (spec["format"]=="oshb-context" and rel=="morphhb.zip") or (spec["format"]=="talpco" and rel=="TALPCo-eb47462.zip")
              else "https://raw.githubusercontent.com/"+spec["repo"]+"/"+spec["revision"]+"/"+rel)
+        if spec["format"]=="my-wiktionary-native":
+            from .translation_reference_my_wiktionary import URLS
+            if rel not in URLS:raise ValueError("Unknown Myanmar Wiktionary source")
+            url=URLS[rel]
         if spec["format"]=="mwspc-register":
             from .translation_reference_mwspc import URLS
             if rel not in URLS:raise ValueError("Unknown Myanmar register source")
@@ -112,6 +116,9 @@ def _entries(path,fmt,lang):
         yield from entries(path)
     elif fmt=="historical-ocr":
         from .translation_reference_historical_ocr import entries
+        yield from entries(path)
+    elif fmt=="my-wiktionary-native":
+        from .translation_reference_my_wiktionary import entries
         yield from entries(path)
     elif fmt=="mwspc-register":
         from .translation_reference_mwspc import entries
@@ -327,6 +334,10 @@ def verify(name,root=ROOT):
         if spec["format"] in {"alt-parallel","talpco"}:
             result["usable_rows"]=dict(db.execute("SELECT json_extract(gloss,'$.language'),SUM(json_extract(gloss,'$.usable')) FROM entries GROUP BY 1"))
             if spec.get("expected_usable_rows",result["usable_rows"])!=result["usable_rows"]:raise ValueError("Parallel usable source row count mismatch")
+        if spec["format"]=="my-wiktionary-native":
+            result.update(dict(zip(("headwords","definitions","romanizations","ipa","classifiers"), db.execute("SELECT COUNT(DISTINCT head),SUM(COALESCE(json_array_length(gloss,'$.definitions'),0)),SUM(CASE WHEN json_type(gloss,'$.mlcts')='text' THEN 1 ELSE 0 END),SUM(CASE WHEN json_type(gloss,'$.ipa')='text' THEN 1 ELSE 0 END),SUM(CASE WHEN json_type(gloss,'$.classifier')='text' THEN 1 ELSE 0 END) FROM entries").fetchone())))
+            for field in ("headwords","definitions","romanizations","ipa","classifiers"):
+                if result[field]!=spec["expected_"+field]:raise ValueError("Myanmar native dictionary audit count mismatch: "+field)
         if spec["format"]=="historical-ocr":
             result["word_count"]=db.execute("SELECT SUM(json_extract(gloss,'$.word_count')) FROM entries").fetchone()[0]
             if result["word_count"]!=spec["expected_word_count"]:raise ValueError("Historical OCR word count mismatch")
@@ -421,7 +432,7 @@ def lookup(language,term,root=ROOT,limit=6):
         except ValueError:return []
     cap=max(1,min(20,limit));by_source=[]
     for name,spec in sources().items():
-        if spec["format"] in {"pali-grammar","aes-context","mtaac-archive","vedaweb-context","oshb-context","oshb-lexicon","hellwig-rigveda","historical-asv","historical-griffith","historical-muller","pali-dhammapada-root","cedict","canto","canto-readings","african-wordnet","alt-parallel","talpco","sadilar-morph","salt-parallel","mow-semantic","historical-ocr","mwspc-register"}:continue # separate contextual/grammatical evidence
+        if spec["format"] in {"pali-grammar","aes-context","mtaac-archive","vedaweb-context","oshb-context","oshb-lexicon","hellwig-rigveda","historical-asv","historical-griffith","historical-muller","pali-dhammapada-root","cedict","canto","canto-readings","african-wordnet","alt-parallel","talpco","sadilar-morph","salt-parallel","mow-semantic","historical-ocr","mwspc-register","my-wiktionary-native"}:continue # separate contextual/grammatical evidence
         if code!=spec["language"] and not (spec["language"]=="he-arc" and code in {"he","arc"}):continue
         db=_open(name,root)
         if db is None:continue

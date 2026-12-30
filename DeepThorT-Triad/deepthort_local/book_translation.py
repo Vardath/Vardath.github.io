@@ -518,6 +518,10 @@ def _lexical_review_hint(source,receipt,*,target=None):
     suffix+=mow_hint(code,source,reference_root,max_chars=850,category="senses",substring=True)
     from .translation_reference_mwspc import hint as my_register_hint
     suffix+=my_register_hint(code,source,reference_root,max_chars=850)
+    from .translation_reference_judson_grammar import hint as judson_hint
+    suffix+=judson_hint(code,source,max_chars=650)
+    from .translation_reference_my_wiktionary import hint as my_lexical_hint
+    suffix+=my_lexical_hint(code,source,reference_root,max_chars=850)
     if code=="pi":
         from .translation_reference_historical import pali_hint
         from .translation_reference_db import ROOT as reference_root
@@ -586,6 +590,20 @@ def _lexical_review_hint(source,receipt,*,target=None):
             if item not in hits:hits.append(item)
     if not hits:return suffix
     return suffix+('Source-language lexical cues (context-dependent; not target candidates): '+json.dumps(hits,ensure_ascii=False)+'. Preserve these distinctions when the surrounding source supports them. ')
+
+
+def _target_native_lexical_hint(language,candidate_a,candidate_b=None):
+    """Native target-language references check wording, never assert source fidelity."""
+    from .translation_reference_db import target_reference_code,ROOT
+    if target_reference_code(language)!="my":return ""
+    from .translation_reference_my_wiktionary import hint
+    evidence=[]
+    for identity,candidate in (("A",candidate_a),("B",candidate_b)):
+        if not isinstance(candidate,str) or not candidate.strip():continue
+        if identity=="B" and candidate==candidate_a:continue
+        local=hint("my",candidate,ROOT,max_chars=650)
+        if local:evidence.append(" Target candidate "+identity+" only; use for sense/grammar checking, not evidence that the source was translated accurately. "+local)
+    return "".join(evidence)
 
 
 def _modern_review_cues(source, *, disputed_names=False):
@@ -907,6 +925,7 @@ def _sentence_postedits(client,session,language,source,raw,independent,names,can
             if grammar_evidence is not None:
                 local_grammar=scoped_grammar_hint(source,grammar_evidence,span=(start,end))
         local_grammar+=_lexical_review_hint(original,local_receipt,target=language)
+        local_grammar+=_target_native_lexical_hint(language,mt,other)
         memory_review=_modern_review_cues(original,disputed_names=bool(disputed_names))
         if memory_review:local_grammar+='Reviewed translation handling: '+' '.join(memory_review)+' '
         local_names=[name for name in names or [] if re.search(r'(?<!\w)'+re.escape(name)+r'(?!\w)',original)]
@@ -1248,6 +1267,7 @@ def _review_specialist_draft(client,session,language,source,result,cancelled,*,s
             blind_hash=sha256(json.dumps(independent,ensure_ascii=False).encode('utf8') if isinstance(independent,list) else independent.encode('utf8')).hexdigest() if independent else 'unavailable'
             return content_review((status,draft,provenance+'Independent source-only draft SHA-256 '+blind_hash+'. Independent source-aligned review; not human-verified. '+note))
     if isinstance(independent,list):independent=None
+    lexical_hint+=_target_native_lexical_hint(language,raw,independent)
     # Retain complete-paragraph context: retranslation of every machine
     # sentence can destroy correctly resolved pronouns and proper names.
     # The separately trained reviewer compares the exact machine and planner

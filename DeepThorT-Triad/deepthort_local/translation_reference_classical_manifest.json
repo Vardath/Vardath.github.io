@@ -1798,5 +1798,31 @@
     "license_url": "https://creativecommons.org/licenses/by/4.0/",
     "repo": "DatarrX/Myanmar-Written-Spoken-Parallel-Corpus",
     "revision": "1458967f8251b5eb6f3fc1cc90bd44512bc1b253"
+  },
+  "my-wiktionary-extract": {
+    "repo": "its-autumn/burmese-wiktionary",
+    "revision": "691f8d535bc35b841b786a97f85d448f91fabb36",
+    "language": "my",
+    "format": "my-wiktionary-native",
+    "license": "CC BY-SA 4.0 upstream definitions and derived data; extractor CC BY 4.0",
+    "attribution": "Myanmar Wiktionary contributors; its-autumn; https://huggingface.co/datasets/its-autumn/burmese-wiktionary; https://my.wiktionary.org/; https://creativecommons.org/licenses/by-sa/4.0/",
+    "files": {
+      "burmese_wiktionary_complete.jsonl": {
+        "bytes": 6578515,
+        "sha256": "4a577475371c40a4ba924ac202d8f0e66688113d3bd3a821fda529920c4a0b38"
+      },
+      "README.md": {
+        "bytes": 5570,
+        "sha256": "5d52f5c768dd2d3b652f32fc6394e8bf8341872aa64ddac21065a1e8c518413d"
+      }
+    },
+    "counts": {
+      "burmese_wiktionary_complete.jsonl": 22191
+    },
+    "expected_headwords": 20759,
+    "expected_definitions": 28402,
+    "expected_romanizations": 22191,
+    "expected_ipa": 113,
+    "expected_classifiers": 7821
   }
 }

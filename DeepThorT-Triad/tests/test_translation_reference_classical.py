@@ -486,4 +486,48 @@ class ClassicalReferenceTests(unittest.TestCase):
         self.assertEqual(ocr.lookup("sw","observe",self.root),[])
         self.assertEqual(c.lookup("sw","angalia",self.root),[])
 
+    def test_complete_native_myanmar_dictionary_preserves_senses_and_nulls(self):
+        from deepthort_local import translation_reference_my_wiktionary as m
+        import json
+        rows=[{"word":"လူ","mlcts":"/lu/","ipa":None,"pos":"နာမ်","definitions":["လူတစ်ယောက်"],"classifier":None},
+              {"word":"လူ","mlcts":"/lu/","ipa":None,"pos":"ကြိယာ","definitions":None,"classifier":None}]
+        raw="\n".join(json.dumps(x,ensure_ascii=False) for x in rows)+"\n"
+        self.make(m.NAME,"my","my-wiktionary-native",raw,2)
+        self.spec[m.NAME].update(expected_headwords=1,expected_definitions=1,expected_romanizations=2,expected_ipa=0,expected_classifiers=0)
+        result=c.build(m.NAME,self.root,0)
+        self.assertEqual((result['entries'],result['headwords'],result['definitions']),(2,1,1))
+        hits=m.lookup('my','လူ',self.root)
+        self.assertEqual(len(hits),2)
+        self.assertEqual(hits[0]['match'],'exact')
+        self.assertIsNone(hits[1]['definitions'])
+        self.assertIn('CC BY-SA',hits[0]['license'])
+        self.assertIn('https://my.wiktionary.org/wiki/',hits[0]['source_page'])
+        self.assertEqual(m.lookup('my','သူသည်လူတစ်ယောက်',self.root)[0]['match'],'substring candidate')
+        self.assertEqual(c.lookup('my','လူ',self.root),[])
+        from unittest.mock import patch
+        from deepthort_local.book_translation import _target_native_lexical_hint
+        with patch('deepthort_local.translation_reference_db.ROOT',self.root):
+            hint=_target_native_lexical_hint('Burmese','လူ','သူသည်လူတစ်ယောက်')
+            self.assertIn('Target candidate A only',hint)
+            self.assertIn('Target candidate B only',hint)
+            self.assertIn('not evidence that the source was translated accurately',hint)
+            self.assertEqual(_target_native_lexical_hint('English','လူ'),'')
+
+    def test_bundled_complete_judson_grammar(self):
+        from deepthort_local import translation_reference_judson_grammar as j
+        c=j.coverage()
+        self.assertEqual((c['pages'],c['characters']),(48,75182))
+        self.assertIn('Wikisource contributors',c['attribution'])
+        self.assertEqual(c['proofread_levels'],[3,4])
+        self.assertIn('1883',j.page(5)['text'])
+        self.assertIn('Notes',j.page(52)['text'])
+        self.assertIsNone(j.page(53))
+        rows=j.lookup('my','လူတို့',2)
+        self.assertEqual(rows[0]['scan_page'],17)
+        self.assertTrue(rows[0]['historical'])
+        self.assertIn('plural',rows[0]['excerpt'])
+        self.assertEqual(j.lookup('en','လူတို့'),[])
+        self.assertLessEqual(len(j.hint('my','လူတို့',max_chars=400)),400)
+        self.assertIn('Historical',j.hint('my','လူတို့'))
+
 if __name__=="__main__":unittest.main()
