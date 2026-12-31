@@ -355,3 +355,19 @@ class PhilippineHypothesisTests(unittest.TestCase):
         self.assertFalse(n.admitted_evidence('hymt3',('ceb','en'),'Dili nako kana gusto.'))
         self.assertFalse(n.admitted_evidence('translategemma',('ceb','hil'),'Dili nako kana gusto.'))
         self.assertEqual(n.supported_candidate_evidence('hymt3',('hil','bcl')),('hil','bcl'))
+
+class SourceBoundNeutralReferenceReceipt(unittest.TestCase):
+    def test_neutral_reference_v3_preserves_raw_inference(self):
+        source='Gidala ni Mara ang tasa. Gihatag niya kini sa iyang igsoon.'
+        raw='Mara carried the cup. She gave it to her sister.'
+        p='hymt3';row=n.install_receipt(p,False);row.pop('downloaded')
+        row.update(draft='Mara carried the cup. They gave it to their sibling.',
+                   roundtrip=source,source_sha256=hashlib.sha256(source.encode()).hexdigest(),
+                   source_language='ceb',source_language_candidates=['ceb'],target_language='English',
+                   backend=p+' offline Transformers CPU',human_reviewed=False,
+                   gender_normalization={'original_draft':raw,'method':'neutral-reference-v3'})
+        self.assertEqual(n.checked(p,row,'English',source),row)
+        with self.assertRaises(ValueError):
+            n.checked(p,dict(row,draft='Mara carried the jug. They gave it to their sibling.'),'English',source)
+        with self.assertRaises(ValueError):
+            n.checked(p,dict(row,gender_normalization={'original_draft':raw,'method':'neutral-subject-v2'}),'English',source)

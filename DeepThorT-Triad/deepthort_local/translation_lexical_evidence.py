@@ -95,6 +95,19 @@ def swahili_utterance_conflicts(source,target):
     return hits
 
 
+def malagasy_metalinguistic(source):
+    """Teny can be a word/language OR the past locative counterpart of eny.
+
+    The documented locative construction before an-/am-/amin' is not a
+    discussion of word meaning. Quoted and actual language discussions remain
+    excluded from narrow lexical constraints. See Malagasy Dictionary and
+    Encyclopedia, teny/eny, and Pearson (2018), locative t- forms.
+    """
+    if re.search(r'[“”«»"`]|\b(?:dika|dikany)\b',source,re.I):return True
+    remaining=re.sub(r"\bteny\s+(?=(?:an|am)-|amin['’])",' ',source,flags=re.I)
+    return bool(re.search(r'\bteny\b',remaining,re.I))
+
+
 def lexical_conflicts(source,target,language,receipt,*,context=None):
     """Return diagnostic evidence for narrow contrasts, never a replacement."""
     code=_source_code(receipt)
@@ -181,6 +194,12 @@ def lexical_conflicts(source,target,language,receipt,*,context=None):
                               r'\b(?:he|she|him|her|his|hers|himself|herself)\b',
                               'Cebuano third-person pronouns do not establish natural sex; preserve the source-neutral reference or repeat an established name',
                               except_source=r'\b(?:lalaki|babaye|babayi|amahan|inahan|tatay|nanay|bana|asawa|kuya|ate|manong|manang)\b')
+                # Wolff (1972), súun/ig-: sibling of either sex. A single
+                # unqualified sibling does not license brother or sister.
+                if len(re.findall(r'\bigsoon\b',source,re.I))==1:
+                    contradiction(r'\bigsoon\b',r'\b(?:brother|sister)\b',
+                                  'Cebuano igsoon is gender-neutral sibling; retain neutral kinship',
+                                  except_source=r'\b(?:lalaki|babaye|babayi|kuya|ate|manong|manang)\b')
                 # Wolff bílin: leaving something behind, not translating.
                 contradiction(r'\b(?:gibilin|ibilin|nagbilin|mabilin|magbilin)\b',
                               r'\b(?:translat\w*|interpret\w*)\b',
@@ -302,7 +321,7 @@ def lexical_conflicts(source,target,language,receipt,*,context=None):
         elif code=='mg':
             # Abinal–Malzac's LÉNA is wet/damp, not a temperature.
             # For an ordinary predicate, require an actual wetness equivalent.
-            if find(r'\b(?:mbola\s+)?lena\b',source) and not find(r'[“”«»"]|\b(?:teny|dika|dikany)\b',source):
+            if find(r'\b(?:mbola\s+)?lena\b',source) and not malagasy_metalinguistic(source):
                 if not find(r'\b(?:wet|damp|moist|soaked|soggy|not dry|had not dried|hadn.t dried)\b',target):
                     hits.append('Malagasy lena denotes wetness; preserve wet/damp rather than temperature or age.')
             if find(r'\bomaly\b',source) and not find(r'\b(?:yesterday|(?:the )?(?:previous|preceding) day|day before)\b',target):
@@ -310,8 +329,8 @@ def lexical_conflicts(source,target,language,receipt,*,context=None):
             # Malagasy Dictionary and Encyclopedia entries zanaka, tavoahangy;
             # A Concise Grammar of the Malagasy Language: possessive -ny
             # is not a gender marker. Preserve an explicitly marked name.
-            if not find(r'[“”«»"`]|\b(?:teny|dika|dikany)\b',source):
-                for name in re.findall(r'(?<!\w)i\s+([A-Z][^\W\d_]+)\b',source):
+            if not malagasy_metalinguistic(source):
+                for name in re.findall(r"(?<![\w’'])(?:i|an[’']i)\s+([A-Z][^\W\d_]+)\b",source):
                     if not find(r'(?<!\w)'+re.escape(name)+r'(?!\w)',target):
                         hits.append(f'Malagasy proper-name marker i identifies {name!r}; preserve the name.')
             contradiction(r'\b(?:zanaka|zanany)\b',r'\b(?:sons?|daughters?)\b',
@@ -324,14 +343,14 @@ def lexical_conflicts(source,target,language,receipt,*,context=None):
             # encode natural gender. Only flag explicit English gendered
             # personal pronouns where those markers actually occur and
             # the wider source supplies no separate gender description.
-            contradiction(r'\b(?:nomeny|nalainy|nividianany|novidiny|nentiny|hitany|nolazainy|nataony|izy)\b',
+            contradiction(r'\b(?:nomeny|nalainy|nividianany|novidiny|nentiny|hitany|nolazainy|nataony|nohaniny|novakiny|nosoratany|notsimbininy|izy)\b',
                           r'\b(?:he|she|him|her|his|hers)\b',
                           'third-person agent/pronoun has no source gender; preserve a neutral referent or repeat the name',
                           except_source=r'\b(?:lahy|vavy|lehilahy|vehivavy|reny|ray|rahavavy|rahalahy|zanakalahy|zanakavavy|zazalahy|zazavavy)\b')
             # Malagasy Dictionary and Encyclopedia, paoma: apple.
             # Exclude metalinguistic uses and compounds rather than forcing
             # an isolated gloss on an unrelated sense.
-            if not find(r'[“”«»"`]|\b(?:teny|dika|dikany|paoma\s+(?:voatabia|an-tany))\b',source):
+            if not malagasy_metalinguistic(source) and not find(r'\bpaoma\s+(?:voatabia|an-tany)\b',source):
                 if find(r'\bpaoma\b',source) and not find(r'\bapples?\b',target):
                     hits.append('Malagasy paoma denotes an apple; preserve the specific fruit rather than a generic category.')
             if find(r'\btavoahangy\b',source) and not find(r'\b(?:bottles?|flasks?)\b',target):
@@ -342,6 +361,18 @@ def lexical_conflicts(source,target,language,receipt,*,context=None):
                           'wet or damp is not old',except_source=r'\b(?:tranainy|antitra|ela)\b',except_context=False)
         elif code=='sw':
             hits.extend(swahili_utterance_conflicts(source,target))
+            # TUKI azima has two directions. Explicit kutoka kwa marks
+            # the origin; a neighbouring lender is NOT the recipient.
+            # Restrict to the same unquoted finite-verb clause and do not
+            # generalize azima by itself to either direction.
+            if not find(r'[“”«»"`]|\b(?:neno|maneno|nukuu|maana|tafsiri)\b',source):
+                loan=r'\b(?:ni|u|a|tu|m|wa)(?:li|na|ta|me|ka)azima\b[^.!?;]{1,90}\bkutoka\s+kwa\b'
+                if find(loan,source) and not find(r'\b(?:borrow\w*|took\s+[^.!?]{1,50}\bon loan|obtain\w*\s+[^.!?]{1,50}\bon loan)\b',target):
+                    hits.append('Swahili azima with explicit kutoka kwa denotes borrowing from a source; preserve the temporary loan and direction.')
+                if find(r'\b(?:ni|u|a|tu|m|wa)(?:li|na|ta|me|ka)(?:u|ki|vi|m|wa|i|zi|li|ya|ku|pa)?rudisha\b',source):
+                    if not find(r'\b(?:return\w*|gave\s+[^.!?]{0,50}\bback|hand\w*\s+[^.!?]{0,50}\bback|brought\s+[^.!?]{0,50}\bback|took\s+[^.!?]{0,50}\bback)\b',target):
+                        hits.append('Swahili causative rudisha means return something; distinguish it from intransitive rudi.')
+
             # Swahili verb -la (eat) retains its action with tense prefixes.
             # The bare lexical root is not enough in an unrelated word.
             if find(r'\b(?:ni|u|a|tu|m|wa)(?:li|na|ta|me|ka)la\b',source) and not find(r'\b(?:eat\w*|ate|eaten|consum\w*|had a meal|had dinner|had lunch|had breakfast)\b',target):
@@ -624,6 +655,63 @@ def neutral_subject_pronoun(source,draft,language,receipt,*,context=None):
         if not re.match(r'(?:He|She) (?:left|carried|brought|took|gave|found|bought|returned|went|came|put|placed)\b',target_units[1]):return draft
         candidate,count=re.subn(r'([.!?]\s+)(?:He|She) ',r'\1They ',draft,count=1)
         if count!=1:return draft
+    after=lexical_conflicts(source,candidate,language,receipt,context=context)
+    if any(gender(h) for h in after) or any(h not in issues for h in after):return draft
+    return candidate
+
+
+def source_licensed_gender_postedit(source,draft,language,receipt,*,context=None):
+    """Repair only source-licensed gender *specificity*, not model semantics.
+
+    A tightly bounded two-sentence continuation with one established agent
+    may contain multiple neutral subject/possessive forms. Preserve the
+    original text, verb forms, distinct recipient, and source gender cues.
+    Only neutralize English invariant past/modal subjects; leave ambiguous
+    forms, quoted text, more complex clauses and explicit sex untouched.
+    """
+    code=_source_code(receipt)
+    if code not in {'ceb','mg'} or language.casefold()!='english':return draft
+    if re.search(r'[“”«»"`]',source+' '+(context or '')+' '+draft):return draft
+    old=neutral_subject_pronoun(source,draft,language,receipt,context=context)
+    issues=lexical_conflicts(source,draft,language,receipt,context=context)
+    pronoun=lambda h: any(x in h for x in ('do not establish natural sex','agent/pronoun has no source gender'))
+    gender=lambda h: pronoun(h) or 'gender-neutral sibling' in h
+    if not any(pronoun(i) for i in issues):return draft
+    if old!=draft and not any(gender(i) for i in lexical_conflicts(source,old,language,receipt,context=context)):return old
+    src_units=re.split(r'[.!?]\s+',source.strip(),maxsplit=1)
+    dst_units=re.split(r'([.!?]\s+)',draft.strip(),maxsplit=1)
+    if len(src_units)!=2 or len(dst_units)!=3:return draft
+    first,second=src_units
+    opening,sep,tail=dst_units
+    if re.search(r'[.!?]\s+\S',second) or re.search(r'[.!?]\s+\S',tail):return draft
+    if code=='ceb':
+        names=re.findall(r'(?<!\w)(?:ni|si)\s+([A-Z][^\W\d_]+)\b',source)
+        if len(names)!=1 or not re.match(re.escape(names[0])+r'\b',opening):return draft
+        if not re.search(r'\b(?:siya|niya|kaniya)\b',second,re.I):return draft
+    else:
+        names=re.findall(r"(?<![\w’'])i\s+([A-Z][^\W\d_]+)\b",source)
+        if len(names)!=1 or not re.match(re.escape(names[0])+r'\b',opening):return draft
+        # Recipient marker an'i is a distinct object, not a new subject.
+        if not re.search(r'\b(?:nomeny|nalainy|nividianany|novidiny|nentiny|hitany|nolazainy|nataony|nohaniny|novakiny|nosoratany|notsimbininy|izy)\b',second,re.I):return draft
+    if re.search(r'\b(?:he|she|him|her|his|hers|himself|herself)\b',opening,re.I):return draft
+    # Invariant past tense forms and modals preserve agreement. Avoid the
+    # ambiguous present/auxiliary cases; no choice of gender from names.
+    verbs=r'(?:will|would|did|could|can|should|might|must|may|had|left|carried|brought|took|gave|found|bought|returned|went|came|put|placed|ate|read|wrote|sent|kept|saved|sold|paid|saw|heard|waited|opened|closed|washed|cleaned|made|told|said)'
+    if not re.match(r'(?:He|She) '+verbs+r'\b',tail):return draft
+    modified=re.sub(r'^(?:He|She) ', 'They ',tail,count=1)
+    # Secondary coordinated English subjects require explicit parallel
+    # source clause continuations with the same neutral grammar markers.
+    if code=='mg' and re.search(r'\bary\s+(?:nomeny|nalainy|novidiny|nentiny|hitany|nohaniny|novakiny|nosoratany|nataony)\b',second,re.I):
+        modified=re.sub(r'(,?\s+and\s+)(?:he|she) (?='+verbs+r'\b)',r'\1they ',modified,count=1)
+    if code=='ceb' and re.search(r'\biyang\b',second,re.I):
+        # Possessive form is permitted only before a source-neutral single
+        # sibling noun. The explicit source possessive determines gender
+        # neutrality; other personal references are left unresolved.
+        if len(re.findall(r'\bigsoon\b',second,re.I))==1 and any('gender-neutral sibling' in i for i in issues):
+            modified=re.sub(r'\b(?:his|her) (?:brother|sister)\b','their sibling',modified,count=1,flags=re.I)
+        elif re.search(r'\bigsoon\b',second,re.I) and re.search(r'\b(?:his|her) sibling\b',modified,re.I):
+            modified=re.sub(r'\b(?:his|her) sibling\b','their sibling',modified,count=1,flags=re.I)
+    candidate=opening+sep+modified
     after=lexical_conflicts(source,candidate,language,receipt,context=context)
     if any(gender(h) for h in after) or any(h not in issues for h in after):return draft
     return candidate

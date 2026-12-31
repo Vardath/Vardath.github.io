@@ -28,6 +28,12 @@ SOURCES = {
     "en-is": (254818, "ba546a640de78bb6d326a47aed1f0d5f6eb9a22ae152bcc21078c1ef1bda6903", 9632, 9632),
     "en-my": (13525, "e3faaaef159ac93cecc98b05f741d188c0429fa13ffc218ef6db701e6701ccf5", 226, 226),
     "en-swh": (16375, "1fc9f711cb46b3a25c4790fd71d7b8efb1bdd56383afae8f5dd5a1e0f2ce96f4", 457, 452),
+    # Small complete pair archives provide a fast path on capped systems.
+    # The full multilingual Tatoeba archive remains independently required.
+    "ceb-en": (16114, "6a57dba2cb15cd4147d8e86f3a05ac077dea48aa7213e0c3a8139614bda6f580", 424, 424),
+    "en-hil": (6753, "e64cee9813821882b2b670c66dff074eb57e24e2218a4a6eff0284bb35e4cf9c", 22, 22),
+    "en-mg": (7276, "82d1e22930e052cfc9db3a9fc16993a14bed82d3b99784d4aedc243ad10beacd", 55, 55),
+    "en-war": (46858, "785322094aba0f1e0c018df947c217b9939cf37104439983ff4b580191ac94e7", 1569, 1569),
 }
 SOURCES = {k: {"bytes": v[0], "sha256": v[1], "raw_pairs": v[2], "pairs": v[3],
                "url": "https://object.pouta.csc.fi/OPUS-Tatoeba/"+REVISION+"/moses/"+k+".txt.zip",

@@ -734,6 +734,14 @@
       {
         "pattern": "\\b(?:ni|u|a|tu|m|wa)(?:li|na|ta|me|ka)la\\b",
         "cue": "Swahili finite forms of -la refer to eating, not taking. Preserve tense and subject concord, and maintain a female antecedent from dada when no separate participant intervenes. Source: TUKI Swahili lexicon; grammatical subject and tense prefixes."
+      },
+      {
+        "pattern": "\\b(?:ni|u|a|tu|m|wa)(?:li|na|ta|me|ka)azima\\b",
+        "cue": "TUKI (2000) azima can mean borrow or lend. Explicit kutoka kwa identifies the origin and supports borrowing from, not lending to. Keep personal names unchanged. Source: https://swahili-dictionary.com/swahili-english/azima_azima."
+      },
+      {
+        "pattern": "\\b(?:ni|u|a|tu|m|wa)(?:li|na|ta|me|ka)(?:u|ki|vi|m|wa|i|zi|li|ya|ku|pa)?rudisha\\b",
+        "cue": "TUKI rudisha is causative/transitive, returning something or giving it back; rudi is intransitive return. Preserve the returned object and direction, not merely the movement of the person. Source: https://swahili-dictionary.com/swahili-english/rudisha_rudisha."
       }
     ],
     "ka": [
@@ -860,6 +868,14 @@
       {
         "pattern": "\\b(?:lena|omaly)\\b",
         "cue": "Malagasy lena expresses wetness, not age or coldness; omaly is yesterday. In a negative clause preserve the scope of negation and distinguish the purchase from subsequent movement. Historical dictionary OCR is advisory, not translated prose; avoid copying glossary slashes. Source: Abinal–Malzac Malagasy–French dictionary, 1888."
+      },
+      {
+        "pattern": "\\b(?:nohaniny|novakiny|nosoratany|nomeny)\\b",
+        "cue": "Malagasy patient-focus agent -ny is third-person singular, not masculine or feminine. In coordinated clauses preserve the same established agent unless another agent is named; an’i marks a named recipient, not a new subject. Source: A Concise Grammar of the Malagasy Language, Pronouns; https://dominicweb.eu/en/dictionaries/malagasy/grammar/."
+      },
+      {
+        "pattern": "\\bteny\\s+(?:an-|am-|amin['’])",
+        "cue": "Teny is the past locative form of eny in an explicit location construction, distinct from the noun meaning word, speech, or language. Do not disable dictionary lookup or names checks in ordinary location clauses. Source: Malagasy Dictionary and Encyclopedia https://malagasyword.org/bins/teny1/teny; Pearson (2018), Malagasy t-prefix."
       }
     ],
     "ceb": [
@@ -882,6 +898,10 @@
       {
         "pattern": "\\b(?:si|ni)\\s+[A-Z][^\\W\\d_]+\\b",
         "cue": "Cebuano personal names marked si (subject) or ni (agent/possessor) do not establish sex. If the subsequent clause has siya/niya, maintain a neutral antecedent or repeat the explicitly established name, preserving tense. Source: Wolff Cebuano dictionary (1972), si/ni/siya."
+      },
+      {
+        "pattern": "\\bigsoon\\b",
+        "cue": "Wolff (1972), súun/ig-: a sibling of either sex. Preserve neutral kinship if no explicit sex is stated. Possessive iyang and third-person niya/siya do not identify a person’s sex. Reference: https://www.gutenberg.org/ebooks/40074."
       }
     ]
   },

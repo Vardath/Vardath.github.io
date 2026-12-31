@@ -587,3 +587,45 @@ class SourcePredicateAndContinuationEvidence(unittest.TestCase):
         self.assertFalse(lexical_conflicts('Nagpalit siya og tulo ka libro.', 'They bought three books.', 'English',r))
         self.assertTrue(lexical_conflicts('Akala wali.', 'He ate rice.', 'English',{'source_language':'sw'},context='Dada alipika wali. Akala wali.'))
         self.assertFalse(lexical_conflicts('Akala wali.', 'She ate rice.', 'English',{'source_language':'sw'},context='Dada alipika wali. Akala wali.'))
+
+class NeutralReferenceAndLoanEvidence(unittest.TestCase):
+    def test_cebuano_neutral_sibling_and_possessive(self):
+        from deepthort_local.translation_lexical_evidence import source_licensed_gender_postedit as normalize
+        r={'source_language':'ceb'}
+        src='Gidala ni Mara ang tasa. Gihatag niya kini sa iyang igsoon.'
+        draft='Mara carried the cup. She gave it to her sister.'
+        expected='Mara carried the cup. They gave it to their sibling.'
+        self.assertTrue(lexical_conflicts(src,draft,'English',r))
+        self.assertEqual(normalize(src,draft,'English',r),expected)
+        self.assertFalse(lexical_conflicts(src,expected,'English',r))
+        self.assertEqual(normalize(src,draft,'English',r,context='Si Mara usa ka babaye.'),draft)
+        other='Gidala ni Mara ang tasa. Gihatag ni Jose kini sa iyang igsoon.'
+        self.assertEqual(normalize(other,draft,'English',r),draft)
+        present='Mara carries the cup. She gives it to her sister.'
+        self.assertEqual(normalize(src,present,'English',r),present)
+
+    def test_malagasy_referent_and_locative(self):
+        from deepthort_local.translation_lexical_evidence import source_licensed_gender_postedit as normalize,malagasy_metalinguistic
+        r={'source_language':'mg'}
+        src="Nahita boky i Tiana. Nomeny an'i Miro ilay izy, ary novakiny ny taratasy."
+        draft='Tiana saw a book. He gave it to Miro, and he read the letter.'
+        expected='Tiana saw a book. They gave it to Miro, and they read the letter.'
+        self.assertEqual(normalize(src,draft,'English',r),expected)
+        self.assertFalse(lexical_conflicts(src,expected,'English',r))
+        self.assertTrue(lexical_conflicts(src,expected.replace('Miro','someone'),'English',r))
+        loc='Nividy tavoahangy i Nala teny am-baravarana.'
+        self.assertFalse(malagasy_metalinguistic(loc))
+        self.assertTrue(lexical_conflicts(loc,'Someone bought a bottle at the door.','English',r))
+        self.assertFalse(lexical_conflicts(loc,'Nala bought a bottle at the door.','English',r))
+        self.assertTrue(malagasy_metalinguistic('Inona ny dikany ny teny?'))
+
+    def test_swahili_direction_and_return(self):
+        from deepthort_local.translation_neural import specialist_terminology
+        r={'source_language':'sw'}
+        src='Asha aliazima kalamu kutoka kwa daktari. Aliirudisha kesho yake.'
+        good='Asha borrowed a pen from the doctor. They returned it the next day.'
+        self.assertFalse(lexical_conflicts(src,good,'English',r))
+        self.assertTrue(lexical_conflicts(src,good.replace('borrowed','lent'),'English',r))
+        self.assertTrue(lexical_conflicts(src,good.replace('returned it','kept it'),'English',r))
+        self.assertFalse(lexical_conflicts('Asha aliazima kalamu.', 'Asha lent a pen.', 'English',r))
+        self.assertTrue(any('borrow' in v for _,v in specialist_terminology(src,'sw','en')))

@@ -182,7 +182,8 @@ def specialist_terminology(source,src,dst):
     if src=='mg':
         # Malagasy Dictionary and Encyclopedia (zanaka, tavoahangy);
         # preserve ordinary containers and neutral kinship meanings.
-        if re.search(r'[“”«»"`]|\b(?:teny|dika|dikany)\b',source,re.I):return ()
+        from deepthort_local.translation_lexical_evidence import malagasy_metalinguistic
+        if malagasy_metalinguistic(source):return ()
         return tuple((word,gloss) for word,gloss in (
             ('tavoahangy','bottle'),('zanaka','child'),
             ('zanany','their child'),('paoma','apple'),('harona','basket'),('lena','wet'),('omaly','yesterday')) if re.search(r'\b'+word+r'\b',source,re.I))
@@ -195,6 +196,10 @@ def specialist_terminology(source,src,dst):
             terms.extend((m.group().casefold(),'leave behind / leave') for m in re.finditer(r'\b(?:gibilin|ibilin|nagbilin|mabilin|magbilin)\b',source,re.I))
         if re.search(r'\b(?:dad[- ]?[ouō]n|dalhun|dal[- ]?un)\b',source,re.I):
             terms.extend((m.group().casefold(),'carry / take / bring') for m in re.finditer(r'\b(?:dad[- ]?[ouō]n|dalhun|dal[- ]?un)\b',source,re.I))
+        # Wolff (1972), súun/ig- is a sibling of either sex. Do not
+        # narrow the sense to an explicitly male/female relative.
+        if re.search(r'\bigsoon\b',source,re.I) and not re.search(r'\b(?:lalaki|babaye|babayi|kuya|ate|manong|manang)\b',source,re.I):
+            terms.append(('igsoon','sibling'))
         return tuple(dict.fromkeys(terms))
     if src=='sw':
         # University of Dar es Salaam TUKI 2000, ufunguo entry, plural funguo.
@@ -225,6 +230,15 @@ def specialist_terminology(source,src,dst):
         # Give the lexical action rather than a fabricated full clause.
         for word in dict.fromkeys(re.findall(r'\b(?:ni|u|a|tu|m|wa)(?:li|na|ta|me|ka)la\b',source.casefold())):
             terms.append((word,'eat'))
+        # TUKI (2000) azima (borrow/lend) and rudisha (return something).
+        # Context of the source preposition resolves direction, not the
+        # bare root. Avoid supplying a fabricated sentence.
+        for m in re.finditer(r'\b((?:ni|u|a|tu|m|wa)(?:li|na|ta|me|ka)azima)\b[^.!?;]{1,90}\bkutoka\s+kwa\b',source,re.I):
+            terms.append((m[1].casefold(),'borrow'))
+        for m in re.finditer(r'\b(?:ni|u|a|tu|m|wa)(?:li|na|ta|me|ka)(?:u|ki|vi|m|wa|i|zi|li|ya|ku|pa)?rudisha\b',source,re.I):
+            terms.append((m[0].casefold(),'return something / give back'))
+        for word,gloss in (('mwavuli','umbrella'),('miavuli','umbrellas')):
+            if re.search(r'\b'+word+r'\b',source,re.I):terms.append((word,gloss))
         # University of Kansas Kiswahili Lesson 14: concord changes the
         # prefix, not the numeric value. These are component meanings,
         # not whole-number replacements (e.g. ishirini na vitatu = 23).
@@ -444,7 +458,12 @@ def translate_local(base,pack,language,source,*,source_context=None):
                 from deepthort_local.translation_lexical_evidence import lexical_conflicts
                 source_receipt={'source_language':src}
                 initial_issues=lexical_conflicts(source,draft,language,source_receipt,context=source_context)
-                if initial_issues:
+                from deepthort_local.translation_lexical_evidence import source_licensed_gender_postedit
+                grammatical=source_licensed_gender_postedit(source,draft,language,source_receipt,context=source_context)
+                if grammatical!=draft and not lexical_conflicts(source,grammatical,language,source_receipt,context=source_context):
+                    gender_normalization={"original_draft":draft,"method":"neutral-reference-v3"}
+                    draft=grammatical
+                elif initial_issues:
                     # Reuse the already-loaded specialist. Do not anchor it
                     # on its erroneous output or allow a general model to edit.
                     _set_stage("source_evidence_retry")
@@ -460,11 +479,11 @@ def translate_local(base,pack,language,source,*,source_context=None):
                         draft=revised
             # Keep the raw specialist draft and apply only a narrow,
             # source-licensed English subject-pronoun normalization.
-            if len(evidence)==1:
-                from deepthort_local.translation_lexical_evidence import neutral_subject_pronoun
-                adjusted=neutral_subject_pronoun(source,draft,language,{'source_language':src},context=source_context)
+            if len(evidence)==1 and gender_normalization is None:
+                from deepthort_local.translation_lexical_evidence import source_licensed_gender_postedit
+                adjusted=source_licensed_gender_postedit(source,draft,language,{'source_language':src},context=source_context)
                 if adjusted!=draft:
-                    gender_normalization={"original_draft":draft,"method":"neutral-subject-v2"}
+                    gender_normalization={"original_draft":draft,"method":"neutral-reference-v3"}
                     draft=adjusted
             _set_stage("reverse")
             back=_infer_hymt(model,tokenizer,dst,src,draft)
@@ -517,12 +536,12 @@ def checked(pack,row,language,source,*,source_context=None):
     if isinstance(row,dict) and 'gender_normalization' in row:
         required.add('gender_normalization')
         marker=row['gender_normalization'];src=row.get('source_language')
-        from deepthort_local.translation_lexical_evidence import neutral_subject_pronoun
+        from deepthort_local.translation_lexical_evidence import neutral_subject_pronoun,source_licensed_gender_postedit
         if (pack!='hymt3' or len(row.get('source_language_candidates') or [])!=1 or not isinstance(marker,dict)
-            or set(marker)!={'original_draft','method'} or marker['method'] not in {'neutral-subject-modal-v1','neutral-subject-v2'}
+            or set(marker)!={'original_draft','method'} or marker['method'] not in {'neutral-subject-modal-v1','neutral-subject-v2','neutral-reference-v3'}
             or not isinstance(marker['original_draft'],str) or not 1<=len(marker['original_draft'])<=2600
             or marker['original_draft']==row.get('draft')
-            or neutral_subject_pronoun(source,marker['original_draft'],language,{'source_language':src},context=source_context)!=row.get('draft')):
+            or (source_licensed_gender_postedit if marker['method']=='neutral-reference-v3' else neutral_subject_pronoun)(source,marker['original_draft'],language,{'source_language':src},context=source_context)!=row.get('draft')):
             raise ValueError('Gender normalization receipt mismatch')
     if isinstance(row,dict) and 'source_evidence_retry' in row:
         required.add('source_evidence_retry')
