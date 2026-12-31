@@ -589,3 +589,27 @@ The complete [Parallel Global Voices source collection](https://nlp.ilsp.gr/pgv/
 
 ### Source-language identification
 GlotLID v4 is a separate offline classification model, with 2,581 language/script labels. Its inventory is not a claim of translation support: a label can be identified even if no installed specialist can translate it. See TRANSLATION_NEURAL.md for acquisition, licensing and validation details.
+
+### Complete Open Language Data Initiative Seed reference
+
+The pinned [OLDI Seed dataset](https://huggingface.co/datasets/openlanguagedata/oldi_seed)
+(revision `ba216439cfc272bbc940c5ab1cec5556937604a3`, CC BY-SA 4.0)
+contains 6,193 English source sentences and 46 target language/script varieties
+representing 41 distinct target ISO 639-3 language codes. The collection covers
+such languages as Dzongkha, N'Ko, Dinka, Nuer, Kanuri, Shan, Maori, and Tamasheq,
+including multiple writing systems where published. Cobble retains the full
+pinned English and target files, README and bibliography and verifies their
+lengths and hashes; this is the normal offline reference installation.
+Wikipedia article URLs, publisher IDs and exact language/script identifiers
+are retained for each aligned pair. Duplicate pairs are omitted from the
+search indexes only: 284,878 original bilingual alignments yield 284,792
+distinct indexed pairs. Source files in the per-pair layout occupy approximately
+196 MB before indexing; no weights or source texts are embedded in the app
+source repository. Local queries keep explicit scripts distinct and use
+Unicode punctuation, decimal digits and script-aware tokenization.
+The original authors, translators and Wikipedia contributors are credited
+through the source README and bibliography, and the source data and derived
+reference indexes remain under CC BY-SA 4.0. This collection is intended for
+training/reference, not independent evaluation; it is contextual supporting
+evidence and does not establish translation accuracy. New source-only holdouts
+must be assessed independently.

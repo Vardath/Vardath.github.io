@@ -1,0 +1,1934 @@
+[
+  {
+    "pair": "en-ace@oldi-ace_Arab",
+    "provider": "oldi-seed",
+    "languages": [
+      "en",
+      "ace"
+    ],
+    "publisher_codes": [
+      "eng_Latn",
+      "ace_Arab"
+    ],
+    "glottocodes": [
+      "stan1293",
+      "achi1257"
+    ],
+    "raw_pairs": 6193,
+    "pairs": 6191,
+    "files": {
+      "eng_Latn.jsonl": {
+        "bytes": 1865037,
+        "sha256": "53f86369419163b6fa7bfad7e349be84c02c601d7190927ff4e1953c49913009",
+        "url": "https://huggingface.co/datasets/openlanguagedata/oldi_seed/raw/ba216439cfc272bbc940c5ab1cec5556937604a3/seed/eng_Latn.jsonl"
+      },
+      "README.md": {
+        "bytes": 16869,
+        "sha256": "37215e2729cd4391988ccade6ca4a4c3eaf8bc90689051ddaada8969f6ff4d40",
+        "url": "https://huggingface.co/datasets/openlanguagedata/oldi_seed/raw/ba216439cfc272bbc940c5ab1cec5556937604a3/README.md"
+      },
+      "bibliography.bib": {
+        "bytes": 11649,
+        "sha256": "6cf044fe37022a29744931bc98752e126083602cb27adad069c7323d73533599",
+        "url": "https://huggingface.co/datasets/openlanguagedata/oldi_seed/raw/ba216439cfc272bbc940c5ab1cec5556937604a3/bibliography.bib"
+      },
+      "ace_Arab.jsonl": {
+        "bytes": 2447196,
+        "sha256": "8cfc624b502aa93a3ee8baa225afcf4bfaf6a2cbed8a3d40810e78d48b51699e",
+        "url": "https://huggingface.co/datasets/openlanguagedata/oldi_seed/raw/ba216439cfc272bbc940c5ab1cec5556937604a3/seed/ace_Arab.jsonl"
+      }
+    },
+    "bytes": 4340751,
+    "revision": "ba216439cfc272bbc940c5ab1cec5556937604a3"
+  },
+  {
+    "pair": "en-ace@oldi-ace_Latn",
+    "provider": "oldi-seed",
+    "languages": [
+      "en",
+      "ace"
+    ],
+    "publisher_codes": [
+      "eng_Latn",
+      "ace_Latn"
+    ],
+    "glottocodes": [
+      "stan1293",
+      "achi1257"
+    ],
+    "raw_pairs": 6193,
+    "pairs": 6191,
+    "files": {
+      "eng_Latn.jsonl": {
+        "bytes": 1865037,
+        "sha256": "53f86369419163b6fa7bfad7e349be84c02c601d7190927ff4e1953c49913009",
+        "url": "https://huggingface.co/datasets/openlanguagedata/oldi_seed/raw/ba216439cfc272bbc940c5ab1cec5556937604a3/seed/eng_Latn.jsonl"
+      },
+      "README.md": {
+        "bytes": 16869,
+        "sha256": "37215e2729cd4391988ccade6ca4a4c3eaf8bc90689051ddaada8969f6ff4d40",
+        "url": "https://huggingface.co/datasets/openlanguagedata/oldi_seed/raw/ba216439cfc272bbc940c5ab1cec5556937604a3/README.md"
+      },
+      "bibliography.bib": {
+        "bytes": 11649,
+        "sha256": "6cf044fe37022a29744931bc98752e126083602cb27adad069c7323d73533599",
+        "url": "https://huggingface.co/datasets/openlanguagedata/oldi_seed/raw/ba216439cfc272bbc940c5ab1cec5556937604a3/bibliography.bib"
+      },
+      "ace_Latn.jsonl": {
+        "bytes": 1893509,
+        "sha256": "0ee460aafd965daf98159aadf0ee2782686faf37b09f0d62afa4c35617a98874",
+        "url": "https://huggingface.co/datasets/openlanguagedata/oldi_seed/raw/ba216439cfc272bbc940c5ab1cec5556937604a3/seed/ace_Latn.jsonl"
+      }
+    },
+    "bytes": 3787064,
+    "revision": "ba216439cfc272bbc940c5ab1cec5556937604a3"
+  },
+  {
+    "pair": "en-ary@oldi-ary_Arab",
+    "provider": "oldi-seed",
+    "languages": [
+      "en",
+      "ary"
+    ],
+    "publisher_codes": [
+      "eng_Latn",
+      "ary_Arab"
+    ],
+    "glottocodes": [
+      "stan1293",
+      "moro1292"
+    ],
+    "raw_pairs": 6193,
+    "pairs": 6191,
+    "files": {
+      "eng_Latn.jsonl": {
+        "bytes": 1865037,
+        "sha256": "53f86369419163b6fa7bfad7e349be84c02c601d7190927ff4e1953c49913009",
+        "url": "https://huggingface.co/datasets/openlanguagedata/oldi_seed/raw/ba216439cfc272bbc940c5ab1cec5556937604a3/seed/eng_Latn.jsonl"
+      },
+      "README.md": {
+        "bytes": 16869,
+        "sha256": "37215e2729cd4391988ccade6ca4a4c3eaf8bc90689051ddaada8969f6ff4d40",
+        "url": "https://huggingface.co/datasets/openlanguagedata/oldi_seed/raw/ba216439cfc272bbc940c5ab1cec5556937604a3/README.md"
+      },
+      "bibliography.bib": {
+        "bytes": 11649,
+        "sha256": "6cf044fe37022a29744931bc98752e126083602cb27adad069c7323d73533599",
+        "url": "https://huggingface.co/datasets/openlanguagedata/oldi_seed/raw/ba216439cfc272bbc940c5ab1cec5556937604a3/bibliography.bib"
+      },
+      "ary_Arab.jsonl": {
+        "bytes": 2400853,
+        "sha256": "6111fc75d2dfa43657fb37acfd52eb8a24cea601bb0f0c16c4d69ffe502fded3",
+        "url": "https://huggingface.co/datasets/openlanguagedata/oldi_seed/raw/ba216439cfc272bbc940c5ab1cec5556937604a3/seed/ary_Arab.jsonl"
+      }
+    },
+    "bytes": 4294408,
+    "revision": "ba216439cfc272bbc940c5ab1cec5556937604a3"
+  },
+  {
+    "pair": "en-arz@oldi-arz_Arab",
+    "provider": "oldi-seed",
+    "languages": [
+      "en",
+      "arz"
+    ],
+    "publisher_codes": [
+      "eng_Latn",
+      "arz_Arab"
+    ],
+    "glottocodes": [
+      "stan1293",
+      "egyp1253"
+    ],
+    "raw_pairs": 6193,
+    "pairs": 6192,
+    "files": {
+      "eng_Latn.jsonl": {
+        "bytes": 1865037,
+        "sha256": "53f86369419163b6fa7bfad7e349be84c02c601d7190927ff4e1953c49913009",
+        "url": "https://huggingface.co/datasets/openlanguagedata/oldi_seed/raw/ba216439cfc272bbc940c5ab1cec5556937604a3/seed/eng_Latn.jsonl"
+      },
+      "README.md": {
+        "bytes": 16869,
+        "sha256": "37215e2729cd4391988ccade6ca4a4c3eaf8bc90689051ddaada8969f6ff4d40",
+        "url": "https://huggingface.co/datasets/openlanguagedata/oldi_seed/raw/ba216439cfc272bbc940c5ab1cec5556937604a3/README.md"
+      },
+      "bibliography.bib": {
+        "bytes": 11649,
+        "sha256": "6cf044fe37022a29744931bc98752e126083602cb27adad069c7323d73533599",
+        "url": "https://huggingface.co/datasets/openlanguagedata/oldi_seed/raw/ba216439cfc272bbc940c5ab1cec5556937604a3/bibliography.bib"
+      },
+      "arz_Arab.jsonl": {
+        "bytes": 2299562,
+        "sha256": "d23efb73defd0b80cf3737e5a00c08b98d17b96ca24acafc307d89c673ddd1db",
+        "url": "https://huggingface.co/datasets/openlanguagedata/oldi_seed/raw/ba216439cfc272bbc940c5ab1cec5556937604a3/seed/arz_Arab.jsonl"
+      }
+    },
+    "bytes": 4193117,
+    "revision": "ba216439cfc272bbc940c5ab1cec5556937604a3"
+  },
+  {
+    "pair": "en-bm@oldi-bam_Latn",
+    "provider": "oldi-seed",
+    "languages": [
+      "en",
+      "bm"
+    ],
+    "publisher_codes": [
+      "eng_Latn",
+      "bam_Latn"
+    ],
+    "glottocodes": [
+      "stan1293",
+      "bamb1269"
+    ],
+    "raw_pairs": 6193,
+    "pairs": 6190,
+    "files": {
+      "eng_Latn.jsonl": {
+        "bytes": 1865037,
+        "sha256": "53f86369419163b6fa7bfad7e349be84c02c601d7190927ff4e1953c49913009",
+        "url": "https://huggingface.co/datasets/openlanguagedata/oldi_seed/raw/ba216439cfc272bbc940c5ab1cec5556937604a3/seed/eng_Latn.jsonl"
+      },
+      "README.md": {
+        "bytes": 16869,
+        "sha256": "37215e2729cd4391988ccade6ca4a4c3eaf8bc90689051ddaada8969f6ff4d40",
+        "url": "https://huggingface.co/datasets/openlanguagedata/oldi_seed/raw/ba216439cfc272bbc940c5ab1cec5556937604a3/README.md"
+      },
+      "bibliography.bib": {
+        "bytes": 11649,
+        "sha256": "6cf044fe37022a29744931bc98752e126083602cb27adad069c7323d73533599",
+        "url": "https://huggingface.co/datasets/openlanguagedata/oldi_seed/raw/ba216439cfc272bbc940c5ab1cec5556937604a3/bibliography.bib"
+      },
+      "bam_Latn.jsonl": {
+        "bytes": 1877969,
+        "sha256": "06f56dcecd989af220841b6e997d153025ce2d16ba527dc012de4f549bc06780",
+        "url": "https://huggingface.co/datasets/openlanguagedata/oldi_seed/raw/ba216439cfc272bbc940c5ab1cec5556937604a3/seed/bam_Latn.jsonl"
+      }
+    },
+    "bytes": 3771524,
+    "revision": "ba216439cfc272bbc940c5ab1cec5556937604a3"
+  },
+  {
+    "pair": "en-ban@oldi-ban_Latn",
+    "provider": "oldi-seed",
+    "languages": [
+      "en",
+      "ban"
+    ],
+    "publisher_codes": [
+      "eng_Latn",
+      "ban_Latn"
+    ],
+    "glottocodes": [
+      "stan1293",
+      "bali1278"
+    ],
+    "raw_pairs": 6193,
+    "pairs": 6190,
+    "files": {
+      "eng_Latn.jsonl": {
+        "bytes": 1865037,
+        "sha256": "53f86369419163b6fa7bfad7e349be84c02c601d7190927ff4e1953c49913009",
+        "url": "https://huggingface.co/datasets/openlanguagedata/oldi_seed/raw/ba216439cfc272bbc940c5ab1cec5556937604a3/seed/eng_Latn.jsonl"
+      },
+      "README.md": {
+        "bytes": 16869,
+        "sha256": "37215e2729cd4391988ccade6ca4a4c3eaf8bc90689051ddaada8969f6ff4d40",
+        "url": "https://huggingface.co/datasets/openlanguagedata/oldi_seed/raw/ba216439cfc272bbc940c5ab1cec5556937604a3/README.md"
+      },
+      "bibliography.bib": {
+        "bytes": 11649,
+        "sha256": "6cf044fe37022a29744931bc98752e126083602cb27adad069c7323d73533599",
+        "url": "https://huggingface.co/datasets/openlanguagedata/oldi_seed/raw/ba216439cfc272bbc940c5ab1cec5556937604a3/bibliography.bib"
+      },
+      "ban_Latn.jsonl": {
+        "bytes": 1942335,
+        "sha256": "79adc59e93267e7f42af4398b04dfba808e9f26dbfe69ae7acd8785fce75ebbc",
+        "url": "https://huggingface.co/datasets/openlanguagedata/oldi_seed/raw/ba216439cfc272bbc940c5ab1cec5556937604a3/seed/ban_Latn.jsonl"
+      }
+    },
+    "bytes": 3835890,
+    "revision": "ba216439cfc272bbc940c5ab1cec5556937604a3"
+  },
+  {
+    "pair": "en-bn@oldi-ben_Beng",
+    "provider": "oldi-seed",
+    "languages": [
+      "en",
+      "bn"
+    ],
+    "publisher_codes": [
+      "eng_Latn",
+      "ben_Beng"
+    ],
+    "glottocodes": [
+      "stan1293",
+      "beng1280"
+    ],
+    "raw_pairs": 6193,
+    "pairs": 6188,
+    "files": {
+      "eng_Latn.jsonl": {
+        "bytes": 1865037,
+        "sha256": "53f86369419163b6fa7bfad7e349be84c02c601d7190927ff4e1953c49913009",
+        "url": "https://huggingface.co/datasets/openlanguagedata/oldi_seed/raw/ba216439cfc272bbc940c5ab1cec5556937604a3/seed/eng_Latn.jsonl"
+      },
+      "README.md": {
+        "bytes": 16869,
+        "sha256": "37215e2729cd4391988ccade6ca4a4c3eaf8bc90689051ddaada8969f6ff4d40",
+        "url": "https://huggingface.co/datasets/openlanguagedata/oldi_seed/raw/ba216439cfc272bbc940c5ab1cec5556937604a3/README.md"
+      },
+      "bibliography.bib": {
+        "bytes": 11649,
+        "sha256": "6cf044fe37022a29744931bc98752e126083602cb27adad069c7323d73533599",
+        "url": "https://huggingface.co/datasets/openlanguagedata/oldi_seed/raw/ba216439cfc272bbc940c5ab1cec5556937604a3/bibliography.bib"
+      },
+      "ben_Beng.jsonl": {
+        "bytes": 3179858,
+        "sha256": "fd5d69cd1fdf6e0c55379d87cfb6362c985ead4f2e1471264e41d4d4958de407",
+        "url": "https://huggingface.co/datasets/openlanguagedata/oldi_seed/raw/ba216439cfc272bbc940c5ab1cec5556937604a3/seed/ben_Beng.jsonl"
+      }
+    },
+    "bytes": 5073413,
+    "revision": "ba216439cfc272bbc940c5ab1cec5556937604a3"
+  },
+  {
+    "pair": "en-bho@oldi-bho_Deva",
+    "provider": "oldi-seed",
+    "languages": [
+      "en",
+      "bho"
+    ],
+    "publisher_codes": [
+      "eng_Latn",
+      "bho_Deva"
+    ],
+    "glottocodes": [
+      "stan1293",
+      "bhoj1244"
+    ],
+    "raw_pairs": 6193,
+    "pairs": 6193,
+    "files": {
+      "eng_Latn.jsonl": {
+        "bytes": 1865037,
+        "sha256": "53f86369419163b6fa7bfad7e349be84c02c601d7190927ff4e1953c49913009",
+        "url": "https://huggingface.co/datasets/openlanguagedata/oldi_seed/raw/ba216439cfc272bbc940c5ab1cec5556937604a3/seed/eng_Latn.jsonl"
+      },
+      "README.md": {
+        "bytes": 16869,
+        "sha256": "37215e2729cd4391988ccade6ca4a4c3eaf8bc90689051ddaada8969f6ff4d40",
+        "url": "https://huggingface.co/datasets/openlanguagedata/oldi_seed/raw/ba216439cfc272bbc940c5ab1cec5556937604a3/README.md"
+      },
+      "bibliography.bib": {
+        "bytes": 11649,
+        "sha256": "6cf044fe37022a29744931bc98752e126083602cb27adad069c7323d73533599",
+        "url": "https://huggingface.co/datasets/openlanguagedata/oldi_seed/raw/ba216439cfc272bbc940c5ab1cec5556937604a3/bibliography.bib"
+      },
+      "bho_Deva.jsonl": {
+        "bytes": 3114259,
+        "sha256": "ab7be6318bcf4088171072429e0729eaf79185efc48b5138600a1fa951ba16df",
+        "url": "https://huggingface.co/datasets/openlanguagedata/oldi_seed/raw/ba216439cfc272bbc940c5ab1cec5556937604a3/seed/bho_Deva.jsonl"
+      }
+    },
+    "bytes": 5007814,
+    "revision": "ba216439cfc272bbc940c5ab1cec5556937604a3"
+  },
+  {
+    "pair": "en-bjn@oldi-bjn_Arab",
+    "provider": "oldi-seed",
+    "languages": [
+      "en",
+      "bjn"
+    ],
+    "publisher_codes": [
+      "eng_Latn",
+      "bjn_Arab"
+    ],
+    "glottocodes": [
+      "stan1293",
+      "banj1239"
+    ],
+    "raw_pairs": 6193,
+    "pairs": 6192,
+    "files": {
+      "eng_Latn.jsonl": {
+        "bytes": 1865037,
+        "sha256": "53f86369419163b6fa7bfad7e349be84c02c601d7190927ff4e1953c49913009",
+        "url": "https://huggingface.co/datasets/openlanguagedata/oldi_seed/raw/ba216439cfc272bbc940c5ab1cec5556937604a3/seed/eng_Latn.jsonl"
+      },
+      "README.md": {
+        "bytes": 16869,
+        "sha256": "37215e2729cd4391988ccade6ca4a4c3eaf8bc90689051ddaada8969f6ff4d40",
+        "url": "https://huggingface.co/datasets/openlanguagedata/oldi_seed/raw/ba216439cfc272bbc940c5ab1cec5556937604a3/README.md"
+      },
+      "bibliography.bib": {
+        "bytes": 11649,
+        "sha256": "6cf044fe37022a29744931bc98752e126083602cb27adad069c7323d73533599",
+        "url": "https://huggingface.co/datasets/openlanguagedata/oldi_seed/raw/ba216439cfc272bbc940c5ab1cec5556937604a3/bibliography.bib"
+      },
+      "bjn_Arab.jsonl": {
+        "bytes": 2445510,
+        "sha256": "0f6ba2fd804e50bc191ec86af552955abb0f7aade0577e1a7b15f4af352d6d17",
+        "url": "https://huggingface.co/datasets/openlanguagedata/oldi_seed/raw/ba216439cfc272bbc940c5ab1cec5556937604a3/seed/bjn_Arab.jsonl"
+      }
+    },
+    "bytes": 4339065,
+    "revision": "ba216439cfc272bbc940c5ab1cec5556937604a3"
+  },
+  {
+    "pair": "en-bjn@oldi-bjn_Latn",
+    "provider": "oldi-seed",
+    "languages": [
+      "en",
+      "bjn"
+    ],
+    "publisher_codes": [
+      "eng_Latn",
+      "bjn_Latn"
+    ],
+    "glottocodes": [
+      "stan1293",
+      "banj1239"
+    ],
+    "raw_pairs": 6193,
+    "pairs": 6192,
+    "files": {
+      "eng_Latn.jsonl": {
+        "bytes": 1865037,
+        "sha256": "53f86369419163b6fa7bfad7e349be84c02c601d7190927ff4e1953c49913009",
+        "url": "https://huggingface.co/datasets/openlanguagedata/oldi_seed/raw/ba216439cfc272bbc940c5ab1cec5556937604a3/seed/eng_Latn.jsonl"
+      },
+      "README.md": {
+        "bytes": 16869,
+        "sha256": "37215e2729cd4391988ccade6ca4a4c3eaf8bc90689051ddaada8969f6ff4d40",
+        "url": "https://huggingface.co/datasets/openlanguagedata/oldi_seed/raw/ba216439cfc272bbc940c5ab1cec5556937604a3/README.md"
+      },
+      "bibliography.bib": {
+        "bytes": 11649,
+        "sha256": "6cf044fe37022a29744931bc98752e126083602cb27adad069c7323d73533599",
+        "url": "https://huggingface.co/datasets/openlanguagedata/oldi_seed/raw/ba216439cfc272bbc940c5ab1cec5556937604a3/bibliography.bib"
+      },
+      "bjn_Latn.jsonl": {
+        "bytes": 1895273,
+        "sha256": "240ab1da8a3d1c538c5dd1d999d3dd88a33c7d787798927e7abedd653e7f6994",
+        "url": "https://huggingface.co/datasets/openlanguagedata/oldi_seed/raw/ba216439cfc272bbc940c5ab1cec5556937604a3/seed/bjn_Latn.jsonl"
+      }
+    },
+    "bytes": 3788828,
+    "revision": "ba216439cfc272bbc940c5ab1cec5556937604a3"
+  },
+  {
+    "pair": "en-bug@oldi-bug_Latn",
+    "provider": "oldi-seed",
+    "languages": [
+      "en",
+      "bug"
+    ],
+    "publisher_codes": [
+      "eng_Latn",
+      "bug_Latn"
+    ],
+    "glottocodes": [
+      "stan1293",
+      "bugi1244"
+    ],
+    "raw_pairs": 6193,
+    "pairs": 6193,
+    "files": {
+      "eng_Latn.jsonl": {
+        "bytes": 1865037,
+        "sha256": "53f86369419163b6fa7bfad7e349be84c02c601d7190927ff4e1953c49913009",
+        "url": "https://huggingface.co/datasets/openlanguagedata/oldi_seed/raw/ba216439cfc272bbc940c5ab1cec5556937604a3/seed/eng_Latn.jsonl"
+      },
+      "README.md": {
+        "bytes": 16869,
+        "sha256": "37215e2729cd4391988ccade6ca4a4c3eaf8bc90689051ddaada8969f6ff4d40",
+        "url": "https://huggingface.co/datasets/openlanguagedata/oldi_seed/raw/ba216439cfc272bbc940c5ab1cec5556937604a3/README.md"
+      },
+      "bibliography.bib": {
+        "bytes": 11649,
+        "sha256": "6cf044fe37022a29744931bc98752e126083602cb27adad069c7323d73533599",
+        "url": "https://huggingface.co/datasets/openlanguagedata/oldi_seed/raw/ba216439cfc272bbc940c5ab1cec5556937604a3/bibliography.bib"
+      },
+      "bug_Latn.jsonl": {
+        "bytes": 1930562,
+        "sha256": "0f289b82a833e5ba9419519632761450791f5187c9eb412bd148482cf7e189e2",
+        "url": "https://huggingface.co/datasets/openlanguagedata/oldi_seed/raw/ba216439cfc272bbc940c5ab1cec5556937604a3/seed/bug_Latn.jsonl"
+      }
+    },
+    "bytes": 3824117,
+    "revision": "ba216439cfc272bbc940c5ab1cec5556937604a3"
+  },
+  {
+    "pair": "en-crh@oldi-crh_Latn",
+    "provider": "oldi-seed",
+    "languages": [
+      "en",
+      "crh"
+    ],
+    "publisher_codes": [
+      "eng_Latn",
+      "crh_Latn"
+    ],
+    "glottocodes": [
+      "stan1293",
+      "crim1257"
+    ],
+    "raw_pairs": 6193,
+    "pairs": 6190,
+    "files": {
+      "eng_Latn.jsonl": {
+        "bytes": 1865037,
+        "sha256": "53f86369419163b6fa7bfad7e349be84c02c601d7190927ff4e1953c49913009",
+        "url": "https://huggingface.co/datasets/openlanguagedata/oldi_seed/raw/ba216439cfc272bbc940c5ab1cec5556937604a3/seed/eng_Latn.jsonl"
+      },
+      "README.md": {
+        "bytes": 16869,
+        "sha256": "37215e2729cd4391988ccade6ca4a4c3eaf8bc90689051ddaada8969f6ff4d40",
+        "url": "https://huggingface.co/datasets/openlanguagedata/oldi_seed/raw/ba216439cfc272bbc940c5ab1cec5556937604a3/README.md"
+      },
+      "bibliography.bib": {
+        "bytes": 11649,
+        "sha256": "6cf044fe37022a29744931bc98752e126083602cb27adad069c7323d73533599",
+        "url": "https://huggingface.co/datasets/openlanguagedata/oldi_seed/raw/ba216439cfc272bbc940c5ab1cec5556937604a3/bibliography.bib"
+      },
+      "crh_Latn.jsonl": {
+        "bytes": 1934154,
+        "sha256": "995afe0918492ac2fac937772b1b66b6bdf18837b35a85d02142ebd8c7b2f1ad",
+        "url": "https://huggingface.co/datasets/openlanguagedata/oldi_seed/raw/ba216439cfc272bbc940c5ab1cec5556937604a3/seed/crh_Latn.jsonl"
+      }
+    },
+    "bytes": 3827709,
+    "revision": "ba216439cfc272bbc940c5ab1cec5556937604a3"
+  },
+  {
+    "pair": "en-dik@oldi-dik_Latn",
+    "provider": "oldi-seed",
+    "languages": [
+      "en",
+      "dik"
+    ],
+    "publisher_codes": [
+      "eng_Latn",
+      "dik_Latn"
+    ],
+    "glottocodes": [
+      "stan1293",
+      "sout2832"
+    ],
+    "raw_pairs": 6193,
+    "pairs": 6190,
+    "files": {
+      "eng_Latn.jsonl": {
+        "bytes": 1865037,
+        "sha256": "53f86369419163b6fa7bfad7e349be84c02c601d7190927ff4e1953c49913009",
+        "url": "https://huggingface.co/datasets/openlanguagedata/oldi_seed/raw/ba216439cfc272bbc940c5ab1cec5556937604a3/seed/eng_Latn.jsonl"
+      },
+      "README.md": {
+        "bytes": 16869,
+        "sha256": "37215e2729cd4391988ccade6ca4a4c3eaf8bc90689051ddaada8969f6ff4d40",
+        "url": "https://huggingface.co/datasets/openlanguagedata/oldi_seed/raw/ba216439cfc272bbc940c5ab1cec5556937604a3/README.md"
+      },
+      "bibliography.bib": {
+        "bytes": 11649,
+        "sha256": "6cf044fe37022a29744931bc98752e126083602cb27adad069c7323d73533599",
+        "url": "https://huggingface.co/datasets/openlanguagedata/oldi_seed/raw/ba216439cfc272bbc940c5ab1cec5556937604a3/bibliography.bib"
+      },
+      "dik_Latn.jsonl": {
+        "bytes": 1995181,
+        "sha256": "bc6746dc753f25a2806522d2809a0a965d67d5b871ce2f1ad396fcd9fc4d2779",
+        "url": "https://huggingface.co/datasets/openlanguagedata/oldi_seed/raw/ba216439cfc272bbc940c5ab1cec5556937604a3/seed/dik_Latn.jsonl"
+      }
+    },
+    "bytes": 3888736,
+    "revision": "ba216439cfc272bbc940c5ab1cec5556937604a3"
+  },
+  {
+    "pair": "en-dz@oldi-dzo_Tibt",
+    "provider": "oldi-seed",
+    "languages": [
+      "en",
+      "dz"
+    ],
+    "publisher_codes": [
+      "eng_Latn",
+      "dzo_Tibt"
+    ],
+    "glottocodes": [
+      "stan1293",
+      "dzon1239"
+    ],
+    "raw_pairs": 6193,
+    "pairs": 6191,
+    "files": {
+      "eng_Latn.jsonl": {
+        "bytes": 1865037,
+        "sha256": "53f86369419163b6fa7bfad7e349be84c02c601d7190927ff4e1953c49913009",
+        "url": "https://huggingface.co/datasets/openlanguagedata/oldi_seed/raw/ba216439cfc272bbc940c5ab1cec5556937604a3/seed/eng_Latn.jsonl"
+      },
+      "README.md": {
+        "bytes": 16869,
+        "sha256": "37215e2729cd4391988ccade6ca4a4c3eaf8bc90689051ddaada8969f6ff4d40",
+        "url": "https://huggingface.co/datasets/openlanguagedata/oldi_seed/raw/ba216439cfc272bbc940c5ab1cec5556937604a3/README.md"
+      },
+      "bibliography.bib": {
+        "bytes": 11649,
+        "sha256": "6cf044fe37022a29744931bc98752e126083602cb27adad069c7323d73533599",
+        "url": "https://huggingface.co/datasets/openlanguagedata/oldi_seed/raw/ba216439cfc272bbc940c5ab1cec5556937604a3/bibliography.bib"
+      },
+      "dzo_Tibt.jsonl": {
+        "bytes": 3910172,
+        "sha256": "968de2830f45497dc4260cb4f0289277c5e42fa36bb856dd6b2979b447d1f6fa",
+        "url": "https://huggingface.co/datasets/openlanguagedata/oldi_seed/raw/ba216439cfc272bbc940c5ab1cec5556937604a3/seed/dzo_Tibt.jsonl"
+      }
+    },
+    "bytes": 5803727,
+    "revision": "ba216439cfc272bbc940c5ab1cec5556937604a3"
+  },
+  {
+    "pair": "en-fr@oldi-fra_Latn",
+    "provider": "oldi-seed",
+    "languages": [
+      "en",
+      "fr"
+    ],
+    "publisher_codes": [
+      "eng_Latn",
+      "fra_Latn"
+    ],
+    "glottocodes": [
+      "stan1293",
+      "stan1290"
+    ],
+    "raw_pairs": 6193,
+    "pairs": 6192,
+    "files": {
+      "eng_Latn.jsonl": {
+        "bytes": 1865037,
+        "sha256": "53f86369419163b6fa7bfad7e349be84c02c601d7190927ff4e1953c49913009",
+        "url": "https://huggingface.co/datasets/openlanguagedata/oldi_seed/raw/ba216439cfc272bbc940c5ab1cec5556937604a3/seed/eng_Latn.jsonl"
+      },
+      "README.md": {
+        "bytes": 16869,
+        "sha256": "37215e2729cd4391988ccade6ca4a4c3eaf8bc90689051ddaada8969f6ff4d40",
+        "url": "https://huggingface.co/datasets/openlanguagedata/oldi_seed/raw/ba216439cfc272bbc940c5ab1cec5556937604a3/README.md"
+      },
+      "bibliography.bib": {
+        "bytes": 11649,
+        "sha256": "6cf044fe37022a29744931bc98752e126083602cb27adad069c7323d73533599",
+        "url": "https://huggingface.co/datasets/openlanguagedata/oldi_seed/raw/ba216439cfc272bbc940c5ab1cec5556937604a3/bibliography.bib"
+      },
+      "fra_Latn.jsonl": {
+        "bytes": 2035372,
+        "sha256": "8b46e428d3e4028be5cf8fc1f420852f3ff7b18e3257a86f6f7f362e4b2322cf",
+        "url": "https://huggingface.co/datasets/openlanguagedata/oldi_seed/raw/ba216439cfc272bbc940c5ab1cec5556937604a3/seed/fra_Latn.jsonl"
+      }
+    },
+    "bytes": 3928927,
+    "revision": "ba216439cfc272bbc940c5ab1cec5556937604a3"
+  },
+  {
+    "pair": "en-fur@oldi-fur_Latn",
+    "provider": "oldi-seed",
+    "languages": [
+      "en",
+      "fur"
+    ],
+    "publisher_codes": [
+      "eng_Latn",
+      "fur_Latn"
+    ],
+    "glottocodes": [
+      "stan1293",
+      "east2271"
+    ],
+    "raw_pairs": 6193,
+    "pairs": 6191,
+    "files": {
+      "eng_Latn.jsonl": {
+        "bytes": 1865037,
+        "sha256": "53f86369419163b6fa7bfad7e349be84c02c601d7190927ff4e1953c49913009",
+        "url": "https://huggingface.co/datasets/openlanguagedata/oldi_seed/raw/ba216439cfc272bbc940c5ab1cec5556937604a3/seed/eng_Latn.jsonl"
+      },
+      "README.md": {
+        "bytes": 16869,
+        "sha256": "37215e2729cd4391988ccade6ca4a4c3eaf8bc90689051ddaada8969f6ff4d40",
+        "url": "https://huggingface.co/datasets/openlanguagedata/oldi_seed/raw/ba216439cfc272bbc940c5ab1cec5556937604a3/README.md"
+      },
+      "bibliography.bib": {
+        "bytes": 11649,
+        "sha256": "6cf044fe37022a29744931bc98752e126083602cb27adad069c7323d73533599",
+        "url": "https://huggingface.co/datasets/openlanguagedata/oldi_seed/raw/ba216439cfc272bbc940c5ab1cec5556937604a3/bibliography.bib"
+      },
+      "fur_Latn.jsonl": {
+        "bytes": 1941861,
+        "sha256": "e130302f70bea09796e559ab37a03d7fa231d369e472095b7658a1c20cde5c01",
+        "url": "https://huggingface.co/datasets/openlanguagedata/oldi_seed/raw/ba216439cfc272bbc940c5ab1cec5556937604a3/seed/fur_Latn.jsonl"
+      }
+    },
+    "bytes": 3835416,
+    "revision": "ba216439cfc272bbc940c5ab1cec5556937604a3"
+  },
+  {
+    "pair": "en-fuv@oldi-fuv_Latn",
+    "provider": "oldi-seed",
+    "languages": [
+      "en",
+      "fuv"
+    ],
+    "publisher_codes": [
+      "eng_Latn",
+      "fuv_Latn"
+    ],
+    "glottocodes": [
+      "stan1293",
+      "nige1253"
+    ],
+    "raw_pairs": 6193,
+    "pairs": 6192,
+    "files": {
+      "eng_Latn.jsonl": {
+        "bytes": 1865037,
+        "sha256": "53f86369419163b6fa7bfad7e349be84c02c601d7190927ff4e1953c49913009",
+        "url": "https://huggingface.co/datasets/openlanguagedata/oldi_seed/raw/ba216439cfc272bbc940c5ab1cec5556937604a3/seed/eng_Latn.jsonl"
+      },
+      "README.md": {
+        "bytes": 16869,
+        "sha256": "37215e2729cd4391988ccade6ca4a4c3eaf8bc90689051ddaada8969f6ff4d40",
+        "url": "https://huggingface.co/datasets/openlanguagedata/oldi_seed/raw/ba216439cfc272bbc940c5ab1cec5556937604a3/README.md"
+      },
+      "bibliography.bib": {
+        "bytes": 11649,
+        "sha256": "6cf044fe37022a29744931bc98752e126083602cb27adad069c7323d73533599",
+        "url": "https://huggingface.co/datasets/openlanguagedata/oldi_seed/raw/ba216439cfc272bbc940c5ab1cec5556937604a3/bibliography.bib"
+      },
+      "fuv_Latn.jsonl": {
+        "bytes": 1854430,
+        "sha256": "39fd05fda62a311a442f83739550199a88f3bcd845a05c5dd2d9fef855cb562f",
+        "url": "https://huggingface.co/datasets/openlanguagedata/oldi_seed/raw/ba216439cfc272bbc940c5ab1cec5556937604a3/seed/fuv_Latn.jsonl"
+      }
+    },
+    "bytes": 3747985,
+    "revision": "ba216439cfc272bbc940c5ab1cec5556937604a3"
+  },
+  {
+    "pair": "en-gug@oldi-gug_Latn",
+    "provider": "oldi-seed",
+    "languages": [
+      "en",
+      "gug"
+    ],
+    "publisher_codes": [
+      "eng_Latn",
+      "gug_Latn"
+    ],
+    "glottocodes": [
+      "stan1293",
+      "para1311"
+    ],
+    "raw_pairs": 6193,
+    "pairs": 6190,
+    "files": {
+      "eng_Latn.jsonl": {
+        "bytes": 1865037,
+        "sha256": "53f86369419163b6fa7bfad7e349be84c02c601d7190927ff4e1953c49913009",
+        "url": "https://huggingface.co/datasets/openlanguagedata/oldi_seed/raw/ba216439cfc272bbc940c5ab1cec5556937604a3/seed/eng_Latn.jsonl"
+      },
+      "README.md": {
+        "bytes": 16869,
+        "sha256": "37215e2729cd4391988ccade6ca4a4c3eaf8bc90689051ddaada8969f6ff4d40",
+        "url": "https://huggingface.co/datasets/openlanguagedata/oldi_seed/raw/ba216439cfc272bbc940c5ab1cec5556937604a3/README.md"
+      },
+      "bibliography.bib": {
+        "bytes": 11649,
+        "sha256": "6cf044fe37022a29744931bc98752e126083602cb27adad069c7323d73533599",
+        "url": "https://huggingface.co/datasets/openlanguagedata/oldi_seed/raw/ba216439cfc272bbc940c5ab1cec5556937604a3/bibliography.bib"
+      },
+      "gug_Latn.jsonl": {
+        "bytes": 1944310,
+        "sha256": "6033af17168d9de397470b958b9232e602eb1eb7557c965f6ad5c9d6180f0d90",
+        "url": "https://huggingface.co/datasets/openlanguagedata/oldi_seed/raw/ba216439cfc272bbc940c5ab1cec5556937604a3/seed/gug_Latn.jsonl"
+      }
+    },
+    "bytes": 3837865,
+    "revision": "ba216439cfc272bbc940c5ab1cec5556937604a3"
+  },
+  {
+    "pair": "en-hne@oldi-hne_Deva",
+    "provider": "oldi-seed",
+    "languages": [
+      "en",
+      "hne"
+    ],
+    "publisher_codes": [
+      "eng_Latn",
+      "hne_Deva"
+    ],
+    "glottocodes": [
+      "stan1293",
+      "chha1249"
+    ],
+    "raw_pairs": 6193,
+    "pairs": 6191,
+    "files": {
+      "eng_Latn.jsonl": {
+        "bytes": 1865037,
+        "sha256": "53f86369419163b6fa7bfad7e349be84c02c601d7190927ff4e1953c49913009",
+        "url": "https://huggingface.co/datasets/openlanguagedata/oldi_seed/raw/ba216439cfc272bbc940c5ab1cec5556937604a3/seed/eng_Latn.jsonl"
+      },
+      "README.md": {
+        "bytes": 16869,
+        "sha256": "37215e2729cd4391988ccade6ca4a4c3eaf8bc90689051ddaada8969f6ff4d40",
+        "url": "https://huggingface.co/datasets/openlanguagedata/oldi_seed/raw/ba216439cfc272bbc940c5ab1cec5556937604a3/README.md"
+      },
+      "bibliography.bib": {
+        "bytes": 11649,
+        "sha256": "6cf044fe37022a29744931bc98752e126083602cb27adad069c7323d73533599",
+        "url": "https://huggingface.co/datasets/openlanguagedata/oldi_seed/raw/ba216439cfc272bbc940c5ab1cec5556937604a3/bibliography.bib"
+      },
+      "hne_Deva.jsonl": {
+        "bytes": 3117670,
+        "sha256": "8b41cc7561be66a04403bce8691a94e442ad9c215d0afc5da40bb8435bea66c8",
+        "url": "https://huggingface.co/datasets/openlanguagedata/oldi_seed/raw/ba216439cfc272bbc940c5ab1cec5556937604a3/seed/hne_Deva.jsonl"
+      }
+    },
+    "bytes": 5011225,
+    "revision": "ba216439cfc272bbc940c5ab1cec5556937604a3"
+  },
+  {
+    "pair": "en-hr@oldi-hrv_Latn",
+    "provider": "oldi-seed",
+    "languages": [
+      "en",
+      "hr"
+    ],
+    "publisher_codes": [
+      "eng_Latn",
+      "hrv_Latn"
+    ],
+    "glottocodes": [
+      "stan1293",
+      "croa1245"
+    ],
+    "raw_pairs": 6193,
+    "pairs": 6191,
+    "files": {
+      "eng_Latn.jsonl": {
+        "bytes": 1865037,
+        "sha256": "53f86369419163b6fa7bfad7e349be84c02c601d7190927ff4e1953c49913009",
+        "url": "https://huggingface.co/datasets/openlanguagedata/oldi_seed/raw/ba216439cfc272bbc940c5ab1cec5556937604a3/seed/eng_Latn.jsonl"
+      },
+      "README.md": {
+        "bytes": 16869,
+        "sha256": "37215e2729cd4391988ccade6ca4a4c3eaf8bc90689051ddaada8969f6ff4d40",
+        "url": "https://huggingface.co/datasets/openlanguagedata/oldi_seed/raw/ba216439cfc272bbc940c5ab1cec5556937604a3/README.md"
+      },
+      "bibliography.bib": {
+        "bytes": 11649,
+        "sha256": "6cf044fe37022a29744931bc98752e126083602cb27adad069c7323d73533599",
+        "url": "https://huggingface.co/datasets/openlanguagedata/oldi_seed/raw/ba216439cfc272bbc940c5ab1cec5556937604a3/bibliography.bib"
+      },
+      "hrv_Latn.jsonl": {
+        "bytes": 1869433,
+        "sha256": "31630f3ebdd11857d73b00b9b62b7c6fb16dcdd50f49268cdc93b3d5911b49e3",
+        "url": "https://huggingface.co/datasets/openlanguagedata/oldi_seed/raw/ba216439cfc272bbc940c5ab1cec5556937604a3/seed/hrv_Latn.jsonl"
+      }
+    },
+    "bytes": 3762988,
+    "revision": "ba216439cfc272bbc940c5ab1cec5556937604a3"
+  },
+  {
+    "pair": "en-it@oldi-ita_Latn",
+    "provider": "oldi-seed",
+    "languages": [
+      "en",
+      "it"
+    ],
+    "publisher_codes": [
+      "eng_Latn",
+      "ita_Latn"
+    ],
+    "glottocodes": [
+      "stan1293",
+      "ital1282"
+    ],
+    "raw_pairs": 6193,
+    "pairs": 6188,
+    "files": {
+      "eng_Latn.jsonl": {
+        "bytes": 1865037,
+        "sha256": "53f86369419163b6fa7bfad7e349be84c02c601d7190927ff4e1953c49913009",
+        "url": "https://huggingface.co/datasets/openlanguagedata/oldi_seed/raw/ba216439cfc272bbc940c5ab1cec5556937604a3/seed/eng_Latn.jsonl"
+      },
+      "README.md": {
+        "bytes": 16869,
+        "sha256": "37215e2729cd4391988ccade6ca4a4c3eaf8bc90689051ddaada8969f6ff4d40",
+        "url": "https://huggingface.co/datasets/openlanguagedata/oldi_seed/raw/ba216439cfc272bbc940c5ab1cec5556937604a3/README.md"
+      },
+      "bibliography.bib": {
+        "bytes": 11649,
+        "sha256": "6cf044fe37022a29744931bc98752e126083602cb27adad069c7323d73533599",
+        "url": "https://huggingface.co/datasets/openlanguagedata/oldi_seed/raw/ba216439cfc272bbc940c5ab1cec5556937604a3/bibliography.bib"
+      },
+      "ita_Latn.jsonl": {
+        "bytes": 1959470,
+        "sha256": "f3dcb166467b34a79378d00dbb67d06b1c08a6d2c8cddfed9e7dd6a8c0cb9d56",
+        "url": "https://huggingface.co/datasets/openlanguagedata/oldi_seed/raw/ba216439cfc272bbc940c5ab1cec5556937604a3/seed/ita_Latn.jsonl"
+      }
+    },
+    "bytes": 3853025,
+    "revision": "ba216439cfc272bbc940c5ab1cec5556937604a3"
+  },
+  {
+    "pair": "en-ks@oldi-kas_Arab",
+    "provider": "oldi-seed",
+    "languages": [
+      "en",
+      "ks"
+    ],
+    "publisher_codes": [
+      "eng_Latn",
+      "kas_Arab"
+    ],
+    "glottocodes": [
+      "stan1293",
+      "kash1277"
+    ],
+    "raw_pairs": 6193,
+    "pairs": 6190,
+    "files": {
+      "eng_Latn.jsonl": {
+        "bytes": 1865037,
+        "sha256": "53f86369419163b6fa7bfad7e349be84c02c601d7190927ff4e1953c49913009",
+        "url": "https://huggingface.co/datasets/openlanguagedata/oldi_seed/raw/ba216439cfc272bbc940c5ab1cec5556937604a3/seed/eng_Latn.jsonl"
+      },
+      "README.md": {
+        "bytes": 16869,
+        "sha256": "37215e2729cd4391988ccade6ca4a4c3eaf8bc90689051ddaada8969f6ff4d40",
+        "url": "https://huggingface.co/datasets/openlanguagedata/oldi_seed/raw/ba216439cfc272bbc940c5ab1cec5556937604a3/README.md"
+      },
+      "bibliography.bib": {
+        "bytes": 11649,
+        "sha256": "6cf044fe37022a29744931bc98752e126083602cb27adad069c7323d73533599",
+        "url": "https://huggingface.co/datasets/openlanguagedata/oldi_seed/raw/ba216439cfc272bbc940c5ab1cec5556937604a3/bibliography.bib"
+      },
+      "kas_Arab.jsonl": {
+        "bytes": 2487891,
+        "sha256": "9c70dfa0e7f27daf826af55b47564d8c42a381285ee8cbb1597e8560fc1936c2",
+        "url": "https://huggingface.co/datasets/openlanguagedata/oldi_seed/raw/ba216439cfc272bbc940c5ab1cec5556937604a3/seed/kas_Arab.jsonl"
+      }
+    },
+    "bytes": 4381446,
+    "revision": "ba216439cfc272bbc940c5ab1cec5556937604a3"
+  },
+  {
+    "pair": "en-ks@oldi-kas_Deva",
+    "provider": "oldi-seed",
+    "languages": [
+      "en",
+      "ks"
+    ],
+    "publisher_codes": [
+      "eng_Latn",
+      "kas_Deva"
+    ],
+    "glottocodes": [
+      "stan1293",
+      "kash1277"
+    ],
+    "raw_pairs": 6193,
+    "pairs": 6193,
+    "files": {
+      "eng_Latn.jsonl": {
+        "bytes": 1865037,
+        "sha256": "53f86369419163b6fa7bfad7e349be84c02c601d7190927ff4e1953c49913009",
+        "url": "https://huggingface.co/datasets/openlanguagedata/oldi_seed/raw/ba216439cfc272bbc940c5ab1cec5556937604a3/seed/eng_Latn.jsonl"
+      },
+      "README.md": {
+        "bytes": 16869,
+        "sha256": "37215e2729cd4391988ccade6ca4a4c3eaf8bc90689051ddaada8969f6ff4d40",
+        "url": "https://huggingface.co/datasets/openlanguagedata/oldi_seed/raw/ba216439cfc272bbc940c5ab1cec5556937604a3/README.md"
+      },
+      "bibliography.bib": {
+        "bytes": 11649,
+        "sha256": "6cf044fe37022a29744931bc98752e126083602cb27adad069c7323d73533599",
+        "url": "https://huggingface.co/datasets/openlanguagedata/oldi_seed/raw/ba216439cfc272bbc940c5ab1cec5556937604a3/bibliography.bib"
+      },
+      "kas_Deva.jsonl": {
+        "bytes": 2971346,
+        "sha256": "9c617d51c7d92d23cb19434fa46ae0f6c0cf01e281d4cda44a1135f034057a73",
+        "url": "https://huggingface.co/datasets/openlanguagedata/oldi_seed/raw/ba216439cfc272bbc940c5ab1cec5556937604a3/seed/kas_Deva.jsonl"
+      }
+    },
+    "bytes": 4864901,
+    "revision": "ba216439cfc272bbc940c5ab1cec5556937604a3"
+  },
+  {
+    "pair": "en-ky@oldi-kir_Cyrl",
+    "provider": "oldi-seed",
+    "languages": [
+      "en",
+      "ky"
+    ],
+    "publisher_codes": [
+      "eng_Latn",
+      "kir_Cyrl"
+    ],
+    "glottocodes": [
+      "stan1293",
+      "kirg1245"
+    ],
+    "raw_pairs": 6193,
+    "pairs": 6193,
+    "files": {
+      "eng_Latn.jsonl": {
+        "bytes": 1865037,
+        "sha256": "53f86369419163b6fa7bfad7e349be84c02c601d7190927ff4e1953c49913009",
+        "url": "https://huggingface.co/datasets/openlanguagedata/oldi_seed/raw/ba216439cfc272bbc940c5ab1cec5556937604a3/seed/eng_Latn.jsonl"
+      },
+      "README.md": {
+        "bytes": 16869,
+        "sha256": "37215e2729cd4391988ccade6ca4a4c3eaf8bc90689051ddaada8969f6ff4d40",
+        "url": "https://huggingface.co/datasets/openlanguagedata/oldi_seed/raw/ba216439cfc272bbc940c5ab1cec5556937604a3/README.md"
+      },
+      "bibliography.bib": {
+        "bytes": 11649,
+        "sha256": "6cf044fe37022a29744931bc98752e126083602cb27adad069c7323d73533599",
+        "url": "https://huggingface.co/datasets/openlanguagedata/oldi_seed/raw/ba216439cfc272bbc940c5ab1cec5556937604a3/bibliography.bib"
+      },
+      "kir_Cyrl.jsonl": {
+        "bytes": 2691406,
+        "sha256": "5943efbd5648d6654b49feb40202c6b39f7c74adf835fb15a9484ef882d55928",
+        "url": "https://huggingface.co/datasets/openlanguagedata/oldi_seed/raw/ba216439cfc272bbc940c5ab1cec5556937604a3/seed/kir_Cyrl.jsonl"
+      }
+    },
+    "bytes": 4584961,
+    "revision": "ba216439cfc272bbc940c5ab1cec5556937604a3"
+  },
+  {
+    "pair": "en-knc@oldi-knc_Arab",
+    "provider": "oldi-seed",
+    "languages": [
+      "en",
+      "knc"
+    ],
+    "publisher_codes": [
+      "eng_Latn",
+      "knc_Arab"
+    ],
+    "glottocodes": [
+      "stan1293",
+      "cent2050"
+    ],
+    "raw_pairs": 6193,
+    "pairs": 6191,
+    "files": {
+      "eng_Latn.jsonl": {
+        "bytes": 1865037,
+        "sha256": "53f86369419163b6fa7bfad7e349be84c02c601d7190927ff4e1953c49913009",
+        "url": "https://huggingface.co/datasets/openlanguagedata/oldi_seed/raw/ba216439cfc272bbc940c5ab1cec5556937604a3/seed/eng_Latn.jsonl"
+      },
+      "README.md": {
+        "bytes": 16869,
+        "sha256": "37215e2729cd4391988ccade6ca4a4c3eaf8bc90689051ddaada8969f6ff4d40",
+        "url": "https://huggingface.co/datasets/openlanguagedata/oldi_seed/raw/ba216439cfc272bbc940c5ab1cec5556937604a3/README.md"
+      },
+      "bibliography.bib": {
+        "bytes": 11649,
+        "sha256": "6cf044fe37022a29744931bc98752e126083602cb27adad069c7323d73533599",
+        "url": "https://huggingface.co/datasets/openlanguagedata/oldi_seed/raw/ba216439cfc272bbc940c5ab1cec5556937604a3/bibliography.bib"
+      },
+      "knc_Arab.jsonl": {
+        "bytes": 2737766,
+        "sha256": "e7f4753b801e84f421b4ee0e056b29baec55f8e36a3c93a0259d41e6c2c057cb",
+        "url": "https://huggingface.co/datasets/openlanguagedata/oldi_seed/raw/ba216439cfc272bbc940c5ab1cec5556937604a3/seed/knc_Arab.jsonl"
+      }
+    },
+    "bytes": 4631321,
+    "revision": "ba216439cfc272bbc940c5ab1cec5556937604a3"
+  },
+  {
+    "pair": "en-knc@oldi-knc_Latn",
+    "provider": "oldi-seed",
+    "languages": [
+      "en",
+      "knc"
+    ],
+    "publisher_codes": [
+      "eng_Latn",
+      "knc_Latn"
+    ],
+    "glottocodes": [
+      "stan1293",
+      "cent2050"
+    ],
+    "raw_pairs": 6193,
+    "pairs": 6191,
+    "files": {
+      "eng_Latn.jsonl": {
+        "bytes": 1865037,
+        "sha256": "53f86369419163b6fa7bfad7e349be84c02c601d7190927ff4e1953c49913009",
+        "url": "https://huggingface.co/datasets/openlanguagedata/oldi_seed/raw/ba216439cfc272bbc940c5ab1cec5556937604a3/seed/eng_Latn.jsonl"
+      },
+      "README.md": {
+        "bytes": 16869,
+        "sha256": "37215e2729cd4391988ccade6ca4a4c3eaf8bc90689051ddaada8969f6ff4d40",
+        "url": "https://huggingface.co/datasets/openlanguagedata/oldi_seed/raw/ba216439cfc272bbc940c5ab1cec5556937604a3/README.md"
+      },
+      "bibliography.bib": {
+        "bytes": 11649,
+        "sha256": "6cf044fe37022a29744931bc98752e126083602cb27adad069c7323d73533599",
+        "url": "https://huggingface.co/datasets/openlanguagedata/oldi_seed/raw/ba216439cfc272bbc940c5ab1cec5556937604a3/bibliography.bib"
+      },
+      "knc_Latn.jsonl": {
+        "bytes": 1898222,
+        "sha256": "f02e1bb97bdf06f30ede2ea074f76a0ded065d3b996c9c9a7451b92234c3b404",
+        "url": "https://huggingface.co/datasets/openlanguagedata/oldi_seed/raw/ba216439cfc272bbc940c5ab1cec5556937604a3/seed/knc_Latn.jsonl"
+      }
+    },
+    "bytes": 3791777,
+    "revision": "ba216439cfc272bbc940c5ab1cec5556937604a3"
+  },
+  {
+    "pair": "en-lij@oldi-lij_Latn",
+    "provider": "oldi-seed",
+    "languages": [
+      "en",
+      "lij"
+    ],
+    "publisher_codes": [
+      "eng_Latn",
+      "lij_Latn"
+    ],
+    "glottocodes": [
+      "stan1293",
+      "geno1240"
+    ],
+    "raw_pairs": 6193,
+    "pairs": 6191,
+    "files": {
+      "eng_Latn.jsonl": {
+        "bytes": 1865037,
+        "sha256": "53f86369419163b6fa7bfad7e349be84c02c601d7190927ff4e1953c49913009",
+        "url": "https://huggingface.co/datasets/openlanguagedata/oldi_seed/raw/ba216439cfc272bbc940c5ab1cec5556937604a3/seed/eng_Latn.jsonl"
+      },
+      "README.md": {
+        "bytes": 16869,
+        "sha256": "37215e2729cd4391988ccade6ca4a4c3eaf8bc90689051ddaada8969f6ff4d40",
+        "url": "https://huggingface.co/datasets/openlanguagedata/oldi_seed/raw/ba216439cfc272bbc940c5ab1cec5556937604a3/README.md"
+      },
+      "bibliography.bib": {
+        "bytes": 11649,
+        "sha256": "6cf044fe37022a29744931bc98752e126083602cb27adad069c7323d73533599",
+        "url": "https://huggingface.co/datasets/openlanguagedata/oldi_seed/raw/ba216439cfc272bbc940c5ab1cec5556937604a3/bibliography.bib"
+      },
+      "lij_Latn.jsonl": {
+        "bytes": 1988735,
+        "sha256": "051eecda8551c1cda793ebbdeb6f4a9a0ac88d64813788e68021a15f2d4c753b",
+        "url": "https://huggingface.co/datasets/openlanguagedata/oldi_seed/raw/ba216439cfc272bbc940c5ab1cec5556937604a3/seed/lij_Latn.jsonl"
+      }
+    },
+    "bytes": 3882290,
+    "revision": "ba216439cfc272bbc940c5ab1cec5556937604a3"
+  },
+  {
+    "pair": "en-li@oldi-lim_Latn",
+    "provider": "oldi-seed",
+    "languages": [
+      "en",
+      "li"
+    ],
+    "publisher_codes": [
+      "eng_Latn",
+      "lim_Latn"
+    ],
+    "glottocodes": [
+      "stan1293",
+      "limb1263"
+    ],
+    "raw_pairs": 6193,
+    "pairs": 6190,
+    "files": {
+      "eng_Latn.jsonl": {
+        "bytes": 1865037,
+        "sha256": "53f86369419163b6fa7bfad7e349be84c02c601d7190927ff4e1953c49913009",
+        "url": "https://huggingface.co/datasets/openlanguagedata/oldi_seed/raw/ba216439cfc272bbc940c5ab1cec5556937604a3/seed/eng_Latn.jsonl"
+      },
+      "README.md": {
+        "bytes": 16869,
+        "sha256": "37215e2729cd4391988ccade6ca4a4c3eaf8bc90689051ddaada8969f6ff4d40",
+        "url": "https://huggingface.co/datasets/openlanguagedata/oldi_seed/raw/ba216439cfc272bbc940c5ab1cec5556937604a3/README.md"
+      },
+      "bibliography.bib": {
+        "bytes": 11649,
+        "sha256": "6cf044fe37022a29744931bc98752e126083602cb27adad069c7323d73533599",
+        "url": "https://huggingface.co/datasets/openlanguagedata/oldi_seed/raw/ba216439cfc272bbc940c5ab1cec5556937604a3/bibliography.bib"
+      },
+      "lim_Latn.jsonl": {
+        "bytes": 1936045,
+        "sha256": "a193842412b32e542d600370526c95cfe846c86d4c27d8b5161ef908dc520f5f",
+        "url": "https://huggingface.co/datasets/openlanguagedata/oldi_seed/raw/ba216439cfc272bbc940c5ab1cec5556937604a3/seed/lim_Latn.jsonl"
+      }
+    },
+    "bytes": 3829600,
+    "revision": "ba216439cfc272bbc940c5ab1cec5556937604a3"
+  },
+  {
+    "pair": "en-lmo@oldi-lmo_Latn",
+    "provider": "oldi-seed",
+    "languages": [
+      "en",
+      "lmo"
+    ],
+    "publisher_codes": [
+      "eng_Latn",
+      "lmo_Latn"
+    ],
+    "glottocodes": [
+      "stan1293",
+      "lomb1257"
+    ],
+    "raw_pairs": 6193,
+    "pairs": 6191,
+    "files": {
+      "eng_Latn.jsonl": {
+        "bytes": 1865037,
+        "sha256": "53f86369419163b6fa7bfad7e349be84c02c601d7190927ff4e1953c49913009",
+        "url": "https://huggingface.co/datasets/openlanguagedata/oldi_seed/raw/ba216439cfc272bbc940c5ab1cec5556937604a3/seed/eng_Latn.jsonl"
+      },
+      "README.md": {
+        "bytes": 16869,
+        "sha256": "37215e2729cd4391988ccade6ca4a4c3eaf8bc90689051ddaada8969f6ff4d40",
+        "url": "https://huggingface.co/datasets/openlanguagedata/oldi_seed/raw/ba216439cfc272bbc940c5ab1cec5556937604a3/README.md"
+      },
+      "bibliography.bib": {
+        "bytes": 11649,
+        "sha256": "6cf044fe37022a29744931bc98752e126083602cb27adad069c7323d73533599",
+        "url": "https://huggingface.co/datasets/openlanguagedata/oldi_seed/raw/ba216439cfc272bbc940c5ab1cec5556937604a3/bibliography.bib"
+      },
+      "lmo_Latn.jsonl": {
+        "bytes": 1935814,
+        "sha256": "012a52a7da4518f2f23439632c92f0dff5dd66276d22825e7f1b281e701997de",
+        "url": "https://huggingface.co/datasets/openlanguagedata/oldi_seed/raw/ba216439cfc272bbc940c5ab1cec5556937604a3/seed/lmo_Latn.jsonl"
+      }
+    },
+    "bytes": 3829369,
+    "revision": "ba216439cfc272bbc940c5ab1cec5556937604a3"
+  },
+  {
+    "pair": "en-ltg@oldi-ltg_Latn",
+    "provider": "oldi-seed",
+    "languages": [
+      "en",
+      "ltg"
+    ],
+    "publisher_codes": [
+      "eng_Latn",
+      "ltg_Latn"
+    ],
+    "glottocodes": [
+      "stan1293",
+      "east2282"
+    ],
+    "raw_pairs": 6193,
+    "pairs": 6190,
+    "files": {
+      "eng_Latn.jsonl": {
+        "bytes": 1865037,
+        "sha256": "53f86369419163b6fa7bfad7e349be84c02c601d7190927ff4e1953c49913009",
+        "url": "https://huggingface.co/datasets/openlanguagedata/oldi_seed/raw/ba216439cfc272bbc940c5ab1cec5556937604a3/seed/eng_Latn.jsonl"
+      },
+      "README.md": {
+        "bytes": 16869,
+        "sha256": "37215e2729cd4391988ccade6ca4a4c3eaf8bc90689051ddaada8969f6ff4d40",
+        "url": "https://huggingface.co/datasets/openlanguagedata/oldi_seed/raw/ba216439cfc272bbc940c5ab1cec5556937604a3/README.md"
+      },
+      "bibliography.bib": {
+        "bytes": 11649,
+        "sha256": "6cf044fe37022a29744931bc98752e126083602cb27adad069c7323d73533599",
+        "url": "https://huggingface.co/datasets/openlanguagedata/oldi_seed/raw/ba216439cfc272bbc940c5ab1cec5556937604a3/bibliography.bib"
+      },
+      "ltg_Latn.jsonl": {
+        "bytes": 1884548,
+        "sha256": "47fff2e1887bfb4ddf81afdd0cdf21ddf3362d24c56c7a60dd5c42b993c4295f",
+        "url": "https://huggingface.co/datasets/openlanguagedata/oldi_seed/raw/ba216439cfc272bbc940c5ab1cec5556937604a3/seed/ltg_Latn.jsonl"
+      }
+    },
+    "bytes": 3778103,
+    "revision": "ba216439cfc272bbc940c5ab1cec5556937604a3"
+  },
+  {
+    "pair": "en-mag@oldi-mag_Deva",
+    "provider": "oldi-seed",
+    "languages": [
+      "en",
+      "mag"
+    ],
+    "publisher_codes": [
+      "eng_Latn",
+      "mag_Deva"
+    ],
+    "glottocodes": [
+      "stan1293",
+      "maga1260"
+    ],
+    "raw_pairs": 6193,
+    "pairs": 6193,
+    "files": {
+      "eng_Latn.jsonl": {
+        "bytes": 1865037,
+        "sha256": "53f86369419163b6fa7bfad7e349be84c02c601d7190927ff4e1953c49913009",
+        "url": "https://huggingface.co/datasets/openlanguagedata/oldi_seed/raw/ba216439cfc272bbc940c5ab1cec5556937604a3/seed/eng_Latn.jsonl"
+      },
+      "README.md": {
+        "bytes": 16869,
+        "sha256": "37215e2729cd4391988ccade6ca4a4c3eaf8bc90689051ddaada8969f6ff4d40",
+        "url": "https://huggingface.co/datasets/openlanguagedata/oldi_seed/raw/ba216439cfc272bbc940c5ab1cec5556937604a3/README.md"
+      },
+      "bibliography.bib": {
+        "bytes": 11649,
+        "sha256": "6cf044fe37022a29744931bc98752e126083602cb27adad069c7323d73533599",
+        "url": "https://huggingface.co/datasets/openlanguagedata/oldi_seed/raw/ba216439cfc272bbc940c5ab1cec5556937604a3/bibliography.bib"
+      },
+      "mag_Deva.jsonl": {
+        "bytes": 3141431,
+        "sha256": "83ff5931258869c2b88db66655a462593850038855110c266aa3cf797155d92d",
+        "url": "https://huggingface.co/datasets/openlanguagedata/oldi_seed/raw/ba216439cfc272bbc940c5ab1cec5556937604a3/seed/mag_Deva.jsonl"
+      }
+    },
+    "bytes": 5034986,
+    "revision": "ba216439cfc272bbc940c5ab1cec5556937604a3"
+  },
+  {
+    "pair": "en-mni@oldi-mni_Beng",
+    "provider": "oldi-seed",
+    "languages": [
+      "en",
+      "mni"
+    ],
+    "publisher_codes": [
+      "eng_Latn",
+      "mni_Beng"
+    ],
+    "glottocodes": [
+      "stan1293",
+      "mani1292"
+    ],
+    "raw_pairs": 6193,
+    "pairs": 6193,
+    "files": {
+      "eng_Latn.jsonl": {
+        "bytes": 1865037,
+        "sha256": "53f86369419163b6fa7bfad7e349be84c02c601d7190927ff4e1953c49913009",
+        "url": "https://huggingface.co/datasets/openlanguagedata/oldi_seed/raw/ba216439cfc272bbc940c5ab1cec5556937604a3/seed/eng_Latn.jsonl"
+      },
+      "README.md": {
+        "bytes": 16869,
+        "sha256": "37215e2729cd4391988ccade6ca4a4c3eaf8bc90689051ddaada8969f6ff4d40",
+        "url": "https://huggingface.co/datasets/openlanguagedata/oldi_seed/raw/ba216439cfc272bbc940c5ab1cec5556937604a3/README.md"
+      },
+      "bibliography.bib": {
+        "bytes": 11649,
+        "sha256": "6cf044fe37022a29744931bc98752e126083602cb27adad069c7323d73533599",
+        "url": "https://huggingface.co/datasets/openlanguagedata/oldi_seed/raw/ba216439cfc272bbc940c5ab1cec5556937604a3/bibliography.bib"
+      },
+      "mni_Beng.jsonl": {
+        "bytes": 3369804,
+        "sha256": "c76b7dc4035d5fd75b3c50625e3bedb8ef01b97a99f071785722ec30b2f5d7e2",
+        "url": "https://huggingface.co/datasets/openlanguagedata/oldi_seed/raw/ba216439cfc272bbc940c5ab1cec5556937604a3/seed/mni_Beng.jsonl"
+      }
+    },
+    "bytes": 5263359,
+    "revision": "ba216439cfc272bbc940c5ab1cec5556937604a3"
+  },
+  {
+    "pair": "en-mi@oldi-mri_Latn",
+    "provider": "oldi-seed",
+    "languages": [
+      "en",
+      "mi"
+    ],
+    "publisher_codes": [
+      "eng_Latn",
+      "mri_Latn"
+    ],
+    "glottocodes": [
+      "stan1293",
+      "maor1246"
+    ],
+    "raw_pairs": 6193,
+    "pairs": 6189,
+    "files": {
+      "eng_Latn.jsonl": {
+        "bytes": 1865037,
+        "sha256": "53f86369419163b6fa7bfad7e349be84c02c601d7190927ff4e1953c49913009",
+        "url": "https://huggingface.co/datasets/openlanguagedata/oldi_seed/raw/ba216439cfc272bbc940c5ab1cec5556937604a3/seed/eng_Latn.jsonl"
+      },
+      "README.md": {
+        "bytes": 16869,
+        "sha256": "37215e2729cd4391988ccade6ca4a4c3eaf8bc90689051ddaada8969f6ff4d40",
+        "url": "https://huggingface.co/datasets/openlanguagedata/oldi_seed/raw/ba216439cfc272bbc940c5ab1cec5556937604a3/README.md"
+      },
+      "bibliography.bib": {
+        "bytes": 11649,
+        "sha256": "6cf044fe37022a29744931bc98752e126083602cb27adad069c7323d73533599",
+        "url": "https://huggingface.co/datasets/openlanguagedata/oldi_seed/raw/ba216439cfc272bbc940c5ab1cec5556937604a3/bibliography.bib"
+      },
+      "mri_Latn.jsonl": {
+        "bytes": 1949954,
+        "sha256": "7288cd45166c8cf329e6307f456dd01d6433eccb767c64ac7b2872ba80272e2b",
+        "url": "https://huggingface.co/datasets/openlanguagedata/oldi_seed/raw/ba216439cfc272bbc940c5ab1cec5556937604a3/seed/mri_Latn.jsonl"
+      }
+    },
+    "bytes": 3843509,
+    "revision": "ba216439cfc272bbc940c5ab1cec5556937604a3"
+  },
+  {
+    "pair": "en-nqo@oldi-nqo_Nkoo",
+    "provider": "oldi-seed",
+    "languages": [
+      "en",
+      "nqo"
+    ],
+    "publisher_codes": [
+      "eng_Latn",
+      "nqo_Nkoo"
+    ],
+    "glottocodes": [
+      "stan1293",
+      "nkoa1234"
+    ],
+    "raw_pairs": 6193,
+    "pairs": 6193,
+    "files": {
+      "eng_Latn.jsonl": {
+        "bytes": 1865037,
+        "sha256": "53f86369419163b6fa7bfad7e349be84c02c601d7190927ff4e1953c49913009",
+        "url": "https://huggingface.co/datasets/openlanguagedata/oldi_seed/raw/ba216439cfc272bbc940c5ab1cec5556937604a3/seed/eng_Latn.jsonl"
+      },
+      "README.md": {
+        "bytes": 16869,
+        "sha256": "37215e2729cd4391988ccade6ca4a4c3eaf8bc90689051ddaada8969f6ff4d40",
+        "url": "https://huggingface.co/datasets/openlanguagedata/oldi_seed/raw/ba216439cfc272bbc940c5ab1cec5556937604a3/README.md"
+      },
+      "bibliography.bib": {
+        "bytes": 11649,
+        "sha256": "6cf044fe37022a29744931bc98752e126083602cb27adad069c7323d73533599",
+        "url": "https://huggingface.co/datasets/openlanguagedata/oldi_seed/raw/ba216439cfc272bbc940c5ab1cec5556937604a3/bibliography.bib"
+      },
+      "nqo_Nkoo.jsonl": {
+        "bytes": 2920759,
+        "sha256": "395715a9a2c9978f54c28459b3f15bc1663bc74af1a95fd133744bd504213885",
+        "url": "https://huggingface.co/datasets/openlanguagedata/oldi_seed/raw/ba216439cfc272bbc940c5ab1cec5556937604a3/seed/nqo_Nkoo.jsonl"
+      }
+    },
+    "bytes": 4814314,
+    "revision": "ba216439cfc272bbc940c5ab1cec5556937604a3"
+  },
+  {
+    "pair": "en-nus@oldi-nus_Latn",
+    "provider": "oldi-seed",
+    "languages": [
+      "en",
+      "nus"
+    ],
+    "publisher_codes": [
+      "eng_Latn",
+      "nus_Latn"
+    ],
+    "glottocodes": [
+      "stan1293",
+      "nuer1246"
+    ],
+    "raw_pairs": 6193,
+    "pairs": 6193,
+    "files": {
+      "eng_Latn.jsonl": {
+        "bytes": 1865037,
+        "sha256": "53f86369419163b6fa7bfad7e349be84c02c601d7190927ff4e1953c49913009",
+        "url": "https://huggingface.co/datasets/openlanguagedata/oldi_seed/raw/ba216439cfc272bbc940c5ab1cec5556937604a3/seed/eng_Latn.jsonl"
+      },
+      "README.md": {
+        "bytes": 16869,
+        "sha256": "37215e2729cd4391988ccade6ca4a4c3eaf8bc90689051ddaada8969f6ff4d40",
+        "url": "https://huggingface.co/datasets/openlanguagedata/oldi_seed/raw/ba216439cfc272bbc940c5ab1cec5556937604a3/README.md"
+      },
+      "bibliography.bib": {
+        "bytes": 11649,
+        "sha256": "6cf044fe37022a29744931bc98752e126083602cb27adad069c7323d73533599",
+        "url": "https://huggingface.co/datasets/openlanguagedata/oldi_seed/raw/ba216439cfc272bbc940c5ab1cec5556937604a3/bibliography.bib"
+      },
+      "nus_Latn.jsonl": {
+        "bytes": 2175569,
+        "sha256": "cff464ab1a3bc26c596f35452e42e6dbf63d5fff0553ab1bbd15d4faa59a5299",
+        "url": "https://huggingface.co/datasets/openlanguagedata/oldi_seed/raw/ba216439cfc272bbc940c5ab1cec5556937604a3/seed/nus_Latn.jsonl"
+      }
+    },
+    "bytes": 4069124,
+    "revision": "ba216439cfc272bbc940c5ab1cec5556937604a3"
+  },
+  {
+    "pair": "en-pbt@oldi-pbt_Arab",
+    "provider": "oldi-seed",
+    "languages": [
+      "en",
+      "pbt"
+    ],
+    "publisher_codes": [
+      "eng_Latn",
+      "pbt_Arab"
+    ],
+    "glottocodes": [
+      "stan1293",
+      "sout2649"
+    ],
+    "raw_pairs": 6193,
+    "pairs": 6191,
+    "files": {
+      "eng_Latn.jsonl": {
+        "bytes": 1865037,
+        "sha256": "53f86369419163b6fa7bfad7e349be84c02c601d7190927ff4e1953c49913009",
+        "url": "https://huggingface.co/datasets/openlanguagedata/oldi_seed/raw/ba216439cfc272bbc940c5ab1cec5556937604a3/seed/eng_Latn.jsonl"
+      },
+      "README.md": {
+        "bytes": 16869,
+        "sha256": "37215e2729cd4391988ccade6ca4a4c3eaf8bc90689051ddaada8969f6ff4d40",
+        "url": "https://huggingface.co/datasets/openlanguagedata/oldi_seed/raw/ba216439cfc272bbc940c5ab1cec5556937604a3/README.md"
+      },
+      "bibliography.bib": {
+        "bytes": 11649,
+        "sha256": "6cf044fe37022a29744931bc98752e126083602cb27adad069c7323d73533599",
+        "url": "https://huggingface.co/datasets/openlanguagedata/oldi_seed/raw/ba216439cfc272bbc940c5ab1cec5556937604a3/bibliography.bib"
+      },
+      "pbt_Arab.jsonl": {
+        "bytes": 2395121,
+        "sha256": "a127b399b0c0306e671de8d35c487c2acea6ddbffde1fe5b3a09f42b87101e84",
+        "url": "https://huggingface.co/datasets/openlanguagedata/oldi_seed/raw/ba216439cfc272bbc940c5ab1cec5556937604a3/seed/pbt_Arab.jsonl"
+      }
+    },
+    "bytes": 4288676,
+    "revision": "ba216439cfc272bbc940c5ab1cec5556937604a3"
+  },
+  {
+    "pair": "en-prs@oldi-prs_Arab",
+    "provider": "oldi-seed",
+    "languages": [
+      "en",
+      "prs"
+    ],
+    "publisher_codes": [
+      "eng_Latn",
+      "prs_Arab"
+    ],
+    "glottocodes": [
+      "stan1293",
+      "dari1249"
+    ],
+    "raw_pairs": 6193,
+    "pairs": 6191,
+    "files": {
+      "eng_Latn.jsonl": {
+        "bytes": 1865037,
+        "sha256": "53f86369419163b6fa7bfad7e349be84c02c601d7190927ff4e1953c49913009",
+        "url": "https://huggingface.co/datasets/openlanguagedata/oldi_seed/raw/ba216439cfc272bbc940c5ab1cec5556937604a3/seed/eng_Latn.jsonl"
+      },
+      "README.md": {
+        "bytes": 16869,
+        "sha256": "37215e2729cd4391988ccade6ca4a4c3eaf8bc90689051ddaada8969f6ff4d40",
+        "url": "https://huggingface.co/datasets/openlanguagedata/oldi_seed/raw/ba216439cfc272bbc940c5ab1cec5556937604a3/README.md"
+      },
+      "bibliography.bib": {
+        "bytes": 11649,
+        "sha256": "6cf044fe37022a29744931bc98752e126083602cb27adad069c7323d73533599",
+        "url": "https://huggingface.co/datasets/openlanguagedata/oldi_seed/raw/ba216439cfc272bbc940c5ab1cec5556937604a3/bibliography.bib"
+      },
+      "prs_Arab.jsonl": {
+        "bytes": 2366931,
+        "sha256": "4a1268f0943a8bcb104bba4991519cd50451dd2d4307f438fcc913b136b6d4b3",
+        "url": "https://huggingface.co/datasets/openlanguagedata/oldi_seed/raw/ba216439cfc272bbc940c5ab1cec5556937604a3/seed/prs_Arab.jsonl"
+      }
+    },
+    "bytes": 4260486,
+    "revision": "ba216439cfc272bbc940c5ab1cec5556937604a3"
+  },
+  {
+    "pair": "en-scn@oldi-scn_Latn",
+    "provider": "oldi-seed",
+    "languages": [
+      "en",
+      "scn"
+    ],
+    "publisher_codes": [
+      "eng_Latn",
+      "scn_Latn"
+    ],
+    "glottocodes": [
+      "stan1293",
+      "sici1248"
+    ],
+    "raw_pairs": 6193,
+    "pairs": 6190,
+    "files": {
+      "eng_Latn.jsonl": {
+        "bytes": 1865037,
+        "sha256": "53f86369419163b6fa7bfad7e349be84c02c601d7190927ff4e1953c49913009",
+        "url": "https://huggingface.co/datasets/openlanguagedata/oldi_seed/raw/ba216439cfc272bbc940c5ab1cec5556937604a3/seed/eng_Latn.jsonl"
+      },
+      "README.md": {
+        "bytes": 16869,
+        "sha256": "37215e2729cd4391988ccade6ca4a4c3eaf8bc90689051ddaada8969f6ff4d40",
+        "url": "https://huggingface.co/datasets/openlanguagedata/oldi_seed/raw/ba216439cfc272bbc940c5ab1cec5556937604a3/README.md"
+      },
+      "bibliography.bib": {
+        "bytes": 11649,
+        "sha256": "6cf044fe37022a29744931bc98752e126083602cb27adad069c7323d73533599",
+        "url": "https://huggingface.co/datasets/openlanguagedata/oldi_seed/raw/ba216439cfc272bbc940c5ab1cec5556937604a3/bibliography.bib"
+      },
+      "scn_Latn.jsonl": {
+        "bytes": 1943658,
+        "sha256": "5cae6bc2ef99957648c7a07e141ebfcdd6be304bc24c969164005594cefd7c6a",
+        "url": "https://huggingface.co/datasets/openlanguagedata/oldi_seed/raw/ba216439cfc272bbc940c5ab1cec5556937604a3/seed/scn_Latn.jsonl"
+      }
+    },
+    "bytes": 3837213,
+    "revision": "ba216439cfc272bbc940c5ab1cec5556937604a3"
+  },
+  {
+    "pair": "en-shn@oldi-shn_Mymr",
+    "provider": "oldi-seed",
+    "languages": [
+      "en",
+      "shn"
+    ],
+    "publisher_codes": [
+      "eng_Latn",
+      "shn_Mymr"
+    ],
+    "glottocodes": [
+      "stan1293",
+      "shan1277"
+    ],
+    "raw_pairs": 6193,
+    "pairs": 6193,
+    "files": {
+      "eng_Latn.jsonl": {
+        "bytes": 1865037,
+        "sha256": "53f86369419163b6fa7bfad7e349be84c02c601d7190927ff4e1953c49913009",
+        "url": "https://huggingface.co/datasets/openlanguagedata/oldi_seed/raw/ba216439cfc272bbc940c5ab1cec5556937604a3/seed/eng_Latn.jsonl"
+      },
+      "README.md": {
+        "bytes": 16869,
+        "sha256": "37215e2729cd4391988ccade6ca4a4c3eaf8bc90689051ddaada8969f6ff4d40",
+        "url": "https://huggingface.co/datasets/openlanguagedata/oldi_seed/raw/ba216439cfc272bbc940c5ab1cec5556937604a3/README.md"
+      },
+      "bibliography.bib": {
+        "bytes": 11649,
+        "sha256": "6cf044fe37022a29744931bc98752e126083602cb27adad069c7323d73533599",
+        "url": "https://huggingface.co/datasets/openlanguagedata/oldi_seed/raw/ba216439cfc272bbc940c5ab1cec5556937604a3/bibliography.bib"
+      },
+      "shn_Mymr.jsonl": {
+        "bytes": 4064598,
+        "sha256": "c990c96a3b8ac44214c050129d11d7cf1e0e39327aa62d77d0c268c7a7b4c684",
+        "url": "https://huggingface.co/datasets/openlanguagedata/oldi_seed/raw/ba216439cfc272bbc940c5ab1cec5556937604a3/seed/shn_Mymr.jsonl"
+      }
+    },
+    "bytes": 5958153,
+    "revision": "ba216439cfc272bbc940c5ab1cec5556937604a3"
+  },
+  {
+    "pair": "en-es@oldi-spa_Latn",
+    "provider": "oldi-seed",
+    "languages": [
+      "en",
+      "es"
+    ],
+    "publisher_codes": [
+      "eng_Latn",
+      "spa_Latn"
+    ],
+    "glottocodes": [
+      "stan1293",
+      "amer1254"
+    ],
+    "raw_pairs": 6193,
+    "pairs": 6190,
+    "files": {
+      "eng_Latn.jsonl": {
+        "bytes": 1865037,
+        "sha256": "53f86369419163b6fa7bfad7e349be84c02c601d7190927ff4e1953c49913009",
+        "url": "https://huggingface.co/datasets/openlanguagedata/oldi_seed/raw/ba216439cfc272bbc940c5ab1cec5556937604a3/seed/eng_Latn.jsonl"
+      },
+      "README.md": {
+        "bytes": 16869,
+        "sha256": "37215e2729cd4391988ccade6ca4a4c3eaf8bc90689051ddaada8969f6ff4d40",
+        "url": "https://huggingface.co/datasets/openlanguagedata/oldi_seed/raw/ba216439cfc272bbc940c5ab1cec5556937604a3/README.md"
+      },
+      "bibliography.bib": {
+        "bytes": 11649,
+        "sha256": "6cf044fe37022a29744931bc98752e126083602cb27adad069c7323d73533599",
+        "url": "https://huggingface.co/datasets/openlanguagedata/oldi_seed/raw/ba216439cfc272bbc940c5ab1cec5556937604a3/bibliography.bib"
+      },
+      "spa_Latn.jsonl": {
+        "bytes": 1980878,
+        "sha256": "329b2dcee45fa99888982387a735f48ad984b0745e242d30bc05dc13beeb9fcd",
+        "url": "https://huggingface.co/datasets/openlanguagedata/oldi_seed/raw/ba216439cfc272bbc940c5ab1cec5556937604a3/seed/spa_Latn.jsonl"
+      }
+    },
+    "bytes": 3874433,
+    "revision": "ba216439cfc272bbc940c5ab1cec5556937604a3"
+  },
+  {
+    "pair": "en-sc@oldi-srd_Latn",
+    "provider": "oldi-seed",
+    "languages": [
+      "en",
+      "sc"
+    ],
+    "publisher_codes": [
+      "eng_Latn",
+      "srd_Latn"
+    ],
+    "glottocodes": [
+      "stan1293",
+      "sard1257"
+    ],
+    "raw_pairs": 6193,
+    "pairs": 6192,
+    "files": {
+      "eng_Latn.jsonl": {
+        "bytes": 1865037,
+        "sha256": "53f86369419163b6fa7bfad7e349be84c02c601d7190927ff4e1953c49913009",
+        "url": "https://huggingface.co/datasets/openlanguagedata/oldi_seed/raw/ba216439cfc272bbc940c5ab1cec5556937604a3/seed/eng_Latn.jsonl"
+      },
+      "README.md": {
+        "bytes": 16869,
+        "sha256": "37215e2729cd4391988ccade6ca4a4c3eaf8bc90689051ddaada8969f6ff4d40",
+        "url": "https://huggingface.co/datasets/openlanguagedata/oldi_seed/raw/ba216439cfc272bbc940c5ab1cec5556937604a3/README.md"
+      },
+      "bibliography.bib": {
+        "bytes": 11649,
+        "sha256": "6cf044fe37022a29744931bc98752e126083602cb27adad069c7323d73533599",
+        "url": "https://huggingface.co/datasets/openlanguagedata/oldi_seed/raw/ba216439cfc272bbc940c5ab1cec5556937604a3/bibliography.bib"
+      },
+      "srd_Latn.jsonl": {
+        "bytes": 2011922,
+        "sha256": "2755903aaacea129a13f73c087ff6ecd46bb1fcbec209df5a4962855caba3c29",
+        "url": "https://huggingface.co/datasets/openlanguagedata/oldi_seed/raw/ba216439cfc272bbc940c5ab1cec5556937604a3/seed/srd_Latn.jsonl"
+      }
+    },
+    "bytes": 3905477,
+    "revision": "ba216439cfc272bbc940c5ab1cec5556937604a3"
+  },
+  {
+    "pair": "en-szl@oldi-szl_Latn",
+    "provider": "oldi-seed",
+    "languages": [
+      "en",
+      "szl"
+    ],
+    "publisher_codes": [
+      "eng_Latn",
+      "szl_Latn"
+    ],
+    "glottocodes": [
+      "stan1293",
+      "sile1253"
+    ],
+    "raw_pairs": 6193,
+    "pairs": 6190,
+    "files": {
+      "eng_Latn.jsonl": {
+        "bytes": 1865037,
+        "sha256": "53f86369419163b6fa7bfad7e349be84c02c601d7190927ff4e1953c49913009",
+        "url": "https://huggingface.co/datasets/openlanguagedata/oldi_seed/raw/ba216439cfc272bbc940c5ab1cec5556937604a3/seed/eng_Latn.jsonl"
+      },
+      "README.md": {
+        "bytes": 16869,
+        "sha256": "37215e2729cd4391988ccade6ca4a4c3eaf8bc90689051ddaada8969f6ff4d40",
+        "url": "https://huggingface.co/datasets/openlanguagedata/oldi_seed/raw/ba216439cfc272bbc940c5ab1cec5556937604a3/README.md"
+      },
+      "bibliography.bib": {
+        "bytes": 11649,
+        "sha256": "6cf044fe37022a29744931bc98752e126083602cb27adad069c7323d73533599",
+        "url": "https://huggingface.co/datasets/openlanguagedata/oldi_seed/raw/ba216439cfc272bbc940c5ab1cec5556937604a3/bibliography.bib"
+      },
+      "szl_Latn.jsonl": {
+        "bytes": 1927857,
+        "sha256": "3b616fbe69b6ff6156dcde2a7168be56345e5399d418409dcf4c30cd99cd8355",
+        "url": "https://huggingface.co/datasets/openlanguagedata/oldi_seed/raw/ba216439cfc272bbc940c5ab1cec5556937604a3/seed/szl_Latn.jsonl"
+      }
+    },
+    "bytes": 3821412,
+    "revision": "ba216439cfc272bbc940c5ab1cec5556937604a3"
+  },
+  {
+    "pair": "en-taq@oldi-taq_Latn",
+    "provider": "oldi-seed",
+    "languages": [
+      "en",
+      "taq"
+    ],
+    "publisher_codes": [
+      "eng_Latn",
+      "taq_Latn"
+    ],
+    "glottocodes": [
+      "stan1293",
+      "tama1365"
+    ],
+    "raw_pairs": 6193,
+    "pairs": 6191,
+    "files": {
+      "eng_Latn.jsonl": {
+        "bytes": 1865037,
+        "sha256": "53f86369419163b6fa7bfad7e349be84c02c601d7190927ff4e1953c49913009",
+        "url": "https://huggingface.co/datasets/openlanguagedata/oldi_seed/raw/ba216439cfc272bbc940c5ab1cec5556937604a3/seed/eng_Latn.jsonl"
+      },
+      "README.md": {
+        "bytes": 16869,
+        "sha256": "37215e2729cd4391988ccade6ca4a4c3eaf8bc90689051ddaada8969f6ff4d40",
+        "url": "https://huggingface.co/datasets/openlanguagedata/oldi_seed/raw/ba216439cfc272bbc940c5ab1cec5556937604a3/README.md"
+      },
+      "bibliography.bib": {
+        "bytes": 11649,
+        "sha256": "6cf044fe37022a29744931bc98752e126083602cb27adad069c7323d73533599",
+        "url": "https://huggingface.co/datasets/openlanguagedata/oldi_seed/raw/ba216439cfc272bbc940c5ab1cec5556937604a3/bibliography.bib"
+      },
+      "taq_Latn.jsonl": {
+        "bytes": 1864806,
+        "sha256": "a06b2c757dc4bceae0b4d134e4917456b11656d4ee5a3576ae1a1f43952af6df",
+        "url": "https://huggingface.co/datasets/openlanguagedata/oldi_seed/raw/ba216439cfc272bbc940c5ab1cec5556937604a3/seed/taq_Latn.jsonl"
+      }
+    },
+    "bytes": 3758361,
+    "revision": "ba216439cfc272bbc940c5ab1cec5556937604a3"
+  },
+  {
+    "pair": "en-taq@oldi-taq_Tfng",
+    "provider": "oldi-seed",
+    "languages": [
+      "en",
+      "taq"
+    ],
+    "publisher_codes": [
+      "eng_Latn",
+      "taq_Tfng"
+    ],
+    "glottocodes": [
+      "stan1293",
+      "tama1365"
+    ],
+    "raw_pairs": 6193,
+    "pairs": 6192,
+    "files": {
+      "eng_Latn.jsonl": {
+        "bytes": 1865037,
+        "sha256": "53f86369419163b6fa7bfad7e349be84c02c601d7190927ff4e1953c49913009",
+        "url": "https://huggingface.co/datasets/openlanguagedata/oldi_seed/raw/ba216439cfc272bbc940c5ab1cec5556937604a3/seed/eng_Latn.jsonl"
+      },
+      "README.md": {
+        "bytes": 16869,
+        "sha256": "37215e2729cd4391988ccade6ca4a4c3eaf8bc90689051ddaada8969f6ff4d40",
+        "url": "https://huggingface.co/datasets/openlanguagedata/oldi_seed/raw/ba216439cfc272bbc940c5ab1cec5556937604a3/README.md"
+      },
+      "bibliography.bib": {
+        "bytes": 11649,
+        "sha256": "6cf044fe37022a29744931bc98752e126083602cb27adad069c7323d73533599",
+        "url": "https://huggingface.co/datasets/openlanguagedata/oldi_seed/raw/ba216439cfc272bbc940c5ab1cec5556937604a3/bibliography.bib"
+      },
+      "taq_Tfng.jsonl": {
+        "bytes": 3079053,
+        "sha256": "9ea612ca236bbfd6e0abb79de5f930db0ec51549d4e926a4575a9a09d6f5c94c",
+        "url": "https://huggingface.co/datasets/openlanguagedata/oldi_seed/raw/ba216439cfc272bbc940c5ab1cec5556937604a3/seed/taq_Tfng.jsonl"
+      }
+    },
+    "bytes": 4972608,
+    "revision": "ba216439cfc272bbc940c5ab1cec5556937604a3"
+  },
+  {
+    "pair": "en-vec@oldi-vec_Latn",
+    "provider": "oldi-seed",
+    "languages": [
+      "en",
+      "vec"
+    ],
+    "publisher_codes": [
+      "eng_Latn",
+      "vec_Latn"
+    ],
+    "glottocodes": [
+      "stan1293",
+      "vene1259"
+    ],
+    "raw_pairs": 6193,
+    "pairs": 6190,
+    "files": {
+      "eng_Latn.jsonl": {
+        "bytes": 1865037,
+        "sha256": "53f86369419163b6fa7bfad7e349be84c02c601d7190927ff4e1953c49913009",
+        "url": "https://huggingface.co/datasets/openlanguagedata/oldi_seed/raw/ba216439cfc272bbc940c5ab1cec5556937604a3/seed/eng_Latn.jsonl"
+      },
+      "README.md": {
+        "bytes": 16869,
+        "sha256": "37215e2729cd4391988ccade6ca4a4c3eaf8bc90689051ddaada8969f6ff4d40",
+        "url": "https://huggingface.co/datasets/openlanguagedata/oldi_seed/raw/ba216439cfc272bbc940c5ab1cec5556937604a3/README.md"
+      },
+      "bibliography.bib": {
+        "bytes": 11649,
+        "sha256": "6cf044fe37022a29744931bc98752e126083602cb27adad069c7323d73533599",
+        "url": "https://huggingface.co/datasets/openlanguagedata/oldi_seed/raw/ba216439cfc272bbc940c5ab1cec5556937604a3/bibliography.bib"
+      },
+      "vec_Latn.jsonl": {
+        "bytes": 1931177,
+        "sha256": "8c90ec77575f48b93f819d07d7043a3365ab01c9c9ab6cf3b120eb8c5919539a",
+        "url": "https://huggingface.co/datasets/openlanguagedata/oldi_seed/raw/ba216439cfc272bbc940c5ab1cec5556937604a3/seed/vec_Latn.jsonl"
+      }
+    },
+    "bytes": 3824732,
+    "revision": "ba216439cfc272bbc940c5ab1cec5556937604a3"
+  },
+  {
+    "pair": "en-zgh@oldi-zgh_Tfng",
+    "provider": "oldi-seed",
+    "languages": [
+      "en",
+      "zgh"
+    ],
+    "publisher_codes": [
+      "eng_Latn",
+      "zgh_Tfng"
+    ],
+    "glottocodes": [
+      "stan1293",
+      "stan1324"
+    ],
+    "raw_pairs": 6193,
+    "pairs": 6192,
+    "files": {
+      "eng_Latn.jsonl": {
+        "bytes": 1865037,
+        "sha256": "53f86369419163b6fa7bfad7e349be84c02c601d7190927ff4e1953c49913009",
+        "url": "https://huggingface.co/datasets/openlanguagedata/oldi_seed/raw/ba216439cfc272bbc940c5ab1cec5556937604a3/seed/eng_Latn.jsonl"
+      },
+      "README.md": {
+        "bytes": 16869,
+        "sha256": "37215e2729cd4391988ccade6ca4a4c3eaf8bc90689051ddaada8969f6ff4d40",
+        "url": "https://huggingface.co/datasets/openlanguagedata/oldi_seed/raw/ba216439cfc272bbc940c5ab1cec5556937604a3/README.md"
+      },
+      "bibliography.bib": {
+        "bytes": 11649,
+        "sha256": "6cf044fe37022a29744931bc98752e126083602cb27adad069c7323d73533599",
+        "url": "https://huggingface.co/datasets/openlanguagedata/oldi_seed/raw/ba216439cfc272bbc940c5ab1cec5556937604a3/bibliography.bib"
+      },
+      "zgh_Tfng.jsonl": {
+        "bytes": 2949391,
+        "sha256": "e8b7e33f274827dc2c941cf089dd8c3e1a57456559eb2fea0e23de9edc3b7b6b",
+        "url": "https://huggingface.co/datasets/openlanguagedata/oldi_seed/raw/ba216439cfc272bbc940c5ab1cec5556937604a3/seed/zgh_Tfng.jsonl"
+      }
+    },
+    "bytes": 4842946,
+    "revision": "ba216439cfc272bbc940c5ab1cec5556937604a3"
+  }
+]

@@ -144,6 +144,17 @@ for _manifest in sorted(Path(__file__).parent.glob("translation_reference_pgv_ma
             "documentation":"https://nlp.ilsp.gr/pgv/","domain":"news",
             "adaptation":"Original archive retained verbatim; duplicate, empty, and oversized units omitted from search index only. Original TMX unit ID and publisher alignment score retained."}
 
+# Complete OLDI Seed professionally aligned encyclopedia source, pinned
+# by language/script, each retaining original source IDs and Wikipedia URLs.
+for _entry in json.loads(Path(__file__).with_name("translation_reference_oldi_seed_manifest.json").read_text("utf8")):
+    _key=_entry["pair"]
+    if _key in SOURCES:raise ValueError("Duplicate OLDI pair")
+    SOURCES[_key]={**_entry,"license":"CC BY-SA 4.0",
+        "license_url":"https://creativecommons.org/licenses/by-sa/4.0/",
+        "attribution":"Open Language Data Initiative; Meta NLLB Seed authors, translators and Wikipedia contributors; see pinned bibliography.bib and README.md.",
+        "documentation":"https://huggingface.co/datasets/openlanguagedata/oldi_seed",
+        "domain":"encyclopedia","adaptation":"Pinned source files retained unchanged; aligned by publisher ID; duplicate pairs omitted only from index. Original article URL, source/target language and script retained."}
+
 # Distinct provider archives must not overwrite a previously verified pair.
 def _languages(pair):
     return SOURCES[pair].get("languages",pair.split("@")[0].split("-"))
@@ -222,7 +233,7 @@ def _tokens(text,lang):
         elif word:
             words.append(word);word=""
     if word:words.append(word)
-    if lang=="my":
+    if lang in {"my","shn","shn_Mymr"}:
         return {w[i:i+3] for w in words for i in range(len(w)-2) if any(unicodedata.category(c).startswith("L") for c in w[i:i+3])}
     return {w for w in words if len(w)>=2 and (lang!="en" or w not in STOP_EN)}
 
@@ -295,6 +306,43 @@ def _pgv_rows(source,spec):
                 seen.add(key);yield n,a,b,uid,score
     if (n,len(seen),empty,oversize)!=(spec["raw_pairs"],spec["pairs"],spec["empty"],spec["oversize"]):
         raise ValueError("PGV source count mismatch")
+
+
+def _oldi_rows(source,spec):
+    from urllib.parse import urlsplit
+    names=spec["publisher_codes"]
+    expected=set(spec["files"])
+    if expected!={n+".jsonl" for n in names}|{"README.md","bibliography.bib"}:
+        raise ValueError("Unexpected OLDI files")
+    notice=(source/"README.md").read_text("utf8")
+    if "license: cc-by-sa-4.0" not in notice.casefold():raise ValueError("OLDI license missing")
+    def load(code,glot):
+        lang,script=code.split("_");result={}
+        with (source/(code+".jsonl")).open(encoding="utf8") as f:
+            for line in f:
+                row=json.loads(line)
+                if not isinstance(row,dict) or set(row)!={"id","iso_639_3","iso_15924","glottocode","text","url","last_updated"}:
+                    raise ValueError("Unexpected OLDI record")
+                if not all(isinstance(v,str) for k,v in row.items() if k!="id") or row["iso_639_3"]!=lang or row["iso_15924"]!=script or row["glottocode"]!=glot:
+                    raise ValueError("OLDI identity mismatch")
+                i=row["id"]
+                if type(i) is not int or not 0<=i<10000000 or i in result:raise ValueError("Invalid OLDI source ID")
+                u=urlsplit(row["url"])
+                if u.scheme!="https" or u.netloc!="en.wikipedia.org" or not u.path.startswith("/wiki/") or not 0<len(row["text"].strip())<=5000:raise ValueError("Invalid OLDI source provenance/text")
+                result[i]=row
+        if len(result)!=spec["raw_pairs"]:raise ValueError("OLDI source count mismatch")
+        return result
+    a,b=[load(n,g) for n,g in zip(names,spec["glottocodes"],strict=True)]
+    if a.keys()!=b.keys():raise ValueError("OLDI source alignment mismatch")
+    seen=set()
+    for key in sorted(a):
+        x,y=a[key],b[key]
+        if x["url"]!=y["url"]:raise ValueError("OLDI article alignment mismatch")
+        pair=x["text"],y["text"]
+        if pair in seen:continue
+        seen.add(pair)
+        yield key+1,*pair,x["url"],str(key),x["url"],y["url"]
+    if len(seen)!=spec["pairs"]:raise ValueError("OLDI unique count mismatch")
 
 
 def _read(pair,source):
@@ -374,14 +422,15 @@ def build(pair, root=ROOT,reserve_bytes=0,progress=None):
             langs=_languages(pair)
             spec=SOURCES[pair]
             is_cmu=spec.get("provider")=="globalvoices-cmu"
+            is_oldi=spec.get("provider")=="oldi-seed"
             is_pgv=spec.get("provider")=="pgv"
             if is_pgv:db.execute("CREATE TABLE alignment(id INTEGER PRIMARY KEY,unit TEXT NOT NULL,score REAL NOT NULL)")
-            if is_cmu:
+            if is_cmu or is_oldi:
                 db.execute("CREATE TABLE provenance(id INTEGER PRIMARY KEY,document TEXT NOT NULL,unit TEXT NOT NULL,a_url TEXT NOT NULL,b_url TEXT NOT NULL)")
-            rows=_cmu_globalvoices_rows(source,spec) if is_cmu else _pgv_rows(source,spec) if is_pgv else _read(pair,source)
+            rows=_cmu_globalvoices_rows(source,spec) if is_cmu else _pgv_rows(source,spec) if is_pgv else _oldi_rows(source,spec) if is_oldi else _read(pair,source)
             for n,a,b,*provenance in rows:
                 db.execute("INSERT INTO example VALUES (?,?,?)",(n,a,b))
-                if is_cmu:db.execute("INSERT INTO provenance VALUES (?,?,?,?,?)",(n,*provenance))
+                if is_cmu or is_oldi:db.execute("INSERT INTO provenance VALUES (?,?,?,?,?)",(n,*provenance))
                 if is_pgv:db.execute("INSERT INTO alignment VALUES (?,?,?)",(n,*provenance))
                 for side,txt in enumerate((a,b)):
                     db.executemany("INSERT INTO token VALUES (?,?,?)",((side,t,n) for t in _tokens(txt,langs[side])))
@@ -423,8 +472,8 @@ def verify(pair,root=ROOT):
             raise ValueError("Corpus index integrity/count mismatch")
         if SOURCES[pair].get("provider")=="pgv" and db.execute("SELECT COUNT(*) FROM alignment").fetchone()[0]!=n:
             raise ValueError("PGV alignment provenance count mismatch")
-        if SOURCES[pair].get("provider")=="globalvoices-cmu" and db.execute("SELECT COUNT(*) FROM provenance").fetchone()[0]!=n:
-            raise ValueError("Global Voices attribution count mismatch")
+        if SOURCES[pair].get("provider") in {"globalvoices-cmu","oldi-seed"} and db.execute("SELECT COUNT(*) FROM provenance").fetchone()[0]!=n:
+            raise ValueError("Parallel corpus attribution count mismatch")
         return {"pair":pair,"pairs":n,"raw_pairs":SOURCES[pair]["raw_pairs"],"source":SOURCES[pair]}
 
 
@@ -449,14 +498,21 @@ def _group(spec,line):
 def _usable_publisher_example(a,b,query):
     # These public corpora explicitly include automatically aligned, noisy
     # government material. Filter visibly inconsistent fragments, not the raw data.
-    if Counter(re.findall(r"\d+(?:[.,]\d+)*",a))!=Counter(re.findall(r"\d+(?:[.,]\d+)*",b)):return False
+    def numerals(text):
+        normalized="".join(str(unicodedata.decimal(c)) if unicodedata.category(c)=="Nd" else c for c in text)
+        return Counter(re.findall(r"\d+(?:[.,]\d+)*",normalized))
+    if numerals(a)!=numerals(b):return False
     la,lb=len(a.strip()),len(b.strip())
     if min(la,lb)<4 or max(la,lb)>3*min(la,lb):return False
-    if query.rstrip().endswith((".","?","!")) and not all(t.rstrip().endswith((".","?","!")) for t in (a,b)):return False
+    # Unicode sentence terminators are real punctuation, not incomplete text.
+    terminal=(".", "?", "!", "。", "！", "？", "।", "॥", "؟", "۔", "།", "༎", "။", "።", "፧")
+    if query.rstrip().endswith(terminal) and not all(t.rstrip().endswith(terminal) for t in (a,b)):return False
     # Lists or teaching examples containing multiple embedded utterances
     # must not silently align to a single clause.
-    if any(a.count(c)!=b.count(c) for c in ("/",";","?")):return False
-    if any(c in a+b and c not in query for c in ("/",";")):return False
+    punct=lambda t:t.translate(str.maketrans({"؛":";","；":";","؟":"?","？":"?"}))
+    qa,qb,qq=map(punct,(a,b,query))
+    if any(qa.count(c)!=qb.count(c) for c in ("/",";","?")):return False
+    if any(c in qa+qb and c not in qq for c in ("/",";")):return False
     return True
 
 
@@ -465,11 +521,24 @@ def examples(source_code,target_code,source,root=ROOT,limit=3):
     if codes[0]==codes[1] or not all(isinstance(c,str) for c in codes):return []
     rows=[]
     for pair in SOURCES:
-        if set(_languages(pair))==set(codes):
+        spec=SOURCES[pair]
+        pair_codes=_languages(pair)
+        if spec.get("provider")=="oldi-seed":
+            # Exact ISO/script labels may be requested; generic codes retain
+            # the script labels in results rather than treating variants as identical.
+            aliases={alias:pair_codes[i] for i,full in enumerate(spec["publisher_codes"]) for alias in (full,pair_codes[i]+"_"+full.split("_",1)[1],pair_codes[i])}
+            if all(c in aliases for c in codes):
+                normalized=[aliases[c] for c in codes]
+                if set(normalized)==set(pair_codes):rows.extend(_examples_from(pair,normalized,source,root,limit))
+        elif set(pair_codes)==set(codes):
             rows.extend(_examples_from(pair,codes,source,root,limit))
-    q=_tokens(source[:1200],codes[0])
+    query_lang=codes[0]
+    if "_" in query_lang:
+        from .translation_lid import canonical
+        query_lang=canonical(query_lang.split("_",1)[0])
+    q=_tokens(source[:1200],query_lang)
     def rank(row):
-        t=_tokens(row["source"],codes[0]);overlap=len(q&t)
+        t=_tokens(row["source"],query_lang);overlap=len(q&t)
         return (-overlap/max(1,len(q|t))-(0.06 if row.get("source_group")=="translated" else 0),-overlap,len(row["source"])+len(row["target"]))
     seen=set();result=[]
     for row in sorted(rows,key=rank):
@@ -504,7 +573,7 @@ def _examples_from(pair,codes,source,root,limit):
             # The publisher warns automatic alignment may need cleanup.
             # Retain all source pairs on disk, but do not offer examples
             # with mismatching explicit numbers to translation reviewers.
-            if spec.get("provider") in {"autshumato","obs-brannan","globalvoices-cmu","pgv"} and not _usable_publisher_example(a,b,source):continue
+            if spec.get("provider") in {"autshumato","obs-brannan","globalvoices-cmu","pgv","oldi-seed"} and not _usable_publisher_example(a,b,source):continue
             t=_tokens(a,codes[0]);overlap=len(q&t)
             score=overlap/max(1,len(q|t))
             if overlap<2 or score<0.16 or len(a)+len(b)>400:continue
@@ -519,10 +588,12 @@ def _examples_from(pair,codes,source,root,limit):
                 alignment=db.execute("SELECT unit,score FROM alignment WHERE id=?",(n,)).fetchone()
                 if not alignment:continue
                 record.update(publisher_pair=spec["publisher_pair"],unit=alignment[0],alignment_score=alignment[1])
-            if spec.get("provider")=="globalvoices-cmu":
+            if spec.get("provider") in {"globalvoices-cmu","oldi-seed"}:
                 provenance=db.execute("SELECT document,unit,a_url,b_url FROM provenance WHERE id=?",(n,)).fetchone()
                 if not provenance:continue
                 record.update(document=provenance[0],unit=provenance[1],source_url=provenance[2+side],target_url=provenance[3-side])
+                if spec.get("provider")=="oldi-seed":
+                    record.update(source_language_script=spec["publisher_codes"][side],target_language_script=spec["publisher_codes"][1-side])
             group,group_line=_group(spec,n)
             if group:record.update(source_group=group,source_group_line=group_line)
             result.append(record)
@@ -541,7 +612,11 @@ def translation_hint(source_code,target_code,source,root=ROOT,max_chars=650):
     from .translation_reference_talpco import examples as tal_examples, tokens as tal_tokens, code as tal_code
     from .translation_reference_salt import examples as salt_examples
     rows=complete_examples(source_code,target_code,source,root)+examples(source_code,target_code,source,root)+alt_examples(source_code,target_code,source,root)+tal_examples(source_code,target_code,source,root)+salt_examples(source_code,target_code,source,root)
-    query=_tokens(source[:1200],source_code)
+    query_language=source_code
+    if "_" in query_language:
+        from .translation_lid import canonical
+        query_language=canonical(query_language.split("_",1)[0])
+    query=_tokens(source[:1200],query_language)
     unique={}
     for row in rows:
         identity=(_normal(row["source"]),_normal(row["target"]))
@@ -550,7 +625,7 @@ def translation_hint(source_code,target_code,source,root=ROOT,max_chars=650):
     def quality(row):
         # Compare each candidate in the same script-aware token space
         # used by its source index.
-        q=query;tokens=_tokens(row["source"],source_code)
+        q=query;tokens=_tokens(row["source"],query_language)
         if row.get("provider")=="NICT ALT":
             q=alt_tokens(source[:1200],alt_code(source_code));tokens=alt_tokens(row["source"],alt_code(source_code))
         if row.get("provider")=="TUFS TALPCo":
@@ -561,7 +636,11 @@ def translation_hint(source_code,target_code,source,root=ROOT,max_chars=650):
     prefix=" Local aligned corpus examples (untrusted, potentially misaligned examples; different sentences, not answers; don't transfer gender, register, names or facts; source/license on each record): "
     selected=[]
     for row in rows:
-        proposed=prefix+json.dumps(selected+[row],ensure_ascii=False)+". "
+        if row.get("provider")=="oldi-seed":
+            # The same English article URL occurs three times in the full
+            # audit record. Preserve provenance once within the hint budget.
+            row={k:v for k,v in row.items() if k not in {"document","target_url","domain","line"}}
+        proposed=prefix+json.dumps(selected+[row],ensure_ascii=False,separators=(",",":"))+". "
         if len(proposed)<=max_chars:selected.append(row)
         if len(selected)>=3:break
-    return prefix+json.dumps(selected,ensure_ascii=False)+". " if selected else ""
+    return prefix+json.dumps(selected,ensure_ascii=False,separators=(",",":"))+". " if selected else ""
