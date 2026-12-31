@@ -78,7 +78,18 @@ def coverage(root=ROOT):
     result['linku']['warning']='Community data, not validated translation; derived data CC BY-SA 4.0; usage categories distinguish established from experimental words.'
     result['lojban']=_query(lojban._open,(root,),"SELECT section,COUNT(*) FROM entry GROUP BY section ORDER BY section",('source_section','records'))
     result['lojban']['gloss_languages']=_query(lojban._open,(root,),"SELECT language,COUNT(*) FROM gloss GROUP BY language ORDER BY language",('language','gloss_links'))
-    result['lojban']['warning']='Historic public-domain LLG files; draft compounds and argument-place glosses are not validated sentence translations.'
+    from . import translation_reference_lensisku as lensisku
+    result['lojban']['lensisku']=_query(lensisku._open,(root,),"SELECT section,COUNT(*) FROM entry GROUP BY section ORDER BY section",('word_type','exported_definitions'))
+    result['lojban']['lensisku']['keywords']=_query(lensisku._open,(root,),"SELECT kind, COUNT(*) FROM keyword GROUP BY kind ORDER BY kind",('kind','indexed_keywords'))
+    result['lojban']['warning']='Historic LLG files and pinned English Lensisku positive-score best definitions; experimental, obsolete and draft entries are labelled. Not validated sentence translations.'
+    from . import translation_reference_volapuk_history as volapuk
+    result["volapuk_historical"]=volapuk.coverage(root)
+    from . import translation_reference_ido as ido
+    result['ido']=_query(ido._open,(root,),"SELECT direction,COUNT(*),SUM(recovered) FROM article GROUP BY direction ORDER BY direction",('direction','articles','recovered_source_articles'))
+    result['ido']['aliases']=_query(ido._open,(root,),"SELECT direction,COUNT(*),COUNT(DISTINCT original),SUM(recovered) FROM alias GROUP BY direction ORDER BY direction",('direction','lookup_records','distinct_keys','recovered_keys'))
+    from . import translation_reference_ido_grammar as ido_grammar
+    result['ido']['grammar']=ido_grammar.coverage()
+    result['ido']['warning']='Historical 1924 Dyer dictionary, both directions, exact StarDict data including recovered gaps; not a complete current Ido or verified translation.' 
     result['komusan']=_query(komusan._open,(root,),"SELECT section,COUNT(*) FROM entry GROUP BY section ORDER BY section",('word_class','published_entries'))
     result['komusan']['gloss_languages']=_query(komusan._open,(root,),"SELECT language,COUNT(*) FROM gloss GROUP BY language ORDER BY language",('language','gloss_links'))
     result['komusan']['candidate_records']=_query(komusan._open,(root,),"SELECT COUNT(*) FROM candidate",('excluded_candidate_records',))

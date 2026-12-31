@@ -490,6 +490,9 @@ def target_translation_hint(source_code, target, source, root=ROOT,max_chars=320
     if not source_code or not target:return ""
     target_code=target_reference_code(target)
     if target_code==source_code:return ""
+    from .translation_reference_ido import translation_hint as ido_hint
+    ido=ido_hint(source_code,target_code,source,root,max_chars)
+    if ido:return ido
     from .translation_reference_dictionaria import exact_examples
     examples=exact_examples(source_code,target_code,source,root)
     from .translation_reference_apics import translation_hint as apics_hint
@@ -771,6 +774,12 @@ def reference_question(question, root=ROOT, max_chars=4500):
     from .translation_reference_conlangs import question as eldamo_question
     conlang=eldamo_question(question,root,max_chars)
     if conlang:return conlang
+    from .translation_reference_ido import question as ido_question
+    ido=ido_question(question,root,max_chars)
+    if ido:return ido
+    from .translation_reference_volapuk_history import question as volapuk_question
+    volapuk=volapuk_question(question,root,max_chars)
+    if volapuk:return volapuk
     from .translation_reference_cldf import source_question as comparative_question
     comparative=comparative_question(question,root,max_chars)
     if comparative:return comparative
@@ -1070,12 +1079,15 @@ def install_receipt(downloaded):
     from .translation_reference_klingon import REVISION as klingon_revision
     from .translation_reference_linku import REVISION as linku_revision
     from .translation_reference_lojban import REVISION as lojban_revision
+    from .translation_reference_lensisku import SOURCE as lensisku_source
+    from .translation_reference_ido import META as ido_meta
+    from .translation_reference_volapuk_history import SOURCES as volapuk_sources
     from .translation_reference_komusan import REVISION as komusan_revision
     from .translation_reference_navi import REVISION as navi_revision
     from .translation_reference_wiki_appendix import REVISION as wiki_appendix_revision
     from .translation_reference_thai_runtime import VERSION as thai_reference_version
     from .translation_reference_dbnary import DATE as dbnary_reference_date
-    return {"pair":PACK,"manifest_sha256":MANIFEST_SHA256,"packs":len(packs()),"thai_reference_version":thai_reference_version,"dbnary_reference_date":dbnary_reference_date,"grammar_revision":grammar_revision,"grambank_revision":grambank_revision,"cldf_revisions":{k:v["revision"] for k,v in cldf_sources().items()},"classical_revisions":{k:v["revision"] for k,v in classical_sources().items()},"freedict_revisions":{k:v["sha256"] for k,v in freedict_sources().items()},"cldr_sources":{k:v["sha256"] for k,v in cldr_sources.items()},"apertium_sources":{k:v["sha256"] for k,v in apertium_sources().items()},"giella_sources":{k:v["sha256"] for k,v in giella_sources().items()},"syntax_sources":{k:v["sha256"] for k,v in syntax_sources.items()},"parallel_sources":{k:({n:f["sha256"] for n,f in v["files"].items()} if "files" in v else v["sha256"]) for k,v in parallel_sources.items()},"thesaurus_sha256":thesaurus_source["sha256"],"conceptnet_sha256":conceptnet_source["sha256"],"wikipron_sha256":wikipron_source["sha256"],"etymdb_revision":etymdb_source["revision"],"glottolog_revision":glottolog_source["revision"],"apics_revision":apics_revision,"okwu_revision":okwu_revision,"panlex_revision":panlex_revision,"panlex_catalogued_archives":len(panlex_sources()),"dictionaria_revisions":{k:v["revision"] for k,v in dictionaria_sources().items()},"unihan_sha256":script_sources["Unihan.zip"][1],"phoible_sha256":phonology_sources["phoible.csv"][1],"eldamo_revision":eldamo_revision,"klingon_revision":klingon_revision,"linku_revision":linku_revision,"lojban_revision":lojban_revision,"komusan_revision":komusan_revision,"navi_revision":navi_revision,"wiki_appendix_revision":wiki_appendix_revision,"downloaded":downloaded}
+    return {"pair":PACK,"manifest_sha256":MANIFEST_SHA256,"packs":len(packs()),"thai_reference_version":thai_reference_version,"dbnary_reference_date":dbnary_reference_date,"grammar_revision":grammar_revision,"grambank_revision":grambank_revision,"cldf_revisions":{k:v["revision"] for k,v in cldf_sources().items()},"classical_revisions":{k:v["revision"] for k,v in classical_sources().items()},"freedict_revisions":{k:v["sha256"] for k,v in freedict_sources().items()},"cldr_sources":{k:v["sha256"] for k,v in cldr_sources.items()},"apertium_sources":{k:v["sha256"] for k,v in apertium_sources().items()},"giella_sources":{k:v["sha256"] for k,v in giella_sources().items()},"syntax_sources":{k:v["sha256"] for k,v in syntax_sources.items()},"parallel_sources":{k:({n:f["sha256"] for n,f in v["files"].items()} if "files" in v else v["sha256"]) for k,v in parallel_sources.items()},"thesaurus_sha256":thesaurus_source["sha256"],"conceptnet_sha256":conceptnet_source["sha256"],"wikipron_sha256":wikipron_source["sha256"],"etymdb_revision":etymdb_source["revision"],"glottolog_revision":glottolog_source["revision"],"apics_revision":apics_revision,"okwu_revision":okwu_revision,"panlex_revision":panlex_revision,"panlex_catalogued_archives":len(panlex_sources()),"dictionaria_revisions":{k:v["revision"] for k,v in dictionaria_sources().items()},"unihan_sha256":script_sources["Unihan.zip"][1],"phoible_sha256":phonology_sources["phoible.csv"][1],"eldamo_revision":eldamo_revision,"klingon_revision":klingon_revision,"linku_revision":linku_revision,"lojban_revision":lojban_revision,"lensisku_sha256":lensisku_source["sha256"],"ido_sources":ido_meta["source_hashes"],"volapuk_historical_sources":{n:v["sha256"] for n,v in volapuk_sources.items()},"komusan_revision":komusan_revision,"navi_revision":navi_revision,"wiki_appendix_revision":wiki_appendix_revision,"downloaded":downloaded}
 
 
 def main():
@@ -1164,7 +1176,10 @@ def setup_components(app_root):
     starter=starter and klingon.ready(root)
     from . import translation_reference_linku as linku, translation_reference_lojban as lojban, translation_reference_komusan as komusan, translation_reference_navi as navi
     from . import translation_reference_wiki_appendix as appendix
-    starter=starter and linku.ready(root) and lojban.ready(root) and komusan.ready(root) and navi.ready(root) and appendix.ready()
+    from . import translation_reference_lensisku as lensisku
+    from . import translation_reference_ido as ido
+    from . import translation_reference_volapuk_history as volapuk
+    starter=starter and volapuk.ready(root) and ido.ready(root) and lensisku.ready(root) and linku.ready(root) and lojban.ready(root) and komusan.ready(root) and navi.ready(root) and appendix.ready()
     from . import translation_reference_classical as classical
     starter=starter and classical.ready(root)
     from . import translation_reference_thai_runtime as thai_runtime

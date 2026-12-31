@@ -200,6 +200,10 @@ def lexical_conflicts(source,target,language,receipt,*,context=None):
                     contradiction(r'\bigsoon\b',r'\b(?:brother|sister)\b',
                                   'Cebuano igsoon is gender-neutral sibling; retain neutral kinship',
                                   except_source=r'\b(?:lalaki|babaye|babayi|kuya|ate|manong|manang)\b')
+                # Wolff (1972): buntág is morning, kaadláwun is dawn.
+                if find(r'\b(?:sa|karong|matag)\s+buntag\b',source) and not find(r'\b(?:kaadlawon|kadlawon|say[ou])\b',source):
+                    if not find(r'\bmorning\b',target):
+                        hits.append('Cebuano buntag denotes morning; preserve the daypart without narrowing it to dawn.')
                 # Wolff bílin: leaving something behind, not translating.
                 contradiction(r'\b(?:gibilin|ibilin|nagbilin|mabilin|magbilin)\b',
                               r'\b(?:translat\w*|interpret\w*)\b',
@@ -347,6 +351,11 @@ def lexical_conflicts(source,target,language,receipt,*,context=None):
                           r'\b(?:he|she|him|her|his|hers)\b',
                           'third-person agent/pronoun has no source gender; preserve a neutral referent or repeat the name',
                           except_source=r'\b(?:lahy|vavy|lehilahy|vehivavy|reny|ray|rahavavy|rahalahy|zanakalahy|zanakavavy|zazalahy|zazavavy)\b')
+            # Malagasy Dictionary and Encyclopedia, lakile: key.
+            # Exclude explicit digital or metalinguistic context.
+            if not malagasy_metalinguistic(source) and not find(r'\b(?:solosaina|tenimiafina|kaody|miafina)\b',source):
+                if find(r'\blakile\b',source) and not find(r'\bkeys?\b',target):
+                    hits.append('Malagasy lakile denotes a key; preserve the noun rather than password or an unspecified object.')
             # Malagasy Dictionary and Encyclopedia, paoma: apple.
             # Exclude metalinguistic uses and compounds rather than forcing
             # an isolated gloss on an unrelated sense.
@@ -366,6 +375,27 @@ def lexical_conflicts(source,target,language,receipt,*,context=None):
             # Restrict to the same unquoted finite-verb clause and do not
             # generalize azima by itself to either direction.
             if not find(r'[“”«»"`]|\b(?:neno|maneno|nukuu|maana|tafsiri)\b',source):
+                # University of Georgia Kiswahili grammar: distinct dayparts.
+                for phrase,equivalent in (
+                    ('jioni',r'\b(?:evening|dusk|sunset|tonight|last night)\b'),
+                    ('asubuhi',r'\bmorning\b|\b\d{1,2}(?::\d{2})?\s*a\.?m\b'),
+                ):
+                    if find(r'\b'+phrase+r'\b',source) and not find(equivalent,target):
+                        hits.append(f'Swahili {phrase} specifies a daypart; its meaning must be retained.')
+                if find(r'\basubuhi\s+iliyofuata\b',source) and not find(r'\b(?:next|following)\s+morning\b|\bmorning\s+after\b',target):
+                    hits.append('Swahili asubuhi iliyofuata is the following morning; retain the temporal relationship.')
+                # Class 8 vi- explicitly marks a plural object.
+                vi_return=r'\b(?:ni|u|a|tu|m|wa)(?:li|na|ta|me|ka)virudisha\b'
+                if find(vi_return,source):
+                    matches=re.split(r'[.!?]+\s*',source.strip().rstrip('.!?'))
+                    targets=re.split(r'[.!?]+\s*',target.strip().rstrip('.!?'))
+                    spans=[t for a,t in zip(matches,targets) if find(vi_return,a)] if len(matches)==len(targets) else [target]
+                    if any(find(r'\b(?:return\w*|gave|hand\w*|brought|took)\s+(?:something|anything|it|one)\b',t) or
+                           (find(r'\breturn\w*\b',t) and not find(r'\b(?:them|those|these|both|the\s+[^.!?]{0,30}s)\b',t)) for t in spans):
+                        hits.append('Swahili class-8 object marker vi- in virudisha refers to a plural object; preserve the returned objects, not a singular or intransitive return.')
+                contradiction(r'\b(?:wake|yake|chake|vyake|zake|lake|yeye|a(?:li|na|ta|me|ka)(?:vi|ki|i|zi|ya)?rudisha)\b',r'\b(?:he|she|him|her|his|hers)\b',
+                              'Swahili third-person concord does not establish natural sex; retain source-neutral reference',
+                              except_source=r'\b(?:baba|mama|kaka|dada|mume|mke|mwanamume|mwanamke|mvulana|msichana|bwana|bi)\b')
                 loan=r'\b(?:ni|u|a|tu|m|wa)(?:li|na|ta|me|ka)azima\b[^.!?;]{1,90}\bkutoka\s+kwa\b'
                 if find(loan,source) and not find(r'\b(?:borrow\w*|took\s+[^.!?]{1,50}\bon loan|obtain\w*\s+[^.!?]{1,50}\bon loan)\b',target):
                     hits.append('Swahili azima with explicit kutoka kwa denotes borrowing from a source; preserve the temporary loan and direction.')
@@ -670,11 +700,11 @@ def source_licensed_gender_postedit(source,draft,language,receipt,*,context=None
     forms, quoted text, more complex clauses and explicit sex untouched.
     """
     code=_source_code(receipt)
-    if code not in {'ceb','mg'} or language.casefold()!='english':return draft
+    if code not in {'ceb','mg','sw'} or language.casefold()!='english':return draft
     if re.search(r'[“”«»"`]',source+' '+(context or '')+' '+draft):return draft
     old=neutral_subject_pronoun(source,draft,language,receipt,context=context)
     issues=lexical_conflicts(source,draft,language,receipt,context=context)
-    pronoun=lambda h: any(x in h for x in ('do not establish natural sex','agent/pronoun has no source gender'))
+    pronoun=lambda h: any(x in h for x in ('do not establish natural sex','does not establish natural sex','agent/pronoun has no source gender'))
     gender=lambda h: pronoun(h) or 'gender-neutral sibling' in h
     if not any(pronoun(i) for i in issues):return draft
     if old!=draft and not any(gender(i) for i in lexical_conflicts(source,old,language,receipt,context=context)):return old
@@ -688,11 +718,22 @@ def source_licensed_gender_postedit(source,draft,language,receipt,*,context=None
         names=re.findall(r'(?<!\w)(?:ni|si)\s+([A-Z][^\W\d_]+)\b',source)
         if len(names)!=1 or not re.match(re.escape(names[0])+r'\b',opening):return draft
         if not re.search(r'\b(?:siya|niya|kaniya)\b',second,re.I):return draft
-    else:
+    elif code=='mg':
         names=re.findall(r"(?<![\w’'])i\s+([A-Z][^\W\d_]+)\b",source)
         if len(names)!=1 or not re.match(re.escape(names[0])+r'\b',opening):return draft
         # Recipient marker an'i is a distinct object, not a new subject.
         if not re.search(r'\b(?:nomeny|nalainy|nividianany|novidiny|nentiny|hitany|nolazainy|nataony|nohaniny|novakiny|nosoratany|notsimbininy|izy)\b',second,re.I):return draft
+    else:
+        # Simple single-agent continuation with a named subject and explicit
+        # third-person concord; don't infer a referent from an ambiguous name.
+        names=re.findall(r'(?<!\w)([A-Z][^\W\d_]+)\s+a(?:li|na|ta|me|ka)\w+\b',first)
+        if len(names)!=1 or not re.search(r'(?<!\w)'+re.escape(names[0])+r'\b',opening):return draft
+        if not re.match(r'^\s*a(?:li|na|ta|me|ka)(?:vi|ki|i|zi|ya)?rudisha\b',second,re.I):return draft
+        if re.search(r'\bwake\b',first,re.I):
+            # Only a single unambiguous possessive before a human role.
+            roles=r'\b(?:his|her) (teacher|doctor|friend|neighbou?r|colleague)\b'
+            if len(re.findall(roles,opening,re.I))==1:
+                opening=re.sub(roles,r'their \1',opening,count=1,flags=re.I)
     if re.search(r'\b(?:he|she|him|her|his|hers|himself|herself)\b',opening,re.I):return draft
     # Invariant past tense forms and modals preserve agreement. Avoid the
     # ambiguous present/auxiliary cases; no choice of gender from names.

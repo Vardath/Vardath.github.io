@@ -130,3 +130,30 @@ class KomusanReference(unittest.TestCase):
         with self.assertRaises(ValueError):k.build(self.root,0)
 
 if __name__=="__main__":unittest.main()
+
+class LensiskuSnapshot(ConlangReferences):
+    def test_modern_lojban_snapshot_with_historic_fallback(self):
+        import json
+        from deepthort_local import translation_reference_lensisku as lensisku
+        j.build(self.root,0)
+        source,index=lensisku._paths(self.root);source.parent.mkdir()
+        rows=[
+            {"word":"klama","word_type":"gismu","definition":"x1 goes to x2 from x3 via x4 using x5.","definition_id":7,"score":9,"gloss_keywords":[{"word":"go","meaning":"travel"}],"place_keywords":[{"word":"destination","meaning":"x2"}],"user":{"username":"not-linguistic-data"}},
+            {"word":"flumo","word_type":"experimental gismu","definition":"An experimental definition.","definition_id":8,"score":1,"gloss_keywords":[{"word":"experimental","meaning":None}],"etymology":"Illustrative origin"}
+        ]
+        raw=json.dumps(rows).encode()
+        source.write_bytes(raw)
+        with patch.object(lensisku,"SOURCE",{"bytes":len(raw),"sha256":hashlib.sha256(raw).hexdigest()}),patch.object(lensisku,"EXPECTED",{"entries":2,"gloss_keywords":2,"place_keywords":1}),patch.object(lensisku,"EXPECTED_FORMS",2):
+            self.assertEqual(lensisku.build(self.root,0),{"entries":2,"gloss_keywords":2,"place_keywords":1})
+            self.assertTrue(lensisku.ready(self.root))
+            modern=j.lookup(j.CODE,"klama",self.root)
+            self.assertEqual(modern[0]["definition_id"],7)
+            self.assertTrue(any(x["section"]=="gismu" for x in modern))
+            self.assertNotIn("user",modern[0])
+            self.assertEqual(j.lookup(j.CODE,"go",self.root,True)[0]["word"],"klama")
+            self.assertEqual(j.lookup(j.CODE,"flumo",self.root)[0]["section"],"lensisku-experimental gismu")
+            self.assertEqual(j.lookup(j.CODE,"ir",self.root,True,gloss_language="es")[0]["word"],"klama")
+            self.assertIn("Lensisku",j.hint(j.CODE,"flumo",self.root))
+            self.assertIn("Lensisku",j.question('What does "flumo" mean in Lojban?',self.root))
+            source.write_bytes(raw+b"x")
+            with self.assertRaises(ValueError):lensisku.verify(self.root)

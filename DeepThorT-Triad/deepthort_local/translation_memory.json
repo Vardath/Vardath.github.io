@@ -742,6 +742,14 @@
       {
         "pattern": "\\b(?:ni|u|a|tu|m|wa)(?:li|na|ta|me|ka)(?:u|ki|vi|m|wa|i|zi|li|ya|ku|pa)?rudisha\\b",
         "cue": "TUKI rudisha is causative/transitive, returning something or giving it back; rudi is intransitive return. Preserve the returned object and direction, not merely the movement of the person. Source: https://swahili-dictionary.com/swahili-english/rudisha_rudisha."
+      },
+      {
+        "pattern": "\\b(?:jioni|asubuhi)\\b",
+        "cue": "University of Georgia Kiswahili grammar distinguishes evening/dusk and morning. Preserve each explicit daypart and following-day relationship in its clause. Source: https://africa.uga.edu/Kiswahili/doe/unit_04/section_C/grammarNote01.html."
+      },
+      {
+        "pattern": "\\b(?:ni|u|a|tu|m|wa)(?:li|na|ta|me|ka)virudisha\\b",
+        "cue": "Swahili class-8 vi- object concord is plural. The transitive action of returning must preserve its plural object, not replace it with an unspecified singular or a person coming back. Source: Swahili: A Foundation for Speaking, Reading, and Writing, appendix pronominal concords."
       }
     ],
     "ka": [
@@ -876,6 +884,10 @@
       {
         "pattern": "\\bteny\\s+(?:an-|am-|amin['’])",
         "cue": "Teny is the past locative form of eny in an explicit location construction, distinct from the noun meaning word, speech, or language. Do not disable dictionary lookup or names checks in ordinary location clauses. Source: Malagasy Dictionary and Encyclopedia https://malagasyword.org/bins/teny1/teny; Pearson (2018), Malagasy t-prefix."
+      },
+      {
+        "pattern": "\\blakile\\b",
+        "cue": "Malagasy Dictionary and Encyclopedia lists lakile under key; retain the ordinary object sense rather than password unless the source explicitly supplies a different sense. Source: https://malagasyword.org/bins/teny2/key."
       }
     ],
     "ceb": [
@@ -902,6 +914,10 @@
       {
         "pattern": "\\bigsoon\\b",
         "cue": "Wolff (1972), súun/ig-: a sibling of either sex. Preserve neutral kinship if no explicit sex is stated. Possessive iyang and third-person niya/siya do not identify a person’s sex. Reference: https://www.gutenberg.org/ebooks/40074."
+      },
+      {
+        "pattern": "\\b(?:sa|karong|matag)\\s+buntag\\b",
+        "cue": "Wolff 1972 buntág denotes the morning, whereas kaadláwun denotes dawn. Preserve the broader daypart unless a specific source modifier narrows it. Source: https://www.gutenberg.org/ebooks/40074."
       }
     ]
   },
@@ -1182,7 +1198,8 @@
       "When a person washes or puts away physical utensils, distinguish kijiko/vijiko (spoon/spoons) from spoonfuls as quantities of ingredients. In recipes or explicit measures the latter can be appropriate; use the source action and destination to resolve the sense, preserve the quantity and do not interchange utensils.",
       "In ordinary Swahili past-tense statements, juzi distinguishes the day before yesterday from jana (yesterday); preserve the relative date. Baba with singular human subject concord identifies father/dad, not a numeral. Embe/maembe denotes mango(es); verify the fruit lexeme and its count independently, not against superficially fluent alternatives.",
       "Preserve finite -la as eat; do not turn eating into taking. When dada is an ordinary kinship subject, preserve the female antecedent in the next implicit-subject clause; respect explicit different participants and compound contexts.",
-      "Verify quantified objects in each clause, especially ordinary staple foods versus similar prepared foods. When one member of a counted set is consumed and another is transferred, preserve the distinct referents, recipient, and quantity; do not turn the second object into the first. Keep gender and participant roles source-bound."
+      "Verify quantified objects in each clause, especially ordinary staple foods versus similar prepared foods. When one member of a counted set is consumed and another is transferred, preserve the distinct referents, recipient, and quantity; do not turn the second object into the first. Keep gender and participant roles source-bound.",
+      "Preserve explicit dayparts, relative time and transitive plural object agreement across clauses. Third-person concord does not imply natural gender; use neutral reference unless the context specifies sex."
     ],
     "target.georgian": [
       "Check weekdays individually and preserve corrections and negative contrasts. A different day of the week is not equivalent even if an independent reverse looks fluent. Reject malformed target output.",
@@ -1213,11 +1230,13 @@
     "modern.mg-english": [
       "Abinal–Malzac 1888 records léna as mouillé/humide (wet/damp), also figuratively drunk; resolve physical versus figurative contexts and reject invented age adjectives. A specialist execution failure requires repairing the actual runtime and must not be treated as a semantic pass.",
       "Preserve omaly relative date and lena wetness; separate purchase event and negative movement event. Historical OCR and multiple dictionary glosses are quoted advisory evidence, not output text.",
-      "For clauses with an omitted argument or pronoun, identify plausible antecedents from the source syntax and discourse before supplying an English pronoun. Do not automatically make the named human the subject of an adjective describing an object; preserve uncertainty and avoid assigning sex without evidence."
+      "For clauses with an omitted argument or pronoun, identify plausible antecedents from the source syntax and discourse before supplying an English pronoun. Do not automatically make the named human the subject of an adjective describing an object; preserve uncertainty and avoid assigning sex without evidence.",
+      "Compare independent dedicated translators using the same grammatical evidence and lexical checks. Keep original receipts, record source-licensed neutral pronoun edits separately and avoid choosing a contradicted noun over an intact alternative."
     ],
     "modern.ceb-english": [
       "Respect personal-name markers si and ni and neutral siya/niya; do not infer sex from names. Cardinal + ka explicitly counts objects. Ang usa may be one of a prior set, not a place name. Source: Wolff Cebuano dictionary and grammar.",
-      "When an offline language identifier splits confidence across related Philippine languages, retain the plausible language hypotheses and use the target-only multilingual specialist plus any suitable dedicated specialist. Do not call the receptionist an independent translator or accept verbatim source as translation. Ask for source-language confirmation if the candidates remain unresolved."
+      "When an offline language identifier splits confidence across related Philippine languages, retain the plausible language hypotheses and use the target-only multilingual specialist plus any suitable dedicated specialist. Do not call the receptionist an independent translator or accept verbatim source as translation. Ask for source-language confirmation if the candidates remain unresolved.",
+      "Preserve the whole morning rather than guessing dawn; inspect actual source time modifiers."
     ]
   }
 }

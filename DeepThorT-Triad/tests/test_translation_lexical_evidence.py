@@ -629,3 +629,30 @@ class NeutralReferenceAndLoanEvidence(unittest.TestCase):
         self.assertTrue(lexical_conflicts(src,good.replace('returned it','kept it'),'English',r))
         self.assertFalse(lexical_conflicts('Asha aliazima kalamu.', 'Asha lent a pen.', 'English',r))
         self.assertTrue(any('borrow' in v for _,v in specialist_terminology(src,'sw','en')))
+
+
+class DaypartObjectIdentityEvidence(unittest.TestCase):
+    def test_cebuano_morning_not_dawn(self):
+        r={'source_language':'ceb'}
+        source='Naglakaw si Mila sa buntag.'
+        self.assertFalse(lexical_conflicts(source,'Mila walked in the morning.','English',r))
+        self.assertTrue(lexical_conflicts(source,'Mila walked at dawn.','English',r))
+        self.assertFalse(lexical_conflicts('Naglakaw si Mila sa kaadlawon.','Mila walked at dawn.','English',r))
+
+    def test_swahili_time_plural_object_and_gender(self):
+        from deepthort_local.translation_lexical_evidence import source_licensed_gender_postedit as normalize
+        r={'source_language':'sw'}
+        src='Jioni Salim aliazima vikombe kutoka kwa jirani wake. Alivirudisha asubuhi iliyofuata.'
+        good='In the evening, Salim borrowed cups from their neighbor. They returned them the following morning.'
+        self.assertFalse(lexical_conflicts(src,good,'English',r))
+        for bad in (good.replace('In the evening, ',''),good.replace('them','something'),good.replace('following morning','morning'),good.replace('They returned','He returned')):
+            self.assertTrue(lexical_conflicts(src,bad,'English',r),bad)
+        raw=good.replace('their neighbor','his neighbor').replace('They returned','He returned')
+        self.assertEqual(normalize(src,raw,'English',r),good)
+        self.assertEqual(normalize(src,raw,'English',r,context='Salim ni mwanamume.'),raw)
+
+    def test_malagasy_key_vs_password(self):
+        r={'source_language':'mg'}
+        src='Nividy lakile i Sari.'
+        self.assertFalse(lexical_conflicts(src,'Sari bought a key.','English',r))
+        self.assertTrue(lexical_conflicts(src,'Sari bought a password.','English',r))

@@ -185,7 +185,7 @@ def specialist_terminology(source,src,dst):
         from deepthort_local.translation_lexical_evidence import malagasy_metalinguistic
         if malagasy_metalinguistic(source):return ()
         return tuple((word,gloss) for word,gloss in (
-            ('tavoahangy','bottle'),('zanaka','child'),
+            ('tavoahangy','bottle'),('lakile','key'),('zanaka','child'),
             ('zanany','their child'),('paoma','apple'),('harona','basket'),('lena','wet'),('omaly','yesterday')) if re.search(r'\b'+word+r'\b',source,re.I))
     if src=='ceb':
         # Wolff (1972), bílin and dala, pt. 1. Inflected verb
@@ -200,6 +200,8 @@ def specialist_terminology(source,src,dst):
         # narrow the sense to an explicitly male/female relative.
         if re.search(r'\bigsoon\b',source,re.I) and not re.search(r'\b(?:lalaki|babaye|babayi|kuya|ate|manong|manang)\b',source,re.I):
             terms.append(('igsoon','sibling'))
+        if re.search(r'\bbuntag\b',source,re.I):
+            terms.append(('buntag','morning'))
         return tuple(dict.fromkeys(terms))
     if src=='sw':
         # University of Dar es Salaam TUKI 2000, ufunguo entry, plural funguo.
@@ -226,6 +228,9 @@ def specialist_terminology(source,src,dst):
                          ('jikoni','kitchen'),
                          ('shuleni','school'))
                      if re.search(r'\b'+word+r'\b',source,re.I)]
+        for word,gloss in (('jioni','evening / dusk'),('asubuhi','morning')):
+            if re.search(r'\b'+word+r'\b',source,re.I) and not re.search(r'\bjana\s+'+word+r'\b',source,re.I):
+                terms.append((word,gloss))
         # Swahili finite verb -la has context-sensitive tense prefixes.
         # Give the lexical action rather than a fabricated full clause.
         for word in dict.fromkeys(re.findall(r'\b(?:ni|u|a|tu|m|wa)(?:li|na|ta|me|ka)la\b',source.casefold())):

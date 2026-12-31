@@ -1403,11 +1403,11 @@ def _specialist_only_review(client,session,language,source,primary,cancelled,*,s
 
     The dedicated models perform independent source-only inference; local
     source-alignment, lexical and calendar checks are negative evidence.
-    A round-trip is diagnostic, not proof of meaning. Do not rewrite a
-    specialist output or pretend disagreement is resolved by majority vote.
+    A round-trip is diagnostic, not proof of meaning. Only source-licensed grammatical normalization may derive a candidate;
+    do not pretend disagreement is resolved by majority vote.
     """
     from .translation_calendar_evidence import conflict
-    from .translation_lexical_evidence import lexical_conflicts
+    from .translation_lexical_evidence import lexical_conflicts,source_licensed_gender_postedit
     source_hash=sha256(source.encode('utf8')).hexdigest()
     normalize=lambda t:' '.join(t.split())
     seen=set()
@@ -1426,6 +1426,18 @@ def _specialist_only_review(client,session,language,source,primary,cancelled,*,s
         issues=[]
         try:
             rows=_receipt_alignment(source,receipt)
+            # Treat all dedicated models equally. Validate raw alignment
+            # before deriving a grammatical variant; never mutate the receipt.
+            adjusted=source_licensed_gender_postedit(source,draft,language,receipt,context=source_context)
+            if adjusted!=draft:
+                if rows:
+                    raw_parts=_target_unit_segments(draft,language)
+                    new_parts=_target_unit_segments(adjusted,language)
+                    if raw_parts==[row['draft'] for row in rows] and len(new_parts)==len(rows):
+                        rows=[dict(row,draft=part) for row,part in zip(rows,new_parts,strict=True)]
+                        draft=adjusted
+                else:
+                    draft=adjusted
             if rows is None:_check_sentence_coverage(source,draft)
             _check_source_copy(source,draft,language,receipt)
             issues.extend(lexical_conflicts(source,draft,language,receipt,context=source_context))
@@ -1462,7 +1474,7 @@ def _specialist_only_review(client,session,language,source,primary,cancelled,*,s
             if isinstance(r,dict) and r.get('pair')==pair:yield r
     def exact_reverse(entry):
         reverse=entry[0].get('roundtrip')
-        return isinstance(reverse,str) and normalize(reverse)==normalize(source)
+        return entry[1]==entry[0].get('draft','').strip() and isinstance(reverse,str) and normalize(reverse)==normalize(source)
     def agreement():
         # Two different model weights independently produced the same target,
         # or both produced the exact original in their reverse diagnostics.
@@ -1481,7 +1493,8 @@ def _specialist_only_review(client,session,language,source,primary,cancelled,*,s
     def receipt_note(entry):
         r,draft,issues=entry
         return (str(r['pair'])+' model SHA-256 '+r['model_sha256']+
-            '; source SHA-256 '+source_hash+'; original draft SHA-256 '+sha256(draft.encode('utf8')).hexdigest()+
+            '; source SHA-256 '+source_hash+'; original draft SHA-256 '+sha256(r['draft'].strip().encode('utf8')).hexdigest()+
+            ('; source-licensed comparison post-edit SHA-256 '+sha256(draft.encode('utf8')).hexdigest() if draft!=r['draft'].strip() else '')+
             ('; source-licensed neutral pronoun post-edit; unedited draft SHA-256 '+sha256(r['gender_normalization']['original_draft'].encode('utf8')).hexdigest() if r.get('gender_normalization') else '')+
             '; pinned data '+str(r.get('manifest_sha256') or r.get('archive_sha256') or 'unavailable')+
             ('; source-language hypotheses (not confirmed): '+', '.join(r['source_language_candidates']) if len(r.get('source_language_candidates') or [])>1 else '')+
@@ -1504,7 +1517,7 @@ def _specialist_only_review(client,session,language,source,primary,cancelled,*,s
         # rather than always preferring the first model. Discrepancy count
         # cannot certify correctness: this status remains uncertain.
         best=min(flagged,key=lambda entry:len(entry[2]))
-        return 'uncertain',best[1],prefix+'All available candidates have unresolved discrepancies; original candidate with fewest detected discrepancies retained, not validated. '+all_notes
+        return 'uncertain',best[1],prefix+'All available candidates have unresolved discrepancies; candidate with fewest detected discrepancies retained, not validated. '+all_notes
     return 'untranslated','',prefix+'No exact-source specialist receipt was validated.'
 
 

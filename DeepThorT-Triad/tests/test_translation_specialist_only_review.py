@@ -127,6 +127,22 @@ class SpecialistOnlyReview(unittest.TestCase):
         self.assertIn('hil, ceb',result[2])
         self.assertIn('pending source confirmation',result[2])
 
+    def test_source_licensed_postedit_applies_equally_to_second_specialist(self):
+        source="Nividy lakile i Sari. Nomeny an'i Miro izany."
+        p=dict(pair='hymt3',model_sha256='a'*64,
+               source_sha256=hashlib.sha256(source.encode()).hexdigest(),
+               source_language='mg',draft='Sari bought a password. He gave it to Miro.')
+        raw='Sari bought a key. She gave it to Miro.'
+        q=dict(p,pair='multilingual',model_sha256='b'*64,draft=raw,
+               aligned_units=[{'source':'Nividy lakile i Sari.','draft':'Sari bought a key.'},
+                              {'source':"Nomeny an'i Miro izany.",'draft':'She gave it to Miro.'}])
+        with patch.object(b,'_neural_receipt',return_value=None),patch.object(b,'_multilingual_receipt',side_effect=lambda *a,**kw:None if kw.get('indic') else q):
+            result=b._specialist_only_review(Mock(),'s','English',source,p,lambda:False)
+        self.assertEqual(result[:2],('draft','Sari bought a key. They gave it to Miro.'))
+        self.assertIn('source-licensed comparison post-edit',result[2])
+        self.assertEqual(q['draft'],raw)
+        self.assertEqual(q['aligned_units'][1]['draft'],'She gave it to Miro.')
+
     def test_cancellation_propagates(self):
         p=self.receipt('hymt3','a',self.valid,self.source)
         with self.assertRaises(InterruptedError):self.compare(p,{},lambda:True)
