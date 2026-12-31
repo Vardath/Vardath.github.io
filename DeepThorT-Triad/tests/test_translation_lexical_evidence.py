@@ -1008,3 +1008,41 @@ class SourceBoundSwahiliActionsAndKinship(unittest.TestCase):
         self.assertEqual(edit(source,raw,'English',r),'Zawadi opened the window. Then they polished it.')
         self.assertEqual(edit(source,raw.replace('polished','polishes'),'English',r),'Zawadi opened the window. Then she polishes it.')
         self.assertEqual(edit(source,'A gift opened the window. Then she polished it.','English',r),'A gift opened the window. Then she polished it.')
+
+class SourceBoundShortTransitiveConcord(unittest.TestCase):
+    def test_finite_object_concord_not_stress_support(self):
+        from deepthort_local.translation_lexical_evidence import swahili_short_transitives as parse,source_licensed_comparison_postedit as edit
+        r={'source_language':'sw'}
+        self.assertEqual(parse('Nilikunywa.')[0][-1],'')
+        self.assertEqual(parse('Nilizila.')[0][-1],'them')
+        self.assertEqual(parse('Nitakinywa.')[0][-1],'it')
+        self.assertEqual(parse('Nilikunywa.')[0][2],'nywa')
+        self.assertEqual(parse('Niliwala.'),())
+        self.assertEqual(edit('Niliinunua. Kisha niliila.','I bought it. Then I ate.','English',r),'I bought it. Then I ate it.')
+        self.assertEqual(edit('Nilizipika. Baadaye nilizila.','I cooked them. Later I ate.','English',r),'I cooked them. Later I ate them.')
+        self.assertEqual(edit('Nilikunywa.','I drank.','English',r),'I drank.')
+        self.assertEqual(edit('Niliinywa chai.','I drank tea.','English',r),'I drank tea.')
+        self.assertEqual(edit('Niliinywa.','I drank the tea.','English',r),'I drank the tea.')
+        self.assertEqual(edit('Niliinywa.','I drank it.','English',r),'I drank it.')
+        self.assertEqual(edit('Niliinywa.','I ate.','English',r),'I ate.')
+        self.assertEqual(edit('Niliinywa.','I drank.','English',r),'I drank it.')
+        self.assertEqual(edit('“Niliinywa.”','“I drank.”','English',r),'“I drank.”')
+        self.assertTrue(any('object concord' in h for h in lexical_conflicts('Nilivila.','I ate.','English',r)))
+    def test_possible_name_is_diagnostic_not_rewrite(self):
+        from deepthort_local.translation_lexical_evidence import swahili_possible_names as names,source_licensed_comparison_postedit as edit
+        r={'source_language':'sw'}
+        self.assertEqual(names('Furaha alifunga dirisha.'),('Furaha',))
+        self.assertEqual(names('Dereva alifunga dirisha.'),())
+        self.assertEqual(names('Paka alifungua mlango.'),())
+        self.assertTrue(any('may be a name' in h for h in lexical_conflicts('Furaha alifunga dirisha.','Joy closed the window.','English',r)))
+        self.assertEqual(edit('Furaha alifunga dirisha.','Joy closed the window.','English',r),'Joy closed the window.')
+        self.assertTrue(any('ordinary surface' in h for h in lexical_conflicts('Daktari alifuta dawati.','The doctor removed the desk.','English',r)))
+
+class CebuanoReadingEvidence(unittest.TestCase):
+    def test_read_action_and_negation(self):
+        r={'source_language':'ceb'}
+        src='Gibasa ni Lina ang mantalaan, pero wala niya basaha ang pahina.'
+        self.assertFalse(lexical_conflicts(src,'Lina read the newspaper, but they did not read the page.','English',r))
+        self.assertTrue(any('reading' in x for x in lexical_conflicts(src,'Lina wrote the newspaper, but they did not read the page.','English',r)))
+        self.assertTrue(any('negation' in x for x in lexical_conflicts(src,'Lina read the newspaper, but they read the page.','English',r)))
+        self.assertFalse(lexical_conflicts('Gibasa ni Lina ang sinina.','Lina wet the clothes.','English',r))

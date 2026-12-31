@@ -511,3 +511,18 @@ class ParticipantAndAmbiguousReferenceTests(unittest.TestCase):
             self.assertEqual(receipt['draft'],initial)
             self.assertNotIn('source_evidence_retry',receipt)
             self.assertEqual(infer.call_count,3)
+
+class ShortTransitiveTerminology(unittest.TestCase):
+    def test_object_concord_and_support_ku(self):
+        from deepthort_local.translation_neural import specialist_terminology,initial_memory_candidates
+        self.assertIn(('nilizila','ate them'),specialist_terminology('Nilizila.','sw','en'))
+        self.assertIn(('nilikunywa','drank'),specialist_terminology('Nilikunywa.','sw','en'))
+        self.assertIn(('nitakinywa','will drink it'),specialist_terminology('Nitakinywa.','sw','en'))
+        self.assertTrue(any('Short finite stems' in cue for _,cue in initial_memory_candidates('Nitakinywa.','sw','en')))
+        self.assertFalse(any('Short finite stems' in cue for _,cue in initial_memory_candidates('Nitakinywa.','sw','en',source_confirmed=False)))
+
+class CebuanoReadingTerminology(unittest.TestCase):
+    def test_readable_patient_only(self):
+        from deepthort_local.translation_neural import specialist_terminology
+        self.assertIn(('gibasa','read'),specialist_terminology('Gibasa ni Lina ang mantalaan.','ceb','en'))
+        self.assertNotIn(('gibasa','read'),specialist_terminology('Gibasa ni Lina ang sinina.','ceb','en'))

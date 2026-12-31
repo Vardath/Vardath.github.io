@@ -127,6 +127,67 @@ def _swahili_kinship_conflicts(source,target,context=None):
         return ['Swahili explicit singular kinship antecedent licenses the continuation sex; opposite pronoun contradicts the source.']
     return []
 
+# A capitalized subject before a human action plus animate a- is a
+# candidate name, not proof; the same concord also describes ordinary
+# human and animal nouns. Keep these cues advisory, not forced rewrites.
+_SW_COMMON_ANIMATE=set('mtu mtoto mama baba dada kaka mwalimu daktari mpishi mgeni rafiki mwanafunzi mwanamke mwanamume yeye mke mume mfanyakazi mwanaume mteja mpangaji msichana mvulana kijana jirani mwanajeshi mkulima fundi dereva mnyama mbwa paka tumbili nyani simba ndege farasi askari mchezaji muuguzi msafiri mvuvi mzee bibi babu ndugu jana leo kesho juzi asubuhi jioni mchana baadaye kisha ndipo'.split())
+def swahili_possible_names(source):
+    if re.search(r'[“”«»"`]|\b(?:neno|maneno|nukuu|maana|tafsiri)\b',source,re.I):return ()
+    pattern=r'(?:^|[.!?]\s+)([A-Z][^\W\d_]+)\s+a(?:li|na|ta|me|ka)(?:osha|oshe|nunua|nunue|pika|pike|soma|some|andika|andike|fua|fue|fungua|funga|futa|pangusa|kata|sukuma|beba|peleka|leta)\b'
+    return tuple(dict.fromkeys(m[1] for m in re.finditer(pattern,source) if m[1].casefold() not in _SW_COMMON_ANIMATE))
+
+# Dimitriadis, The Discourse Function of Object Marking in Swahili,
+# p. 383: an object marker replaces the support ku- in monosyllabic
+# finite verbs. https://staticweb.hum.uu.nl/medewerkers/alexis.dimitriadis/papers/swaOM-cls33.pdf
+# Independently distinguish the referential object from support ku-.
+# Class ya can be mass/plural; ku- may be support or second person.
+_SW_SHORT_TRANSITIVE=r'\b(?:ni|u|a|tu|m|wa)(li|na|ta|me|ka)(ku|ki|vi|li|i|zi|ya|u)?(la|nywa)\b'
+_SW_SHORT_ACTION={'la':r'eat|eats|ate|eaten|eating|consum\w*',
+                  'nywa':r'drink|drinks|drank|drunk|drinking'}
+def swahili_short_transitives(source):
+    """Return attested finite short verb analyses, not guessed referents."""
+    if re.search(r'[“”«»"`]|\b(?:neno|maneno|nukuu|maana|tafsiri)\b',source,re.I):return ()
+    result=[]
+    for m in re.finditer(_SW_SHORT_TRANSITIVE,source,re.I):
+        tense,marker,root=(x.casefold() if x else '' for x in m.groups())
+        if not marker and tense in {'li','na','ta','me'}:continue
+        obj='it' if marker in {'ki','li','i','u'} else 'them' if marker in {'vi','zi'} else ''
+        result.append((m[0].casefold(),tense,root,obj))
+    return tuple(result)
+
+def _swahili_short_conflicts(source,target):
+    hits=[]
+    for _,_,root,obj in swahili_short_transitives(source):
+        action=_SW_SHORT_ACTION[root]
+        if not re.search(r'\b(?:'+action+r')\b',target,re.I):
+            hits.append(f'Swahili short verb {root} must preserve its lexical action.')
+        elif obj and re.search(r'\b(?:'+action+r')\s*[.!?]?\s*$',target,re.I):
+            hits.append(f'Swahili explicit object concord on {root} is missing; preserve the referenced object ({obj}).')
+    return hits
+
+def _swahili_short_object_postedit(source,draft):
+    """Restore only an encoded object after an aligned, bare English verb."""
+    if re.search(r'[“”«»"`]|\b(?:neno|maneno|nukuu|maana|tafsiri)\b',source+' '+draft,re.I):return draft
+    a=re.split(r'[.!?]+\s*',source.strip().rstrip('.!?'))
+    b=re.split(r'([.!?]+\s+)',draft)
+    if len(a)!=(len(b)+1)//2:return draft
+    for j,src in enumerate(a):
+        analyses=swahili_short_transitives(src)
+        if len(analyses)!=1:continue
+        word,tense,root,obj=analyses[0]
+        # Only a complete single predicate with no explicit object phrase
+        # or other clause. The object is encoded in the verb itself.
+        if not obj or not re.fullmatch(r'(?:(?:kisha|baadaye|leo|jana|kesho)\s*,?\s+)?'+re.escape(word),src.strip(),re.I):continue
+        target=b[2*j]
+        english={'la':{'li':'ate','ka':'ate','na':'eat|eats','ta':'will eat','me':'has eaten|have eaten'},
+                 'nywa':{'li':'drank','ka':'drank','na':'drink|drinks','ta':'will drink','me':'has drunk|have drunk'}}[root][tense]
+        m=re.fullmatch(r'((?:(?:Then|Later|Next|Today|Yesterday|Tomorrow)\s*,?\s+)?(?:I|you|he|she|they|we|it)\s+(?:'+english+r'))([.!?]?)',target,re.I)
+        if not m:continue
+        candidate=m[1]+' '+obj+m[2]
+        if set(_swahili_short_conflicts(src,candidate))<set(_swahili_short_conflicts(src,target)):
+            b[2*j]=candidate
+    return ''.join(b)
+
 # TUKI (University of Dar es Salaam, 2000) entries kijiko, kikombe,
 # bakuli and osha (wash), plus KU Kiswahili number concord. Contextual
 # utensil meanings only: kikombe can also be a trophy.
@@ -357,6 +418,18 @@ def lexical_conflicts(source,target,language,receipt,*,context=None):
                         # exclusion as well as explicit English negation.
                         if find(r'[,;]\s*dili\s+sa\b',a) and not find(r"\b(?:not|never|rather than|instead of|except|excluding|as opposed to|but not)\b|n['’]t\b",b):
                             hits.append('Cebuano dili sa marks an excluded alternative; do not turn it into an additional affirmative destination.')
+                        # Wolff bása (read) vs basà (wet). With an explicit
+                        # readable patient, verify each action independently;
+                        # mere agreement elsewhere in the sentence is insufficient.
+                        ac=re.split(r'\b(?:apan|pero)\b',a,flags=re.I)
+                        bc=re.split(r'\bbut\b',b,flags=re.I)
+                        if len(ac)==len(bc):
+                            for sa,tb in zip(ac,bc):
+                                if find(r'\b(?:gibasa|basaha)\s+(?:(?:ni\s+\w+|niya)\s+)?ang\s+(?:sulat|libro|pahina|teksto|mantalaan|bibliya)\b',sa):
+                                    if not find(r'\b(?:read|reads|reading|perused?|perusing)\b',tb):
+                                        hits.append('Cebuano bása with a readable patient denotes reading; preserve the action in the corresponding clause.')
+                                    if find(r'\bwala\b',sa) and not find(r"\b(?:not|never)\b|n['’]t\b",tb):
+                                        hits.append('Cebuano negative reading clause must retain negation.')
                         if find(r'\b(?:gidala|dad-on|dalhun)\s+ni\s+\w+\s+ang\b',a):
                             if not find(r'\b(?:brought|bring\w*|carried|carry\w*|took|take\w*|transport\w*|convey\w*|delivered)\b',b):
                                 hits.append('Cebuano dala with a marked patient and agent denotes carrying/taking/bringing; do not replace the movement with leaving the object behind.')
@@ -547,6 +620,10 @@ def lexical_conflicts(source,target,language,receipt,*,context=None):
         elif code=='sw':
             hits.extend(swahili_utterance_conflicts(source,target))
             hits.extend(_swahili_kinship_conflicts(source,target,context))
+            ss=re.split(r'[.!?]+\s*',source.strip().rstrip('.!?'))
+            tt=re.split(r'[.!?]+\s*',target.strip().rstrip('.!?'))
+            if len(ss)==len(tt):
+                for a,b in zip(ss,tt):hits.extend(_swahili_short_conflicts(a,b))
             # TUKI azima has two directions. Explicit kutoka kwa marks
             # the origin; a neighbouring lender is NOT the recipient.
             # Restrict to the same unquoted finite-verb clause and do not
@@ -576,7 +653,7 @@ def lexical_conflicts(source,target,language,receipt,*,context=None):
                     # a physical action on material/surface from a metaphor.
                     if find(r'\b(?:ni|u|a|tu|m|wa)(?:li|na|ta|me|ka)kata\s+(?:karatasi|mkate|nyama|kamba|uzi)\b',st) and find(r'\b(?:reject\w*|refus\w*|declin\w*)\b',dt):
                         hits.append('Swahili kata with a physical material object expresses cutting rather than rejection; confirm contextual sense.')
-                    if find(r'\b(?:ni|u|a|tu|m|wa)(?:li|na|ta|me|ka)futa\s+(?:meza|kiti|dirisha|sakafu|ukuta)\b',st) and find(r'\b(?:swept|sweep\w*|clear\w*|remov\w*)\b[^.!?]{0,45}\baway\b',dt):
+                    if find(r'\b(?:ni|u|a|tu|m|wa)(?:li|na|ta|me|ka)futa\s+(?:meza|kiti|dirisha|sakafu|ukuta|kioo|dawati|uso|mikono)\b',st) and find(r'\b(?:remov\w*|(?:swept|sweep\w*|clear\w*)\b[^.!?]{0,45}\baway)\b',dt):
                         hits.append('Swahili futa on an ordinary surface denotes wiping; do not remove the surface itself.')
                     for root,action in (
                         ('peleka',r'took|taken|takes?|sent|sends?|carried|carries|carry|brought|brings?|delivered|delivers?|transported|transports?'),
@@ -688,10 +765,7 @@ def lexical_conflicts(source,target,language,receipt,*,context=None):
             # evidence for a capitalized participant, not an abstract noun.
             # Avoid ambiguous initial capital nouns outside this construction.
             if not find(r'[“”«»"`]|\b(?:neno|maneno|nukuu|maana)\b',source):
-                for m in re.finditer(r'(?:^|[.!?]\s+)([A-Z][^\W\d_]+)\s+a(?:li|na|ta|me|ka)(?:osha|oshe|nunua|nunue|pika|pike|soma|some|andika|andike|fua|fue)\b',source):
-                    name=m[1]
-                    # Ordinary common kinship/title nouns may be subjects.
-                    if name.casefold() in {'mtu','mtoto','mama','baba','dada','kaka','mwalimu','daktari','mpishi','mgeni','rafiki','mwanafunzi','mwanamke','mwanamume','yeye','mke','mume'}:continue
+                for name in swahili_possible_names(source):
                     if not find(r'(?<!\w)'+re.escape(name)+r'(?!\w)',target):
                         hits.append(f'Capitalized participant {name!r} with human subject concord may be a name; do not replace its identity without evidence.')
 
@@ -1134,6 +1208,8 @@ def source_licensed_comparison_postedit(source,draft,language,receipt,*,context=
             if set(lexical_conflicts(source,candidate,language,receipt,context=context))<set(lexical_conflicts(source,draft,language,receipt,context=context)):
                 draft=candidate
     result=source_licensed_gender_postedit(source,draft,language,receipt,context=context)
+    if language.casefold()=='english' and _source_code(receipt)=='sw':
+        result=_swahili_short_object_postedit(source,result)
     if language.casefold()=='english' and _source_code(receipt)=='ceb':
         if re.search(r'[“”«»"`]',source+' '+(context or '')+' '+result):return result
         clauses=re.split(r'\b(?:apan|pero)\b',source.strip(),flags=re.I)

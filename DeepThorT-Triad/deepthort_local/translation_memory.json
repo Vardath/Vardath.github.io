@@ -798,6 +798,18 @@
       {
         "pattern": "\\ba(?:li|na|ta|me|ka)(?:ki|vi|li|i|zi|ya|u)?(?:soma|andika)\\b",
         "cue": "Swahili human subject a- does not specify sex. Soma (read/study) and andika (write) retain their context-dependent action; an object concord refers to a patient, potentially stated in an earlier clause. Keep the object and source-neutral actor in English. Source: UGA Kiswahili grammar; TUKI."
+      },
+      {
+        "pattern": "\\b(?:ni|u|a|tu|m|wa)(?:li|na|ta|me|ka)(?:ku|ki|vi|li|i|zi|ya|u)?(?:la|nywa)\\b",
+        "cue": "Short finite stems -la (eat), -nywa (drink): class object concord replaces support ku-. Preserve the explicit patient even if not separately written; u/i/ki/li singular, vi/zi plural; no number assumption for ya and no natural gender from noun class. Source: Dimitriadis, Object Marking in Swahili."
+      },
+      {
+        "pattern": "(?:^|[.!?]\\s+)[^\\W\\d_]+\\s+a(?:li|na|ta|me|ka)(?:fungua|funga|futa|pangusa|kata|sukuma|beba|peleka|leta|osha|nunua|pika|soma|andika|fua)\\b",
+        "cue": "Distinguish a possible personal name before an animate subject-concord verb from ordinary common nouns. Preserve a supported individual name in the original spelling, not its dictionary gloss. Do not assign gender from names or treat sentence-initial capitalization alone as proof."
+      },
+      {
+        "pattern": "\\b(?:ni|u|a|tu|m|wa)(?:li|na|ta|me|ka)futa\\b",
+        "cue": "Compare context of futa: a concrete surface can be wiped, a mark erased. Do not remove the surface itself if the action is wiping; do not generalize this to every meaning of futa. TUKI lexical senses."
       }
     ],
     "ka": [
@@ -986,6 +998,10 @@
       {
         "pattern": "\\b(?:apan|pero)\\s+[^.!?]{0,90}\\b(?:niya|siya)\\b",
         "cue": "Cebuano apan/pero introduces a contrast, and niya/siya is gender-neutral. Preserve the same marked actor where source syntax and context establish it, including in negative clauses; do not guess sex or change polarity. Source: Wolff (1972)."
+      },
+      {
+        "pattern": "\\b(?:gibasa|basaha)\\b",
+        "cue": "Wolff (1972), bása means read or interpret, distinct from basà wet. With a written document as patient, retain reading rather than writing. The negative patient-voice form may use -ha after a vowel-final stem; establish the root and retain action and polarity in each clause. Source: https://gutenberg.ph/previews/wolff/WCED-complete.pdf#page=161."
       },
       {
         "pattern": "\\b(?:gipalit|palita)\\b",
@@ -1284,7 +1300,10 @@
       "Keep the actor distinct from a causal adjunct. Compare the original source clause for an omitted participant when specialists disagree; do not assume capitalization alone resolves a name. Render a single fluent clause rather than repeated auxiliaries or glossary alternatives.",
       "Finite third-person Swahili verb concord does not identify the actor’s sex, including reading or writing in past and future forms. Preserve an explicit object concord in the corresponding clause; the object may be a prior noun, not a new entity. Compare local noun and verb morphology before selecting a specialist draft.",
       "Do not restrict source-neutral Swahili subjects to a memorized verb list. In a named-agent continuation, the human third-person a- subject concord plus tense/aspect does not encode sex regardless of the verb stem; preserve the referent with neutral English and do not add gender based on a name. Explicit source or wider-context gender evidence takes precedence.",
-      "Do not translate a person’s name as a common noun merely to remove unsupported gender. When the initial specialist preserves a plausible source participant and a retry loses that spelling, reject the retry; use neutral reference with source-supported past-tense actions, and retain uncertainty if necessary."
+      "Do not translate a person’s name as a common noun merely to remove unsupported gender. When the initial specialist preserves a plausible source participant and a retry loses that spelling, reject the retry; use neutral reference with source-supported past-tense actions, and retain uncertainty if necessary.",
+      "Swahili personal names can look like common lexical words. Capitalization, human-action context and animate subject concord support a possible name; do not replace an established participant with a dictionary gloss. A sentence-initial capital alone does not establish a name; distinguish common animate nouns and preserve uncertainty where evidence is ambiguous.",
+      "Swahili finite monosyllabic transitive stems -la and -nywa can take object concord in place of support ku-. Preserve the encoded patient as well as the action; class markers u/i/ki/li can refer to a singular inanimate object, vi/zi to plural objects. Do not infer number for ambiguous ya or infer natural gender. Source: Dimitriadis, The Discourse Function of Object Marking in Swahili, p. 383.",
+      "When futa describes wiping a concrete surface, do not substitute removal of the object. Compare the source-bound lexical action in each aligned sentence against both specialists."
     ],
     "target.georgian": [
       "Check weekdays individually and preserve corrections and negative contrasts. A different day of the week is not equivalent even if an independent reverse looks fluent. Reject malformed target output.",
@@ -1327,6 +1346,7 @@
       "Treat relative day and daypart as separate facts, and preserve specific numbered noun identity; compare independent specialists against source-bound grammar and dictionary rather than relying on the fluent draft.",
       "Dictionary alternatives are advisory senses, not literal translation text. Choose a contextually supported sense or mark genuine ambiguity separately; preserve one fluent rendering of each clause and do not invent gender.",
       "When a Cebuano affirmative and negative contrast repeat an independently attested verb lemma in different voice or tense forms, preserve the lexical action and its polarity independently in both clauses. Wolff illustrates palit as the action of buying; do not let a fluent first clause cover a different or missing verb in the negative one.",
+      "Use source-attested verb roots and aligned clauses to distinguish reading from writing. Cebuano verbal suffix -a may surface as -ha; do not assume the repeated stem is different merely because the suffix differs.",
       "If Cebuano and Hiligaynon remain plausible, preserve shared personal-name markers and neutral pronouns. Compare repeated affirmative and negated actions through attested morphology and possible dictionary senses, without forcing the language identification or a particular sense."
     ],
     "modern.eo-english": [

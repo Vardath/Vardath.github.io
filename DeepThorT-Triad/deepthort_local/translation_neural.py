@@ -206,6 +206,10 @@ def specialist_terminology(source,src,dst):
         # glosses are lexical candidates, not a supplied sentence.
         if re.search(r'[“”«»"`]|\b(?:pulong|kahulogan|hubad)\b',source,re.I):return ()
         terms=[]
+        # Wolff (1972), bása (read, interpret), contrasted with basà
+        # (wet). Require an ordinary readable patient and the finite verb.
+        for m in re.finditer(r'\b(gibasa|basaha)\s+(?:(?:ni\s+\w+|niya)\s+)?ang\s+(?:sulat|libro|pahina|teksto|mantalaan|bibliya)\b',source,re.I):
+            terms.append((m[1].casefold(),'read'))
         if re.search(r'\b(?:gibilin|ibilin|nagbilin|mabilin|magbilin)\b',source,re.I):
             terms.extend((m.group().casefold(),'leave behind / leave') for m in re.finditer(r'\b(?:gibilin|ibilin|nagbilin|mabilin|magbilin)\b',source,re.I))
         if re.search(r'\b(?:gidala|dad[- ]?[ouō]n|dalhun|dal[- ]?un)\b',source,re.I):
@@ -253,10 +257,13 @@ def specialist_terminology(source,src,dst):
                 terms.append((word,gloss))
         for name in re.findall(r'(?i:\b(?:jioni|asubuhi|mchana|jana|leo)\s*,?\s+)([A-Z][^\W\d_]+)\s+a(?:li|na|ta|me|ka)\w+\b',source):
             terms.append((name,name))
-        # Swahili finite verb -la has context-sensitive tense prefixes.
-        # Give the lexical action rather than a fabricated full clause.
-        for word in dict.fromkeys(re.findall(r'\b(?:ni|u|a|tu|m|wa)(?:li|na|ta|me|ka)la\b',source.casefold())):
-            terms.append((word,'eat'))
+        # Short finite stems: object concord replaces support ku-. Keep
+        # its number, not an invented referent or natural gender.
+        from deepthort_local.translation_lexical_evidence import swahili_short_transitives
+        for word,tense,root,obj in swahili_short_transitives(source):
+            base,past=('eat','ate') if root=='la' else ('drink','drank')
+            gloss=past if tense in {'li','ka'} else 'will '+base if tense=='ta' else base
+            terms.append((word,gloss+(' '+obj if obj else '')))
         # TUKI (2000) azima (borrow/lend) and rudisha (return something).
         # Context of the source preposition resolves direction, not the
         # bare root. Avoid supplying a fabricated sentence.
@@ -467,8 +474,11 @@ def contextual_reference_candidates(source,src,dst,*,root=None):
         if re.search(r'\b(?:apan|pero)\b',source,re.I) and re.search(r'\bwala\b',source,re.I):
             positive,negative=re.split(r'\b(?:apan|pero)\b',source,maxsplit=1,flags=re.I)
             gi_forms=re.findall(r'\bgi([^\W\d_]{4,})\s+ni\s+[^\W\d_]+\s+ang\b',positive,re.I)
-            nonactual=re.findall(r'\bwala\s+(?:niya|siya)\s+([^\W\d_]{4,})a\s+ang\b',negative,re.I)
-            shared=list(dict.fromkeys(stem.casefold() for stem in gi_forms if any(stem.casefold()==other.casefold() for other in nonactual)))
+            # Wolff's grammar: -a can surface as -ha after some vowel-final
+            # roots. Match the actual affirmative stem before lookup; don't
+            # indiscriminately strip h from words or assert one verbal sense.
+            nonactual=re.findall(r'\bwala\s+(?:niya|siya)\s+([^\W\d_]{5,})\s+ang\b',negative,re.I)
+            shared=list(dict.fromkeys(stem.casefold() for stem in gi_forms if any(other.casefold() in {stem.casefold()+'a',stem.casefold()+'ha'} for other in nonactual)))
             for stem in shared[:2]:
                 for article in _wolff_root_verb_articles(lookup('ceb',stem,root,limit=8)):
                     rows.append(('possible-repeated-root',stem,article['glosses'][0][:200],article['source'],article['revision'],article['license']))
@@ -540,6 +550,13 @@ def _infer_hymt(model,tokenizer,src,dst,text,*,terms=(),dictionary=(),parallel=(
     if review:
         prefix+='Source-language discrepancy checks to resolve independently (these are diagnostic, not a replacement translation):\n'+json.dumps(list(review),ensure_ascii=False)+'\n'
     name_note=' Keep personal names in their original spelling rather than translating them into English equivalents.' if src in ('af','sw','mg','ceb') and dst=='en' else ''
+    if src=='sw' and dst=='en':
+        from deepthort_local.translation_lexical_evidence import swahili_possible_names
+        possible=swahili_possible_names(text)
+        if possible:
+            # Source-derived candidate spellings only. Unlike a forced
+            # glossary, this must not turn ordinary nouns into names.
+            name_note+=' Possible named subjects from source grammar: '+json.dumps(possible,ensure_ascii=False)+'. If used as personal names, retain these spellings; otherwise translate ordinary nouns in context.'
     reference_note=' Preserve source-unspecified gender; repeat an established personal name or use singular they where appropriate. Do not infer sex from a name.' if src in ('ceb','mg','sw') and dst=='en' else ''
     prompt=prefix+f'Translate the following {NAMES.get(src,src)} text into {NAMES.get(dst,dst)}. Preserve every fact, name, relationship, number, negation, and sentence meaning.{name_note}{reference_note} Return only the translation.\n{text}'
     messages=[{'role':'user','content':prompt}]
