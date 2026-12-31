@@ -863,6 +863,9 @@ def reference_question(question, root=ROOT, max_chars=4500):
     if category in {"senses","forms"}:
         from .translation_reference_abaza import hint as abaza_hint
         wd+=abaza_hint(language,term,root,max_chars=max(0,min(1350,max_chars//2-len(wd))))
+    if category in {"senses","forms"}:
+        from .translation_reference_malagasy import hint as malagasy_hint
+        wd+=malagasy_hint(language,term,root,max_chars=max(0,min(1350,max_chars//2-len(wd))))
     from .translation_reference_cldf import hint as comparative_hint
     if category in {"senses","etymology_text","sounds"}:
         wd+=comparative_hint(language,term,root,max_chars=max(0,min(1000,max_chars//2-len(wd))))

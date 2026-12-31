@@ -2260,5 +2260,106 @@
     },
     "expected_lexical_entries": 21714,
     "expected_grammar_records": 160
+  },
+  "malagasy-pargram": {
+    "repo": "llm2/PargramMalagasy",
+    "revision": "c0dab437c7f1494fa519549f954c8e8958e9d87b",
+    "language": "mg",
+    "format": "malagasy-pargram",
+    "license": "Lesser General Public License for Linguistic Resources (see separate LICENSE and derived-index notice)",
+    "citation": "Dalrymple, Randriamasimanana, Liakata, Mackie, Malagasy PARGRAM project, ESRC RES-000-23-0505. Local adapted searchable lexicon/grammar index, 2026-12-31. https://github.com/llm2/PargramMalagasy",
+    "files": {
+      "LICENSE": {
+        "bytes": 14511,
+        "sha256": "8a9a6a28708277dae35680e9778759edff66d3a558d411498263ab4417745894"
+      },
+      "README": {
+        "bytes": 666,
+        "sha256": "205289c7223f8732e7266261de903e40795f2280d5b1e6b580567d2f0d6f2f2b"
+      },
+      "grammar/README": {
+        "bytes": 2487,
+        "sha256": "41664f77a1e4bafe674756b7df3556f347b06f0298e01bf0629b3e348898c520"
+      },
+      "morphology/README": {
+        "bytes": 4540,
+        "sha256": "6e1d82bba63cdf7de0e88f97dd836ba2747ac9296f4fdbf46c07f107b02aa8f3"
+      },
+      "grammar/common.features.lfg": {
+        "bytes": 5499,
+        "sha256": "df9299167f53415040ebef03e4744801b9c1e02616d5887b51192c74f629eb09"
+      },
+      "grammar/common.templates.lfg": {
+        "bytes": 27129,
+        "sha256": "6ed91d4fcc926f7f22f658f79aaabdf4c8c33255aadbbbcce28a66edb183c1d6"
+      },
+      "grammar/malagasy-adj-lex.lfg": {
+        "bytes": 14682,
+        "sha256": "ab121c274072ab9aaa4277f93f56f6e4fb143b1077f25e1e9cf03a95b1181d87"
+      },
+      "grammar/malagasy-indeclinable-lex.lfg": {
+        "bytes": 13799,
+        "sha256": "9c8b79fe4cdd0d9ddff215de1cdba88e674cb5c21e296e13964240e6a94516bd"
+      },
+      "grammar/malagasy-noun-lex.lfg": {
+        "bytes": 144008,
+        "sha256": "84323eb43efaa6fe611e2a14cb3b0901219d6df39c9721d7264a40020eed66b6"
+      },
+      "grammar/malagasy-oblique-lex.lfg": {
+        "bytes": 4410,
+        "sha256": "591844114412283ce1b666d4359c3b20e5fd791fc231546c6c7d52840c114a2d"
+      },
+      "grammar/malagasy-rules.lfg": {
+        "bytes": 14638,
+        "sha256": "c0e455a4a8c22d551084ec3e9561e88a1cc581fd045ee068bf38d3e8947f04bb"
+      },
+      "grammar/malagasy-templates.lfg": {
+        "bytes": 55238,
+        "sha256": "97a7893f3ee8db00375e713cb9706b92e86ff149af45a9cea0e571b21374ad77"
+      },
+      "grammar/malagasy-verb-lex.lfg": {
+        "bytes": 12310,
+        "sha256": "eb16ee6898a4e560c611130657eb82d7500dd8d27bdb026b853a47acdd02984b"
+      },
+      "grammar/malagasy.lfg": {
+        "bytes": 5895,
+        "sha256": "78ca9994977af0202c57a5e0ef105fb03fd801c061f1bcf22667ad0b204dbd44"
+      },
+      "morphology/malagasy-lexc.txt": {
+        "bytes": 25194,
+        "sha256": "361616b7a361466c0f9ad8204c47c4d65654f16cc2db5caf648d5319234bf1d8"
+      },
+      "morphology/malagasy-nouns.txt": {
+        "bytes": 77998,
+        "sha256": "9c48173b61b35a523c323d4b508adab32f004681d6e0e316d199de3d48a50fc2"
+      },
+      "morphology/malagasy-obliques.txt": {
+        "bytes": 2507,
+        "sha256": "4e28547c50928e4b07a429968b45d69ba9ace5841f2fedc6bab868627e347f0b"
+      },
+      "morphology/malagasy-verbs.txt": {
+        "bytes": 19331,
+        "sha256": "6cf8c6e6382d6f5bc8752328471c12b65608fd71d34006d32957b9e963d354f6"
+      },
+      "morphology/malfilter.regex": {
+        "bytes": 761,
+        "sha256": "e4c660cf8808fcbb9822442fe0c9a0a2bc9871a1f32e3ac26b2ba830f0d4c48e"
+      },
+      "morphology/malirregular.regex": {
+        "bytes": 6358,
+        "sha256": "1efad77a1ad0ef3956305419446bab035f26edae54bc618f3c63bf3daa1eaea1"
+      }
+    },
+    "counts": {
+      "grammar/malagasy-adj-lex.lfg": 289,
+      "grammar/malagasy-indeclinable-lex.lfg": 168,
+      "grammar/malagasy-noun-lex.lfg": 1880,
+      "grammar/malagasy-oblique-lex.lfg": 52,
+      "grammar/malagasy-verb-lex.lfg": 128,
+      "morphology/malagasy-nouns.txt": 1879,
+      "morphology/malagasy-obliques.txt": 41,
+      "morphology/malagasy-verbs.txt": 415
+    },
+    "expected_labels": 2296
   }
 }

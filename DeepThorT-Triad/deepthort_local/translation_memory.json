@@ -726,6 +726,10 @@
       {
         "pattern": "\\b(?:sahani|vijiko|vikombe|vitabu|viti|visu|vikapu|hapa|hapo|pale)\\b",
         "cue": "TUKI and KU Kiswahili: sahani means plate(s), with count determined by numeral concord; KI/VI distinguishes singular/plural. Preserve plural referents and explicit here/there in each clause. A preceding correct plural cannot justify a later singular replacement."
+      },
+      {
+        "pattern": "\\b(?:chungwa|machungwa)\\b",
+        "cue": "Swahili chungwa/machungwa denotes orange fruit. Distinguish dates (tende) and calendar dates (tarehe). Keep numeric glossary annotations out of the translation; use concise lexical glosses and preserve the actual counted noun."
       }
     ],
     "ka": [
@@ -844,6 +848,10 @@
       {
         "pattern": "\\b(?:nomeny|nalainy|novidiny|nentiny|hitany|nolazainy|nataony|izy)\\b",
         "cue": "Third-person agent/possessor -ny and izy do not encode natural gender. Repeat the named participant or use neutral English where no explicit source gender exists. Do not let a fluent but degenerate round-trip override source grammar. Reference: A Concise Grammar of the Malagasy Language, Pronouns."
+      },
+      {
+        "pattern": "\\b(?:nomeny|nalainy|nividianany|novidiny|nentiny|hitany|nolazainy|nataony|izy)\\b",
+        "cue": "A Concise Grammar of the Malagasy Language, pronouns: third-person agent and possessive forms do not determine natural gender. For a named participant, avoid gender guessing; singular they or the established name preserves the reference. Preserve recipient names even if they resemble an English common noun."
       }
     ],
     "ceb": [
@@ -858,6 +866,10 @@
       {
         "pattern": "\\b(?:siya|niya|kaniya)\\b",
         "cue": "Wolff (1972), siya can denote he or she (and in some uses a demonstrative). Cebuano third-person pronouns do not establish human sex; preserve source-neutral reference or repeat an established name without inventing gender."
+      },
+      {
+        "pattern": "\\b(?:siya|niya|kaniya)\\b",
+        "cue": "Wolff Cebuano dictionary (1972): these pronouns do not establish natural gender. For an explicitly marked named person, preserve the neutral reference; in English a sentence-initial he/she before invariant auxiliaries can be rendered singular they when no source gender is supplied. Never alter explicitly gendered or ambiguous referents."
       }
     ]
   },

@@ -649,3 +649,20 @@ Four complete CC BY 4.0 publisher snapshots are pinned: [hunter-gatherer compara
 | Kusunda | 662 | 3 |
 
 The full local indexes contain 81,704 original forms. Source-word and concept lookup checks passed for all 387 publisher variety rows. The Kusunda collection includes an explicitly reconstructed proto source, not three distinct living languages. Source forms, original orthography, phonemic transcription where available, locality and provenance are retained. These collections overlap other references and do not establish contextual sentence translation accuracy or complete dictionary coverage.
+
+### Malagasy PARGRAM reference
+
+The normal classical-reference acquisition includes the complete eight selected
+PARGRAM lexical/root tables plus their related text grammar sources, project
+readmes and original licence, pinned to revision
+`c0dab437c7f1494fa519549f954c8e8958e9d87b`. The separate adapted index is licensed
+under the source's Lesser General Public License for Linguistic Resources; its
+original source and generated index notice are retained. It indexes 4,852
+root/lexical records, including 2,296 records carrying explicitly published
+English lexical labels. The reverse index links those exact labels to recorded
+Malagasy roots, not necessarily surface inflected forms. Morphological
+continuation classes and syntactic categories remain annotations; lookup does not
+execute XLE/XFST or claim to perform morphological parsing. Native specialist
+translation and book/reference answers receive bounded quoted advisory lexical
+evidence. This is one complete source collection, not a claim of a complete
+Malagasy dictionary or validated sentence translation.

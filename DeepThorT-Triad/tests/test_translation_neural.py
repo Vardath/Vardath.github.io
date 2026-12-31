@@ -76,6 +76,17 @@ class NeuralTests(unittest.TestCase):
         self.assertEqual(n.checked(p,row,'French',source),row)
         with self.assertRaises(ValueError):n.checked(p,row,'French','The red door.')
         with self.assertRaises(ValueError):n.checked('hymt3',row,'French',source)
+    def test_neutral_subject_postedit_receipt_is_source_bound(self):
+        source='Gidala ni Neri ang tasa. Mobalik siya unya.'
+        p='hymt3';row=n.install_receipt(p,False);row.pop('downloaded')
+        row.update(draft='Neri carried the cup. They will return later.',
+                   roundtrip=source,source_sha256=hashlib.sha256(source.encode()).hexdigest(),
+                   source_language='ceb',source_language_candidates=['ceb'],target_language='English',
+                   backend=p+' offline Transformers CPU',human_reviewed=False,
+                   gender_normalization={'original_draft':'Neri carried the cup. She will return later.','method':'neutral-subject-modal-v1'})
+        self.assertEqual(n.checked(p,row,'English',source),row)
+        with self.assertRaises(ValueError):n.checked(p,dict(row,draft='Neri carried the book. They will return later.'),'English',source)
+
     def test_normalized_receipt_stays_bound_to_original_source(self):
         from deepthort_local.translation_calendar_evidence import normalized_source_identity
         source='Meet at quarter past six in the evening.'
@@ -302,7 +313,7 @@ else:
         terms=dict(n.specialist_terminology('Osha vijiko vinne na viti ishirini na viwili.','sw','en'))
         self.assertEqual(terms['vijiko vinne'],'four spoons')
         self.assertNotIn('vinne',terms)
-        self.assertTrue(terms['viwili'].startswith('two '))
+        self.assertEqual(terms['viwili'],'two')
         self.assertFalse(n.specialist_terminology('Neno "vinne" lina maana gani?','sw','en'))
 
     def test_native_failure_diagnostic_does_not_expose_input(self):

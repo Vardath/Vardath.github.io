@@ -95,6 +95,9 @@ def lexical_conflicts(source,target,language,receipt,*,context=None):
         if cue and opposite and not (except_source and find(except_source,surrounding if except_context else source)):
             hits.append(f'Source {cue.group()!r} conflicts with target {opposite.group()!r}: {explanation}')
     if lang=='english':
+        # Glossary instructions are metadata, never part of the target text.
+        if re.search(r'\(numeral component; preserve quantity and compound context\)',target,re.I) and not re.search(r'numeral component; preserve quantity and compound context',source,re.I):
+            hits.append('The draft contains copied glossary instructions, not source text.')
         if code=='id':
             # Kinship terms without sex cannot support a narrower sex-specific
             # noun in the absence of another source sex marker. Restrict to
@@ -300,6 +303,10 @@ def lexical_conflicts(source,target,language,receipt,*,context=None):
                 hits.append('Malagasy tavoahangy denotes a bottle; retain the container identity.')
         elif code=='sw':
             hits.extend(swahili_utterance_conflicts(source,target))
+            # Swahili chungwa/machungwa is orange(s), not dates.
+            contradiction(r'\b(?:chungwa|machungwa)\b',r'\bdates?\b',
+                          'orange fruit must not become dates',
+                          except_source=r'\b(?:tende|mtende|mitende|tarehe)\b',except_context=False)
             # Subject concord a- with an ordinary human action provides
             # evidence for a capitalized participant, not an abstract noun.
             # Avoid ambiguous initial capital nouns outside this construction.
@@ -520,3 +527,25 @@ def lexical_conflicts(source,target,language,receipt,*,context=None):
             contradiction(identity,r'\bpasseport(?:s)?\b','identity card is not a passport',except_source=passport,except_context=False)
             contradiction(passport,r'\bcarte(?:s)?\s+d[’\']identit[ée]\b','passport is not an identity card',except_source=identity,except_context=False)
     return hits
+
+def neutral_subject_pronoun(source,draft,language,receipt,*,context=None):
+    """Conservative post-edit for an explicitly neutral personal referent.
+
+    Only change one sentence-initial subject before invariant auxiliaries;
+    never alter possessives, quotations, verb agreement, multiple pronouns,
+    or a passage with explicit gender. Preserve raw inference separately.
+    """
+    code=_source_code(receipt)
+    if code not in {'ceb','mg'} or language.casefold()!='english':return draft
+    if re.search(r'[“”«»"`]',source+' '+(context or '')+' '+draft):return draft
+    marker=r'(?<!\w)ni\s+[A-Z][^\W\d_]+\b' if code=='ceb' else r"(?<![\w’'])i\s+[A-Z][^\W\d_]+\b"
+    if not re.search(marker,source):return draft
+    issues=lexical_conflicts(source,draft,language,receipt,context=context)
+    gender=lambda h:'do not establish natural sex' in h or 'agent/pronoun has no source gender' in h
+    if not issues or not any(gender(h) for h in issues):return draft
+    if len(re.findall(r'\b(?:he|she|him|her|his|hers|himself|herself)\b',draft,re.I))!=1:return draft
+    candidate,count=re.subn(r'(^|[.!?]\s+)(?:He|She) (?=(?:will|would|did|could|can|should|might|must|may|had)\b)',r'\1They ',draft)
+    if count!=1:return draft
+    after=lexical_conflicts(source,candidate,language,receipt,context=context)
+    if any(gender(h) for h in after) or any(h not in issues for h in after):return draft
+    return candidate

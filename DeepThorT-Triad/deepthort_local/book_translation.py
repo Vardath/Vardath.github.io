@@ -646,6 +646,9 @@ def _lexical_review_hint(source,receipt,*,target=None):
     # Use an independent bounded budget before the native corpora.
     if code=="my":suffix+=translation_hint(code,source,max_chars=1400)
     suffix+=classical_hint(code,source,max_chars=950)
+    if code=="mg":
+        from .translation_reference_malagasy import hint as malagasy_hint
+        suffix+=malagasy_hint(code,source,max_chars=1350)
     if code=="abq":
         from .translation_reference_abaza import hint as abaza_hint
         suffix+=abaza_hint(code,source,max_chars=1350)
@@ -1479,6 +1482,7 @@ def _specialist_only_review(client,session,language,source,primary,cancelled,*,s
         r,draft,issues=entry
         return (str(r['pair'])+' model SHA-256 '+r['model_sha256']+
             '; source SHA-256 '+source_hash+'; original draft SHA-256 '+sha256(draft.encode('utf8')).hexdigest()+
+            ('; source-licensed neutral pronoun post-edit; unedited draft SHA-256 '+sha256(r['gender_normalization']['original_draft'].encode('utf8')).hexdigest() if r.get('gender_normalization') else '')+
             '; pinned data '+str(r.get('manifest_sha256') or r.get('archive_sha256') or 'unavailable')+
             ('; direct local dictionary candidates SHA-256 '+r['dictionary_candidates_sha256'] if r.get('dictionary_candidates_sha256') else '')+
             ('; same dedicated model retried from source evidence and reduced detected discrepancies from '+str(len(r['source_evidence_retry']['initial_issues']))+' to '+str(len(r['source_evidence_retry']['revised_issues'])) if r.get('source_evidence_retry') else '')+
@@ -1734,7 +1738,7 @@ def _multilingual_receipt(client,session,language,source,cancelled,*,indic=False
     if not hasattr(client,'db') or not broad.available_for_app(*args,cancelled,**context_kwargs):return None
     _check(cancelled)
     digest=broad.manifest_hash(neural_pack) if neural_pack else broad.MANIFEST_SHA256
-    key=sha256(json.dumps([neural_pack+'-v3' if neural_pack else 'indic-v2' if indic else 'multilingual-v3',session,language,source,digest]+([sha256(source_context.encode('utf8')).hexdigest()] if context_kwargs else []),
+    key=sha256(json.dumps([neural_pack+'-v4' if neural_pack else 'indic-v2' if indic else 'multilingual-v3',session,language,source,digest]+([sha256(source_context.encode('utf8')).hexdigest()] if context_kwargs else []),
                           ensure_ascii=True,separators=(',',':')).encode()).hexdigest()
     cache=_owned_dir(Path(client.db).parent,'translation-specialist-cache')/(key+'.json')
     try:

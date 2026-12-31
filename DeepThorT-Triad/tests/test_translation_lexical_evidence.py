@@ -524,3 +524,22 @@ class SwahiliLocativeEvidence(unittest.TestCase):
         self.assertTrue(f('Asha alimpa Baraka kalamu.', 'Asha gave Barak a pen.', 'English',r))
 
 if __name__=='__main__':unittest.main()
+
+class SourceLicensedNeutralPronoun(unittest.TestCase):
+    def test_neutral_subject_modal_preserves_every_other_word(self):
+        from deepthort_local.translation_lexical_evidence import neutral_subject_pronoun as f
+        for src,code,draft,expected in [
+            ('Gidala ni Neri ang tasa. Mobalik siya unya.','ceb','Neri carried the cup. She will return later.','Neri carried the cup. They will return later.'),
+            ("Nahita boky i Tiana. Tsy nalainy ilay izy.",'mg','Tiana saw a book. He did not take it.','Tiana saw a book. They did not take it.'),
+        ]:
+            self.assertEqual(f(src,draft,'English',{'source_language':code}),expected)
+        self.assertEqual(f('Gidala ni Neri ang tasa. Mobalik siya unya.','Neri carried the cup. She returns later.','English',{'source_language':'ceb'}),'Neri carried the cup. She returns later.')
+        self.assertEqual(f('Gidala ni Neri ang tasa. Mobalik siya unya.','Neri carried the cup. She will return later.','English',{'source_language':'ceb'},context='Si Neri usa ka babaye.'),'Neri carried the cup. She will return later.')
+        self.assertEqual(f('Mobalik siya unya.','She will return later.','English',{'source_language':'ceb'}),'She will return later.')
+
+    def test_glossary_metadata_is_not_translation(self):
+        from deepthort_local.translation_lexical_evidence import lexical_conflicts as f
+        r={'source_language':'sw'}
+        self.assertTrue(f('Alinunua vitabu sita.', 'They bought six (numeral component; preserve quantity and compound context) books.', 'English',r))
+        self.assertTrue(f('Alinunua machungwa.', 'They bought dates.', 'English',r))
+        self.assertFalse(f('Alinunua machungwa.', 'They bought oranges.', 'English',r))
