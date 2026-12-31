@@ -1398,16 +1398,34 @@ def _unanchored_generation_loop(source,output):
                 return True
     return False
 
+def specialist_comparison_candidate(source,receipt,language,*,source_context=None):
+    """Reproducibly derive the comparison draft from an authenticated receipt."""
+    from .translation_lexical_evidence import source_licensed_comparison_postedit
+    draft=receipt['draft'].strip()
+    rows=_receipt_alignment(source,receipt)
+    adjusted=source_licensed_comparison_postedit(source,draft,language,receipt,context=source_context)
+    if adjusted!=draft:
+        if rows:
+            raw_parts=_target_unit_segments(draft,language)
+            new_parts=_target_unit_segments(adjusted,language)
+            if raw_parts==[row['draft'] for row in rows] and len(new_parts)==len(rows):
+                rows=[dict(row,draft=part) for row,part in zip(rows,new_parts,strict=True)]
+                draft=adjusted
+        else:
+            draft=adjusted
+    return draft,rows
+
+
 def _specialist_only_review(client,session,language,source,primary,cancelled,*,source_context=None):
     """Evaluate exact native translator outputs without a general-model vote.
 
     The dedicated models perform independent source-only inference; local
     source-alignment, lexical and calendar checks are negative evidence.
-    A round-trip is diagnostic, not proof of meaning. Only source-licensed grammatical normalization may derive a candidate;
+    A round-trip is diagnostic, not proof of meaning. Only reproducible source-licensed corrections may derive a candidate;
     do not pretend disagreement is resolved by majority vote.
     """
     from .translation_calendar_evidence import conflict
-    from .translation_lexical_evidence import lexical_conflicts,source_licensed_gender_postedit
+    from .translation_lexical_evidence import lexical_conflicts
     source_hash=sha256(source.encode('utf8')).hexdigest()
     normalize=lambda t:' '.join(t.split())
     seen=set()
@@ -1425,19 +1443,9 @@ def _specialist_only_review(client,session,language,source,primary,cancelled,*,s
         draft=raw.strip()
         issues=[]
         try:
-            rows=_receipt_alignment(source,receipt)
-            # Treat all dedicated models equally. Validate raw alignment
-            # before deriving a grammatical variant; never mutate the receipt.
-            adjusted=source_licensed_gender_postedit(source,draft,language,receipt,context=source_context)
-            if adjusted!=draft:
-                if rows:
-                    raw_parts=_target_unit_segments(draft,language)
-                    new_parts=_target_unit_segments(adjusted,language)
-                    if raw_parts==[row['draft'] for row in rows] and len(new_parts)==len(rows):
-                        rows=[dict(row,draft=part) for row,part in zip(rows,new_parts,strict=True)]
-                        draft=adjusted
-                else:
-                    draft=adjusted
+            # Validate original alignment and derive only reproducible, source-licensed
+            # adjustments. The native receipt itself stays immutable.
+            draft,rows=specialist_comparison_candidate(source,receipt,language,source_context=source_context)
             if rows is None:_check_sentence_coverage(source,draft)
             _check_source_copy(source,draft,language,receipt)
             issues.extend(lexical_conflicts(source,draft,language,receipt,context=source_context))

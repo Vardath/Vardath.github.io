@@ -656,3 +656,48 @@ class DaypartObjectIdentityEvidence(unittest.TestCase):
         src='Nividy lakile i Sari.'
         self.assertFalse(lexical_conflicts(src,'Sari bought a key.','English',r))
         self.assertTrue(lexical_conflicts(src,'Sari bought a password.','English',r))
+
+class AlignedMovementDeadlineEvidence(unittest.TestCase):
+    def test_cebuano_carry_then_leave(self):
+        from deepthort_local.translation_neural import specialist_terminology
+        r={'source_language':'ceb'}
+        source='Gidala ni Rosa ang libro sa balay. Gibilin niya kini didto.'
+        good='Rosa carried the book home. They left it there.'
+        self.assertFalse(lexical_conflicts(source,good,'English',r))
+        self.assertTrue(lexical_conflicts(source,good.replace('carried','left'),'English',r))
+        self.assertIn(('gidala','carry / take / bring'),specialist_terminology(source,'ceb','en'))
+
+    def test_swahili_deadline_and_named_participant(self):
+        from deepthort_local.translation_neural import specialist_terminology
+        r={'source_language':'sw'}
+        src='Asubuhi Neema alipokea barua. Aliirudisha kabla ya adhuhuri.'
+        good='In the morning, Neema received a letter. They returned it before noon.'
+        self.assertFalse(lexical_conflicts(src,good,'English',r))
+        self.assertTrue(lexical_conflicts(src,good.replace('noon','dawn'),'English',r))
+        self.assertTrue(lexical_conflicts(src,good.replace('Neema','Grace'),'English',r))
+        self.assertIn(('adhuhuri','noon / midday'),specialist_terminology(src,'sw','en'))
+        self.assertIn(('Neema','Neema'),specialist_terminology(src,'sw','en'))
+        self.assertFalse(lexical_conflicts('Neema alifika kabla ya alfajiri.','Neema arrived before dawn.','English',r))
+
+    def test_source_bound_deadline_repair(self):
+        from deepthort_local.translation_lexical_evidence import source_licensed_comparison_postedit as edit
+        r={'source_language':'sw'}
+        src='Musa alifunga duka baada ya alfajiri.'
+        self.assertEqual(edit(src,'Musa closed the shop after noon.','English',r),'Musa closed the shop after dawn.')
+        self.assertEqual(edit(src,'Musa closed the shop before noon.','English',r),'Musa closed the shop before noon.')
+        ambiguous='Musa alifunga duka asubuhi baada ya adhuhuri.'
+        self.assertEqual(edit(ambiguous,'Musa closed the shop after dawn.','English',r),'Musa closed the shop after dawn.')
+        self.assertEqual(edit('Musa alifika kabla ya adhuhuri.','Musa arrived before dawn. Then left.','English',r),'Musa arrived before dawn. Then left.')
+
+    def test_derived_receipt_alignment(self):
+        from deepthort_local.book_translation import specialist_comparison_candidate
+        src='Asubuhi Rafi alipokea sahani. Aliirudisha kabla ya adhuhuri.'
+        raw='In the morning Rafi received a plate. He returned it before dawn.'
+        receipt={'source_language':'sw','draft':raw,'aligned_units':[
+            {'source':'Asubuhi Rafi alipokea sahani.','draft':'In the morning Rafi received a plate.'},
+            {'source':'Aliirudisha kabla ya adhuhuri.','draft':'He returned it before dawn.'}]}
+        revised,rows=specialist_comparison_candidate(src,receipt,'English')
+        self.assertEqual(revised,'In the morning Rafi received a plate. They returned it before noon.')
+        self.assertEqual(receipt['draft'],raw)
+        self.assertEqual(receipt['aligned_units'][1]['draft'],'He returned it before dawn.')
+        self.assertEqual(rows[1]['draft'],'They returned it before noon.')

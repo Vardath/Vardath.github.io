@@ -209,6 +209,16 @@ def lexical_conflicts(source,target,language,receipt,*,context=None):
                               r'\b(?:translat\w*|interpret\w*)\b',
                               'leave/leave behind must not be replaced by translation',
                               except_source=r'\b(?:hubad|gihubad|ihubad|naghubad|paghubad|maghubad)\b',except_context=False)
+                # Wolff, dala: carry/bear/bring/take. Contrast with bilin:
+                # leave behind. Compare individual aligned simple clauses
+                # where the patient-voice verb identifies an explicit agent.
+                src_parts=re.split(r'[.!?]+\s*',source.strip().rstrip('.!?'))
+                dst_parts=re.split(r'[.!?]+\s*',target.strip().rstrip('.!?'))
+                if len(src_parts)==len(dst_parts):
+                    for a,b in zip(src_parts,dst_parts):
+                        if find(r'\b(?:gidala|dad-on|dalhun)\s+ni\s+\w+\s+ang\b',a):
+                            if not find(r'\b(?:brought|bring\w*|carried|carry\w*|took|take\w*|transport\w*|convey\w*|delivered)\b',b):
+                                hits.append('Cebuano dala with a marked patient and agent denotes carrying/taking/bringing; do not replace the movement with leaving the object behind.')
                 # ni is a personal-name agent marker, not first person.
                 for name in re.findall(r'(?<!\w)ni\s+([A-Z][^\W\d_]+)\b',source):
                     if not find(r'(?<!\w)'+re.escape(name)+r'(?!\w)',target):
@@ -384,6 +394,21 @@ def lexical_conflicts(source,target,language,receipt,*,context=None):
                         hits.append(f'Swahili {phrase} specifies a daypart; its meaning must be retained.')
                 if find(r'\basubuhi\s+iliyofuata\b',source) and not find(r'\b(?:next|following)\s+morning\b|\bmorning\s+after\b',target):
                     hits.append('Swahili asubuhi iliyofuata is the following morning; retain the temporal relationship.')
+                # TUKI adhuhuri and alfajiri entries are distinct:
+                # noon/midday versus dawn. Preserve a source deadline and
+                # its time in the same sentence when alignment is available.
+                src_parts=re.split(r'[.!?]+\s*',source.strip().rstrip('.!?'))
+                dst_parts=re.split(r'[.!?]+\s*',target.strip().rstrip('.!?'))
+                spans=zip(src_parts,dst_parts) if len(src_parts)==len(dst_parts) else [(source,target)]
+                for a,b in spans:
+                    if find(r'\bkabla\s+ya\s+adhuhuri\b',a) and not find(r'\b(?:before|prior to|ahead of)\s+(?:the\s+)?(?:noon|midday|12\s*(?:p\.?m\.?|noon))\b',b):
+                        hits.append('Swahili kabla ya adhuhuri is a deadline before noon/midday, not dawn; preserve the temporal boundary.')
+                # An internally capitalized participant between a daypart
+                # and a third-person finite verb is strong name evidence.
+                # Keep the proper name; do not translate it as a common noun.
+                for name in re.findall(r'(?i:\b(?:jioni|asubuhi|mchana|jana|leo)\s*,?\s+)([A-Z][^\W\d_]+)\s+a(?:li|na|ta|me|ka)\w+\b',source):
+                    if not find(r'(?<!\w)'+re.escape(name)+r'(?!\w)',target):
+                        hits.append(f'Swahili capitalized participant {name!r} precedes finite third-person concord; retain the name rather than translating its dictionary meaning.')
                 # Class 8 vi- explicitly marks a plural object.
                 vi_return=r'\b(?:ni|u|a|tu|m|wa)(?:li|na|ta|me|ka)virudisha\b'
                 if find(vi_return,source):
@@ -716,7 +741,11 @@ def source_licensed_gender_postedit(source,draft,language,receipt,*,context=None
     if re.search(r'[.!?]\s+\S',second) or re.search(r'[.!?]\s+\S',tail):return draft
     if code=='ceb':
         names=re.findall(r'(?<!\w)(?:ni|si)\s+([A-Z][^\W\d_]+)\b',source)
-        if len(names)!=1 or not re.match(re.escape(names[0])+r'\b',opening):return draft
+        if len(names)!=1:return draft
+        named_start=re.match(re.escape(names[0])+r'\b',opening)
+        morning_start=(re.search(r'^\s*sa\s+buntag\b',first,re.I)
+                       and re.match(r'(?i:in the morning|this morning|that morning)\s*,?\s+'+re.escape(names[0])+r'\b',opening))
+        if not (named_start or morning_start):return draft
         if not re.search(r'\b(?:siya|niya|kaniya)\b',second,re.I):return draft
     elif code=='mg':
         names=re.findall(r"(?<![\w’'])i\s+([A-Z][^\W\d_]+)\b",source)
@@ -756,3 +785,42 @@ def source_licensed_gender_postedit(source,draft,language,receipt,*,context=None
     after=lexical_conflicts(source,candidate,language,receipt,context=context)
     if any(gender(h) for h in after) or any(h not in issues for h in after):return draft
     return candidate
+
+
+def source_licensed_comparison_postedit(source,draft,language,receipt,*,context=None):
+    """Narrow independently sourced grammar and deadline repair.
+
+    Keep the original receipt immutable. An explicit source temporal phrase
+    can correct a single mismatched daypart in the corresponding clause;
+    never choose an unstated time, alter the surrounding action/number/name,
+    rewrite a quote, or resolve multi-time ambiguity.
+    """
+    result=source_licensed_gender_postedit(source,draft,language,receipt,context=context)
+    if _source_code(receipt)!='sw' or language.casefold()!='english':return result
+    if re.search(r'[“”«»"`]|\b(?:neno|maneno|nukuu|maana|tafsiri)\b',source+' '+(context or '')+' '+result,re.I):return result
+    # Only full aligned simple sentences. Reject mismatched or complex
+    # segmentation; punctuation and all unrelated content stay identical.
+    a=re.split(r'[.!?]+\s*',source.strip().rstrip('.!?'))
+    b=re.split(r'([.!?]+\s+)',result)
+    if len(a)!=(len(b)+1)//2:return result
+    dayparts=r'\b(?:adhuhuri|alfajiri|asubuhi|mchana|jioni|usiku)\b'
+    relations=r'\b(kabla ya|baada ya)\s+(adhuhuri|alfajiri)\b'
+    allowed={'kabla ya':'before','baada ya':'after'}
+    terms={'adhuhuri':'noon','alfajiri':'dawn'}
+    target_time=r'\b(before|after)\s+(?:the\s+)?(noon|midday|dawn)\b'
+    for j,src in enumerate(a):
+        if len(re.findall(dayparts,src,re.I))!=1:continue
+        m=re.search(relations,src,re.I)
+        if not m:continue
+        current=b[2*j]
+        found=list(re.finditer(target_time,current,re.I))
+        if len(found)!=1:continue
+        cue,value=m[1].casefold(),m[2].casefold()
+        hit=found[0]
+        if hit[1].casefold()!=allowed[cue]:continue
+        if hit[2].casefold() in ({'noon','midday'} if value=='adhuhuri' else {'dawn'}):continue
+        candidate=current[:hit.start(2)]+terms[value]+current[hit.end(2):]
+        # Rely on direct source evidence and no newly detected conflicts.
+        if set(lexical_conflicts(src,candidate,language,receipt,context=context))<=set(lexical_conflicts(src,current,language,receipt,context=context)):
+            b[2*j]=candidate
+    return ''.join(b)

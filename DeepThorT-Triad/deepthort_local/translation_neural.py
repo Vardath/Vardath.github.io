@@ -194,8 +194,8 @@ def specialist_terminology(source,src,dst):
         terms=[]
         if re.search(r'\b(?:gibilin|ibilin|nagbilin|mabilin|magbilin)\b',source,re.I):
             terms.extend((m.group().casefold(),'leave behind / leave') for m in re.finditer(r'\b(?:gibilin|ibilin|nagbilin|mabilin|magbilin)\b',source,re.I))
-        if re.search(r'\b(?:dad[- ]?[ouō]n|dalhun|dal[- ]?un)\b',source,re.I):
-            terms.extend((m.group().casefold(),'carry / take / bring') for m in re.finditer(r'\b(?:dad[- ]?[ouō]n|dalhun|dal[- ]?un)\b',source,re.I))
+        if re.search(r'\b(?:gidala|dad[- ]?[ouō]n|dalhun|dal[- ]?un)\b',source,re.I):
+            terms.extend((m.group().casefold(),'carry / take / bring') for m in re.finditer(r'\b(?:gidala|dad[- ]?[ouō]n|dalhun|dal[- ]?un)\b',source,re.I))
         # Wolff (1972), súun/ig- is a sibling of either sex. Do not
         # narrow the sense to an explicitly male/female relative.
         if re.search(r'\bigsoon\b',source,re.I) and not re.search(r'\b(?:lalaki|babaye|babayi|kuya|ate|manong|manang)\b',source,re.I):
@@ -228,9 +228,11 @@ def specialist_terminology(source,src,dst):
                          ('jikoni','kitchen'),
                          ('shuleni','school'))
                      if re.search(r'\b'+word+r'\b',source,re.I)]
-        for word,gloss in (('jioni','evening / dusk'),('asubuhi','morning')):
+        for word,gloss in (('jioni','evening / dusk'),('asubuhi','morning'),('adhuhuri','noon / midday'),('alfajiri','dawn')):
             if re.search(r'\b'+word+r'\b',source,re.I) and not re.search(r'\bjana\s+'+word+r'\b',source,re.I):
                 terms.append((word,gloss))
+        for name in re.findall(r'(?i:\b(?:jioni|asubuhi|mchana|jana|leo)\s*,?\s+)([A-Z][^\W\d_]+)\s+a(?:li|na|ta|me|ka)\w+\b',source):
+            terms.append((name,name))
         # Swahili finite verb -la has context-sensitive tense prefixes.
         # Give the lexical action rather than a fabricated full clause.
         for word in dict.fromkeys(re.findall(r'\b(?:ni|u|a|tu|m|wa)(?:li|na|ta|me|ka)la\b',source.casefold())):

@@ -750,6 +750,14 @@
       {
         "pattern": "\\b(?:ni|u|a|tu|m|wa)(?:li|na|ta|me|ka)virudisha\\b",
         "cue": "Swahili class-8 vi- object concord is plural. The transitive action of returning must preserve its plural object, not replace it with an unspecified singular or a person coming back. Source: Swahili: A Foundation for Speaking, Reading, and Writing, appendix pronominal concords."
+      },
+      {
+        "pattern": "\\b(?:adhuhuri|alfajiri)\\b",
+        "cue": "TUKI (2000) adhuhuri is noon/midday; alfajiri is dawn. Keep temporal distinctions and explicit kabla ya (before) deadlines. Sources: https://swahili-dictionary.com/swahili-english/adhuhuri_adhuhuri and https://swahili-dictionary.com/swahili-english/alfajiri_alfajiri."
+      },
+      {
+        "pattern": "\\b(?:jioni|asubuhi|mchana|jana|leo)\\s*,?\\s+\\w+\\s+a(?:li|na|ta|me|ka)\\w+\\b",
+        "cue": "A capitalized personal participant following a daypart and preceding third-person finite concord should retain its name rather than a dictionary meaning. Respect capitalization and distinguish a name from an ordinary common noun."
       }
     ],
     "ka": [
@@ -918,6 +926,10 @@
       {
         "pattern": "\\b(?:sa|karong|matag)\\s+buntag\\b",
         "cue": "Wolff 1972 buntág denotes the morning, whereas kaadláwun denotes dawn. Preserve the broader daypart unless a specific source modifier narrows it. Source: https://www.gutenberg.org/ebooks/40074."
+      },
+      {
+        "pattern": "\\b(?:gidala|dad-on|dalhun)\\b",
+        "cue": "Wolff (1972), dala: carrying, bringing or taking a patient to a destination. Distinguish bilin (leave behind). Preserve each action in its own clause; do not confuse two successive actions."
       }
     ]
   },

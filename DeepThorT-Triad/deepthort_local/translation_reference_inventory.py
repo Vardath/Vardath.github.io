@@ -84,6 +84,11 @@ def coverage(root=ROOT):
     result['lojban']['warning']='Historic LLG files and pinned English Lensisku positive-score best definitions; experimental, obsolete and draft entries are labelled. Not validated sentence translations.'
     from . import translation_reference_volapuk_history as volapuk
     result["volapuk_historical"]=volapuk.coverage(root)
+    from . import translation_reference_revo as revo
+    result["revo"]=_query(revo._open,(root,),"SELECT lang,COUNT(*),SUM(context=0),SUM(context=1),SUM(original='') FROM translation GROUP BY lang ORDER BY lang",("language","translation_records","direct_records","contextual_records","empty_text_records"))
+    result["revo"]["scopes"]=_query(revo._open,(root,),"SELECT COUNT(*),COUNT(DISTINCT article) FROM scope",("sense_and_article_scopes","articles"))
+    result["revo"]["relations"]=_query(revo._open,(root,),"SELECT COUNT(*) FROM relation",("semantic_reference_links",))
+    result["revo"]["warning"]="Complete pinned Reta Vortaro source, GPL-2.0; contextual and empty-text records distinguished, examples omitted from derived index; not verified sentence translation."
     from . import translation_reference_ido as ido
     result['ido']=_query(ido._open,(root,),"SELECT direction,COUNT(*),SUM(recovered) FROM article GROUP BY direction ORDER BY direction",('direction','articles','recovered_source_articles'))
     result['ido']['aliases']=_query(ido._open,(root,),"SELECT direction,COUNT(*),COUNT(DISTINCT original),SUM(recovered) FROM alias GROUP BY direction ORDER BY direction",('direction','lookup_records','distinct_keys','recovered_keys'))
