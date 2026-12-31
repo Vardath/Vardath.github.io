@@ -190,6 +190,19 @@ def lexical_conflicts(source,target,language,receipt,*,context=None):
                 for name in re.findall(r'(?<!\w)ni\s+([A-Z][^\W\d_]+)\b',source):
                     if not find(r'(?<!\w)'+re.escape(name)+r'(?!\w)',target):
                         hits.append(f'Cebuano personal-name marker ni identifies {name!r}; preserve the participant.')
+                # Explicit simple cardinal + ka + noun is a counted object,
+                # not an indefinite singular. Do not match parts of compound
+                # numerals or require digits for ordinary idiomatic wording.
+                for cue,value,english in (
+                    ('duha','two',r'\b(?:two|2|a pair of)\b'),
+                    ('tulo','three',r'\b(?:three|3)\b'),
+                    ('upat','four',r'\b(?:four|4)\b'),
+                    ('lima','five',r'\b(?:five|5)\b'),
+                ):
+                    if find(r'\b'+cue+r'\s+ka\b',source) and not find(english,target):
+                        hits.append(f'Cebuano explicit counted object requires {value}; preserve number.')
+                if find(r'\bang\s+usa\b',source) and not find(r'\b(?:one|1|one of them|one of those)\b',target):
+                    hits.append('Cebuano ang usa denotes the one/one of a set; preserve that reference.')
                 # Wolff relative day vocabulary, not a tense guess. Permit
                 # idiomatic equivalents; require the explicit time cue.
                 for cue,equivalent,note in (
@@ -287,6 +300,13 @@ def lexical_conflicts(source,target,language,receipt,*,context=None):
                           'afternoon is not morning or midnight',
                           except_source=r'နံနက်|မနက်|သန်းခေါင်')
         elif code=='mg':
+            # Abinal–Malzac's LÉNA is wet/damp, not a temperature.
+            # For an ordinary predicate, require an actual wetness equivalent.
+            if find(r'\b(?:mbola\s+)?lena\b',source) and not find(r'[“”«»"]|\b(?:teny|dika|dikany)\b',source):
+                if not find(r'\b(?:wet|damp|moist|soaked|soggy|not dry|had not dried|hadn.t dried)\b',target):
+                    hits.append('Malagasy lena denotes wetness; preserve wet/damp rather than temperature or age.')
+            if find(r'\bomaly\b',source) and not find(r'\b(?:yesterday|(?:the )?(?:previous|preceding) day|day before)\b',target):
+                hits.append('Malagasy omaly denotes yesterday; retain the relative day.')
             # Malagasy Dictionary and Encyclopedia entries zanaka, tavoahangy;
             # A Concise Grammar of the Malagasy Language: possessive -ny
             # is not a gender marker. Preserve an explicitly marked name.
@@ -322,6 +342,22 @@ def lexical_conflicts(source,target,language,receipt,*,context=None):
                           'wet or damp is not old',except_source=r'\b(?:tranainy|antitra|ela)\b',except_context=False)
         elif code=='sw':
             hits.extend(swahili_utterance_conflicts(source,target))
+            # Swahili verb -la (eat) retains its action with tense prefixes.
+            # The bare lexical root is not enough in an unrelated word.
+            if find(r'\b(?:ni|u|a|tu|m|wa)(?:li|na|ta|me|ka)la\b',source) and not find(r'\b(?:eat\w*|ate|eaten|consum\w*|had a meal|had dinner|had lunch|had breakfast)\b',target):
+                hits.append('Swahili inflected -la means eat; taking or collecting is not eating.')
+            # A singular ordinary kinship subject with overt a- concord
+            # permits sister/female address, not a copied common noun.
+            if find(r'\bdada\s+a(?:li|na|ta|me|ka)\w+\b',source) and not find(r'[“”«»"]',source):
+                if not find(r'\b(?:sister|woman|lady|miss|madam)\b',target):
+                    hits.append('Swahili dada as an ordinary human subject means sister or female form of address; check whether it is a real name.')
+                if (find(r'\b(?:he|him|his)\b',target) and not find(r'\b(?:baba|kaka|mume|mwanamume|mvulana|mlume|bwana)\b',surrounding)):
+                    hits.append('Female kinship antecedent dada does not license a male continuation without source evidence.')
+            elif (context and find(r'\bdada\s+a(?:li|na|ta|me|ka)\w+\b',context)
+                  and find(r'^\s*a(?:li|na|ta|me|ka)\w+\b',source)
+                  and find(r'\b(?:he|him|his)\b',target)
+                  and not find(r'\b(?:baba|kaka|mume|mwanamume|mvulana|mlume|bwana|wanaume|wavulana)\b',surrounding)):
+                hits.append('Female kinship antecedent dada does not license a male continuation without source evidence.')
             # TUKI: juzi (day before yesterday); retain explicit relative date.
             if find(r'\bjuzi\b',source) and not find(r'\b(?:jana|leo|kesho)\b',source):
                 if find(r'\byesterday\b',target) and not find(r'\b(?:before yesterday|two days (?:ago|earlier)|2 days (?:ago|earlier))\b',target):
@@ -558,21 +594,36 @@ def lexical_conflicts(source,target,language,receipt,*,context=None):
 def neutral_subject_pronoun(source,draft,language,receipt,*,context=None):
     """Conservative post-edit for an explicitly neutral personal referent.
 
-    Only change one sentence-initial subject before invariant auxiliaries;
+    Only change one sentence-initial subject before invariant auxiliaries or
+    a limited set of invariant simple-past verbs;
     never alter possessives, quotations, verb agreement, multiple pronouns,
     or a passage with explicit gender. Preserve raw inference separately.
     """
     code=_source_code(receipt)
     if code not in {'ceb','mg'} or language.casefold()!='english':return draft
     if re.search(r'[“”«»"`]',source+' '+(context or '')+' '+draft):return draft
-    marker=r'(?<!\w)ni\s+[A-Z][^\W\d_]+\b' if code=='ceb' else r"(?<![\w’'])i\s+[A-Z][^\W\d_]+\b"
+    marker=r'(?<!\w)(?:ni|si)\s+[A-Z][^\W\d_]+\b' if code=='ceb' else r"(?<![\w’'])i\s+[A-Z][^\W\d_]+\b"
     if not re.search(marker,source):return draft
     issues=lexical_conflicts(source,draft,language,receipt,context=context)
     gender=lambda h:'do not establish natural sex' in h or 'agent/pronoun has no source gender' in h
     if not issues or not any(gender(h) for h in issues):return draft
     if len(re.findall(r'\b(?:he|she|him|her|his|hers|himself|herself)\b',draft,re.I))!=1:return draft
     candidate,count=re.subn(r'(^|[.!?]\s+)(?:He|She) (?=(?:will|would|did|could|can|should|might|must|may|had)\b)',r'\1They ',draft)
-    if count!=1:return draft
+    if count!=1:
+        # Ordinary finite past-tense forms are also invariant for singular
+        # they. Limit to two sentences with the neutral source pronoun in
+        # the second and a single named antecedent; do not guess identity
+        # by replacing the pronoun with a particular name.
+        if code!='ceb':return draft
+        source_units=re.split(r'[.!?]\s+',source.strip(),maxsplit=1)
+        target_units=re.split(r'[.!?]\s+',draft.strip(),maxsplit=1)
+        if len(source_units)!=2 or len(target_units)!=2:return draft
+        if not re.search(r'\b(?:siya|niya|kaniya)\b',source_units[1],re.I):return draft
+        names=re.findall(r'(?<!\w)(?:ni|si)\s+([A-Z][^\W\d_]+)\b',source)
+        if len(names)!=1 or not re.match(re.escape(names[0])+r'\b',target_units[0]):return draft
+        if not re.match(r'(?:He|She) (?:left|carried|brought|took|gave|found|bought|returned|went|came|put|placed)\b',target_units[1]):return draft
+        candidate,count=re.subn(r'([.!?]\s+)(?:He|She) ',r'\1They ',draft,count=1)
+        if count!=1:return draft
     after=lexical_conflicts(source,candidate,language,receipt,context=context)
     if any(gender(h) for h in after) or any(h not in issues for h in after):return draft
     return candidate

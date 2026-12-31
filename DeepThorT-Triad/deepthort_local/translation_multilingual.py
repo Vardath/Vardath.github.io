@@ -265,7 +265,7 @@ def translate_local(base,language,source,*,source_context=None):
                 candidate=dec(h)
                 if not candidate or len(candidate)>2600:continue
                 found=diagnostic(original,candidate)
-                if len(found)<len(after):best,after=candidate,found
+                if set(found)<set(after):best,after=candidate,found
                 if not after:break
             if best!=current:
                 drafts[i]=best
@@ -382,7 +382,7 @@ def checked(receipt,language,source,*,source_context=None):
             seen.add(unit);row=rows[unit]
             check=lambda candidate:lexical_conflicts(row['source'],candidate,language,receipt,context=source_context or source)
             a,b=check(before),check(row['draft'])
-            if not a or a!=repair['initial_issues'] or b!=repair['revised_issues'] or len(b)>=len(a):
+            if not a or a!=repair['initial_issues'] or b!=repair['revised_issues'] or not set(b)<set(a):
                 raise ValueError('Specialist beam retry evidence mismatch')
     return receipt
 

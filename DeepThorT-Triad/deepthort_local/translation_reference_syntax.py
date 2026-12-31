@@ -263,7 +263,11 @@ def verify(code, root=ROOT):
 
 
 def verify_all(root=ROOT):
-    return [verify(code, root) for code in SOURCES]
+    result=[verify(code, root) for code in SOURCES]
+    from . import translation_reference_naija_ud as naija_ud
+    if all(name in SOURCES for name in naija_ud.PACKS):
+        naija_ud.verify(root)
+    return result
 
 
 def install_all(root=ROOT,reserve_bytes=0,progress=None):
@@ -273,6 +277,9 @@ def install_all(root=ROOT,reserve_bytes=0,progress=None):
         result=build(code,root,reserve_bytes)
         results.append(result)
         if progress:progress(code,result["tokens"])
+    from . import translation_reference_naija_ud as naija_ud
+    if all(name in SOURCES for name in naija_ud.PACKS):
+        naija_ud.build(root,reserve_bytes)
     return results
 
 

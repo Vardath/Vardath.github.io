@@ -40,6 +40,8 @@ def coverage(root=ROOT):
     result['full_english_edition']=_query(full._open,(root,),'SELECT code,category,n FROM stats ORDER BY code,category',('language','category','records'))
     result['wiktionary_editions']=editions.coverage(root,per_language=True)
     result['syntax_corpora']=ud.coverage(root)
+    from . import translation_reference_naija_ud as naija_ud
+    result['naija_ud_aligned']=_query(naija_ud._open,(root,), 'SELECT pack,COUNT(*) FROM example GROUP BY pack ORDER BY pack', ('corpus_file','paired_examples'))
     result['aligned_parallel']={n:_query(parallel._open,(n,root),'SELECT COUNT(*) FROM example',('sentence_pairs',)) for n in parallel.SOURCES}
     result['wordnet']=_query(omw._open,(root,),'''SELECT l.code,l.id,(SELECT COUNT(*) FROM synset s WHERE s.lexicon=l.id),(SELECT COUNT(*) FROM sense f WHERE f.lexicon=l.id) FROM lexicon l ORDER BY l.code,l.id''',('language','lexicon','synsets','form_senses'))
     # Work from one source URI endpoint at a time; directed counts intentionally

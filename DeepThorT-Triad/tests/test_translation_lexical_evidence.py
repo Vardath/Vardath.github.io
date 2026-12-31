@@ -560,3 +560,30 @@ class RelativeDayKinshipAndWetnessEvidence(unittest.TestCase):
         receipt={'source_language':'mg'}
         self.assertTrue(lexical_conflicts('Lena ny akanjo.', 'The clothes are old.', 'English', receipt))
         self.assertFalse(lexical_conflicts('Lena ny akanjo.', 'The clothes are wet.', 'English', receipt))
+
+class SourcePredicateAndContinuationEvidence(unittest.TestCase):
+    def test_cebuano_subject_marker_and_past_tense(self):
+        from deepthort_local.translation_lexical_evidence import neutral_subject_pronoun as normalize
+        r={'source_language':'ceb'}
+        src='Nagdala si Mara og libro. Gibilin niya kini sa eskwelahan.'
+        draft='Mara brought a book. She left it at school.'
+        self.assertEqual(normalize(src,draft,'English',r),'Mara brought a book. They left it at school.')
+        self.assertEqual(normalize(src,draft,'English',r,context='Si Mara usa ka babaye.'),draft)
+        other='Nagdala si Mara og libro. Gibilin ni Jose kini sa eskwelahan.'
+        self.assertEqual(normalize(other,draft,'English',r),draft)
+    def test_finite_verb_and_kinship(self):
+        r={'source_language':'sw'}
+        self.assertTrue(lexical_conflicts('Dada alipika wali. Akala wali.', 'Dada cooked rice. She took rice.', 'English',r))
+        self.assertFalse(lexical_conflicts('Dada alipika wali. Akala wali.', 'Sister cooked rice. She ate rice.', 'English',r))
+        self.assertTrue(lexical_conflicts('Dada alipika wali. Akala wali.', 'Sister cooked rice. He ate rice.', 'English',r))
+        self.assertFalse(lexical_conflicts('Tulilala jana.', 'We slept yesterday.', 'English',r))
+    def test_malagasy_wetness_and_relative_time(self):
+        r={'source_language':'mg'}
+        self.assertTrue(lexical_conflicts('Lena ny kiraro omaly.', 'The shoes were cold.', 'English',r))
+        self.assertFalse(lexical_conflicts('Lena ny kiraro omaly.', 'The shoes were damp yesterday.', 'English',r))
+    def test_counted_objects_and_implicit_female_subject(self):
+        r={'source_language':'ceb'}
+        self.assertTrue(lexical_conflicts('Nagpalit siya og tulo ka libro.', 'They bought a book.', 'English',r))
+        self.assertFalse(lexical_conflicts('Nagpalit siya og tulo ka libro.', 'They bought three books.', 'English',r))
+        self.assertTrue(lexical_conflicts('Akala wali.', 'He ate rice.', 'English',{'source_language':'sw'},context='Dada alipika wali. Akala wali.'))
+        self.assertFalse(lexical_conflicts('Akala wali.', 'She ate rice.', 'English',{'source_language':'sw'},context='Dada alipika wali. Akala wali.'))

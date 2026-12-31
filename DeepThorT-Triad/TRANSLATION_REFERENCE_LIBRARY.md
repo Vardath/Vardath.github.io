@@ -670,3 +670,6 @@ Malagasy dictionary or validated sentence translation.
 ### Abinal–Malzac Malagasy–French dictionary (1888)
 
 The complete public-domain original scan OCR is indexed as historical page evidence: 844 pages, 535,671 OCR words, 106,301 nonempty lines, 13,098 possible headword candidates. Search preserves page and line provenance. OCR headword candidates and French occurrences are not verified bilingual senses; specialist prompts treat bounded Malagasy headword excerpts as advisory and do not claim English glosses.
+
+### Universal Dependencies Naija-NSC aligned speech text
+The complete pinned r2.19 corpus has 9,241 annotated sentences. The derived Nigerian Pidgin–English index preserves all 9,240 records with both publisher-provided orthographic Pidgin and English text (990 development, 972 test, 7,278 training). One record lacks an orthographic form and is excluded, not invented. It retains source, corpus file, row ordinal, CC BY-SA 4.0 license, contributor attribution and revision, excludes speaker metadata and recording URLs from lookup, and is built during ordinary full UD installation without a duplicate download. Exact sentence lookup is bidirectional and advisory; it is not proof of accurate translation on other input. https://universaldependencies.org/treebanks/pcm_nsc/

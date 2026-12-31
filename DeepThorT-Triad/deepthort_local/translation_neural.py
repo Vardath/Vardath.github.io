@@ -170,7 +170,7 @@ def specialist_terminology(source,src,dst):
         if re.search(r'[“”«»"`]|\b(?:teny|dika|dikany)\b',source,re.I):return ()
         return tuple((word,gloss) for word,gloss in (
             ('tavoahangy','bottle'),('zanaka','child'),
-            ('zanany','their child'),('paoma','apple'),('harona','basket / pannier'),('lena','wet / damp')) if re.search(r'\b'+word+r'\b',source,re.I))
+            ('zanany','their child'),('paoma','apple'),('harona','basket'),('lena','wet'),('omaly','yesterday')) if re.search(r'\b'+word+r'\b',source,re.I))
     if src=='ceb':
         # Wolff (1972), bílin and dala, pt. 1. Inflected verb
         # glosses are lexical candidates, not a supplied sentence.
@@ -192,7 +192,7 @@ def specialist_terminology(source,src,dst):
                          # TUKI entry kijiko; KI/VI noun class.
                          ('kijiko','spoon'),('vijiko','spoons'),
                          # TUKI ordinary kinship, fruit, and relative-day entries.
-                         ('baba','father'),('embe','mango'),('maembe','mangoes'),
+                         ('baba','father'),('dada','sister'),('embe','mango'),('maembe','mangoes'),
                          ('juzi','day before yesterday'),
                          # TUKI entries jana and jioni establish relative
                          # date and daypart; conditioning is lexical only.
@@ -206,6 +206,10 @@ def specialist_terminology(source,src,dst):
                          ('jikoni','kitchen'),
                          ('shuleni','school'))
                      if re.search(r'\b'+word+r'\b',source,re.I)]
+        # Swahili finite verb -la has context-sensitive tense prefixes.
+        # Give the lexical action rather than a fabricated full clause.
+        for word in dict.fromkeys(re.findall(r'\b(?:ni|u|a|tu|m|wa)(?:li|na|ta|me|ka)la\b',source.casefold())):
+            terms.append((word,'eat'))
         # University of Kansas Kiswahili Lesson 14: concord changes the
         # prefix, not the numeric value. These are component meanings,
         # not whole-number replacements (e.g. ishirini na vitatu = 23).
@@ -359,6 +363,10 @@ def contextual_reference_candidates(source,src,dst,*,root=None):
                                      row["revision"],row["license"]))
                         break
                 if sum(r[0]=="historical-fr-ocr" for r in rows)>=2:break
+    from deepthort_local.translation_memory import reviewed_cues
+    notes=[('reviewed-grammar', pattern, cue, 'Cobble reviewed local translation memory', 'schema 1', 'original curated guidance')
+           for pattern,cue in reviewed_cues(src) if re.search(pattern,source,re.I)]
+    rows=notes[-2:]+rows
     for row in examples(src,dst,source,root,limit=2):
         rows.append(('parallel',row['source'],row['target'],row['archive'],str(row.get('unit',row['line'])),row['revision'],row['license']))
     return tuple(rows[:6])
@@ -404,7 +412,7 @@ def translate_local(base,pack,language,source,*,source_context=None):
     terms=specialist_terminology(source,src,dst) if pack=='hymt3' and len(evidence)==1 else ()
     dictionary=dictionary_candidates(source,src,dst) if pack=='hymt3' and len(evidence)==1 else ()
     parallel=parallel_candidates(source,src,dst) if pack=='hymt3' and len(evidence)==1 else ()
-    initial_context=tuple(r for r in contextual_reference_candidates(source,src,dst) if r[0]!="parallel") if pack=="hymt3" and (src in {"ceb","mg"} or dst=="mg") and len(evidence)==1 else ()
+    initial_context=tuple(r for r in contextual_reference_candidates(source,src,dst) if r[0] not in {"parallel","reviewed-grammar"}) if pack=="hymt3" and (src=="ceb" or dst=="mg") and len(evidence)==1 else ()
     repair=None
     gender_normalization=None
     _set_stage("model_load")
@@ -430,7 +438,7 @@ def translate_local(base,pack,language,source,*,source_context=None):
                         **({"contextual":contextual} if contextual else {}),
                         review=tuple(initial_issues))
                     revised_issues=lexical_conflicts(source,revised,language,source_receipt,context=source_context)
-                    if revised.strip() and len(revised)<=2600 and len(revised_issues)<len(initial_issues):
+                    if revised.strip() and len(revised)<=2600 and set(revised_issues)<set(initial_issues):
                         repair={"initial_draft":draft,"initial_issues":initial_issues,"revised_issues":revised_issues,
                                 "contextual_sha256":dictionary_identity(contextual)}
                         draft=revised
@@ -440,7 +448,7 @@ def translate_local(base,pack,language,source,*,source_context=None):
                 from deepthort_local.translation_lexical_evidence import neutral_subject_pronoun
                 adjusted=neutral_subject_pronoun(source,draft,language,{'source_language':src},context=source_context)
                 if adjusted!=draft:
-                    gender_normalization={"original_draft":draft,"method":"neutral-subject-modal-v1"}
+                    gender_normalization={"original_draft":draft,"method":"neutral-subject-v2"}
                     draft=adjusted
             _set_stage("reverse")
             back=_infer_hymt(model,tokenizer,dst,src,draft)
@@ -487,7 +495,7 @@ def checked(pack,row,language,source,*,source_context=None):
     if isinstance(row,dict) and 'contextual_candidates_sha256' in row:
         required.add('contextual_candidates_sha256')
         src=row.get('source_language')
-        candidates=tuple(r for r in contextual_reference_candidates(source,src,target(pack,language)) if r[0]!="parallel")
+        candidates=tuple(r for r in contextual_reference_candidates(source,src,target(pack,language)) if r[0] not in {"parallel","reviewed-grammar"})
         if pack!='hymt3' or (src not in {'ceb','mg'} and target(pack,language)!='mg') or len(row.get('source_language_candidates') or [])!=1 or not candidates or dictionary_identity(candidates)!=row['contextual_candidates_sha256']:
             raise ValueError('Contextual inference receipt mismatch')
     if isinstance(row,dict) and 'gender_normalization' in row:
@@ -495,7 +503,7 @@ def checked(pack,row,language,source,*,source_context=None):
         marker=row['gender_normalization'];src=row.get('source_language')
         from deepthort_local.translation_lexical_evidence import neutral_subject_pronoun
         if (pack!='hymt3' or len(row.get('source_language_candidates') or [])!=1 or not isinstance(marker,dict)
-            or set(marker)!={'original_draft','method'} or marker['method']!='neutral-subject-modal-v1'
+            or set(marker)!={'original_draft','method'} or marker['method'] not in {'neutral-subject-modal-v1','neutral-subject-v2'}
             or not isinstance(marker['original_draft'],str) or not 1<=len(marker['original_draft'])<=2600
             or marker['original_draft']==row.get('draft')
             or neutral_subject_pronoun(source,marker['original_draft'],language,{'source_language':src},context=source_context)!=row.get('draft')):
@@ -510,7 +518,7 @@ def checked(pack,row,language,source,*,source_context=None):
         original=lexical_conflicts(source,repair['initial_draft'],language,evidence,context=source_context)
         revised=lexical_conflicts(source,row.get('gender_normalization',{}).get('original_draft',row.get('draft','')),language,evidence,context=source_context)
         contextual=contextual_reference_candidates(source,src,target(pack,language))
-        if not original or len(revised)>=len(original) or repair['initial_issues']!=original or repair['revised_issues']!=revised or repair['contextual_sha256']!=dictionary_identity(contextual):
+        if not original or not set(revised)<set(original) or repair['initial_issues']!=original or repair['revised_issues']!=revised or repair['contextual_sha256']!=dictionary_identity(contextual):
             raise ValueError('Specialist retry evidence mismatch')
     if isinstance(row,dict) and 'source_context_sha256' in row:
         required.add('source_context_sha256')
