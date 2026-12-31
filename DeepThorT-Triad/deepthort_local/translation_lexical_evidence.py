@@ -481,20 +481,20 @@ def lexical_conflicts(source,target,language,receipt,*,context=None):
                     hits.append('Swahili asubuhi iliyofuata is the following morning; retain the temporal relationship.')
                 # TUKI -peleka (send/take), -leta (bring), -funga
                 # (close/shut/fasten); UGA unit 2: -li- is simple past.
-                # Check explicit transitive object concord in an aligned
+                # Check finite action and any object concord in an aligned
                 # sentence, not a motion verb elsewhere in the passage.
                 for st,dt in units:
                     for root,action in (
-                        ('peleka',r'took|taken|take|sent|send|carried|carry|brought|bring|delivered|deliver|transported'),
-                        ('leta',r'brought|bring|carried|carry|delivered|deliver'),
-                        ('funga',r'closed|close|shut|fastened|fasten|tied|tie|locked|lock|sealed|seal'),
-                        ('fungua',r'opened|open|unlocked|unlock|unfastened|unfasten|untied|untie'),
+                        ('peleka',r'took|taken|takes?|sent|sends?|carried|carries|carry|brought|brings?|delivered|delivers?|transported|transports?'),
+                        ('leta',r'brought|brings?|carried|carries|carry|delivered|delivers?'),
+                        ('funga',r'closed|closes?|shuts?|fastened|fastens?|tied|ties?|locked|locks?|sealed|seals?'),
+                        ('fungua',r'opened|opens?|unlocked|unlocks?|unfastened|unfastens?|untied|unties?'),
                     ):
-                        match=find(r'\b(?:ni|u|a|tu|m|wa)(li|na|ta|me|ka)(ki|vi|li|i|zi|ya|u)'+root+r'\b',st)
+                        match=find(r'\b(?:ni|u|a|tu|m|wa)(li|na|ta|me|ka)(ki|vi|li|i|zi|ya|u)?'+root+r'\b',st)
                         if not match:continue
                         if not find(r'\b(?:'+action+r')\b',dt):
-                            hits.append(f'Swahili transitive {root} with object concord requires the corresponding action, not an intransitive or unrelated substitute.')
-                        elif root in {'peleka','leta'} and not find(r'\b(?:'+action+r')\s+(?:it|them|this|that|these|those|(?:a|an|the|my|your|his|her|their|our)\s+[^.!?;]{1,45})\b',dt):
+                            hits.append(f'Swahili transitive {root} requires the corresponding action, not an intransitive or unrelated substitute.')
+                        elif match[2] and root in {'peleka','leta'} and not find(r'\b(?:'+action+r')\s+(?:it|them|this|that|these|those|(?:a|an|the|my|your|his|her|their|our)\s+[^.!?;]{1,45})\b',dt):
                             hits.append(f'Swahili object concord in {root} identifies a transported object; retain it, not just the actor moving.')
                         if match[1].lower()=='li' and find(r'\b(?:will|shall)\s+(?:'+action+r')\b',dt):
                             hits.append('Swahili -li- is past tense; do not replace the event with a future action.')
@@ -546,7 +546,7 @@ def lexical_conflicts(source,target,language,receipt,*,context=None):
                                 hits.append('Swahili singular object concord i-/ki- in rudisha refers to a specific returned object, not an unspecified thing or the person returning.')
                         if tense.lower()=='li' and find(r'\bkesho\s+yake\b',a) and not find(r'\b(?:next|following)\s+day\b|\bday\s+after\b',b):
                             hits.append('Swahili past narrative kesho yake means the next day; preserve the relative day rather than today-relative tomorrow.')
-                contradiction(r'\b(?:wake|yake|chake|vyake|zake|lake|yeye|a(?:li|na|ta|me|ka)(?:vi|ki|i|zi|ya)?rudisha)\b',r'\b(?:he|she|him|her|his|hers)\b',
+                contradiction(r'\b(?:wake|yake|chake|vyake|zake|lake|yeye|a(?:li|na|ta|me|ka)(?:vi|ki|li|i|zi|ya|u)?(?:rudisha|peleka|leta|funga|fungua))\b',r'\b(?:he|she|him|her|his|hers)\b',
                               'Swahili third-person concord does not establish natural sex; retain source-neutral reference',
                               except_source=r'\b(?:baba|mama|kaka|dada|mume|mke|mwanamume|mwanamke|mvulana|msichana|bwana|bi)\b')
                 loan=r'\b(?:ni|u|a|tu|m|wa)(?:li|na|ta|me|ka)azima\b[^.!?;]{1,90}\bkutoka\s+kwa\b'
@@ -889,7 +889,7 @@ def source_licensed_gender_postedit(source,draft,language,receipt,*,context=None
         # third-person concord; don't infer a referent from an ambiguous name.
         names=re.findall(r'(?<!\w)([A-Z][^\W\d_]+)\s+a(?:li|na|ta|me|ka)\w+\b',first)
         if len(names)!=1 or not re.search(r'(?<!\w)'+re.escape(names[0])+r'\b',opening):return draft
-        if not re.match(r'^\s*a(?:li|na|ta|me|ka)(?:vi|ki|i|zi|ya)?rudisha\b',second,re.I):return draft
+        if not re.match(r'^\s*(?:(?:leo|jana|kesho|asubuhi|jioni|mchana)\s*,?\s+)?a(?:li|na|ta|me|ka)(?:vi|ki|li|i|zi|ya|u)?(?:rudisha|peleka|leta|funga|fungua)\b',second,re.I):return draft
         # An overt neutral class-1/2 possessive identifies the role
         # relative to the actor; a bare human-role noun after kutoka kwa
         # does not explicitly state possession. Don't gender the actor.
@@ -912,8 +912,25 @@ def source_licensed_gender_postedit(source,draft,language,receipt,*,context=None
     # Invariant past tense forms and modals preserve agreement. Avoid the
     # ambiguous present/auxiliary cases; no choice of gender from names.
     verbs=r'(?:will|would|did|could|can|should|might|must|may|had|left|carried|brought|took|gave|found|bought|returned|went|came|put|placed|ate|read|wrote|sent|kept|saved|sold|paid|saw|heard|waited|opened|closed|washed|cleaned|made|told|said)'
-    if not re.match(r'(?:He|She) '+verbs+r'\b',tail):return draft
-    modified=re.sub(r'^(?:He|She) ', 'They ',tail,count=1)
+    time_prefix=''
+    if code=='sw':
+        # A matched explicit temporal adjunct can precede the neutral
+        # continuation subject, without changing the adjunct or tense.
+        dayparts={'leo':r'Today','jana':r'Yesterday','kesho':r'Tomorrow',
+                  'asubuhi':r'(?:In the morning|This morning)',
+                  'jioni':r'(?:In the evening|This evening)',
+                  'mchana':r'(?:In the afternoon|At midday)'}
+        intro=re.match(r'^\s*(leo|jana|kesho|asubuhi|jioni|mchana)\b',second,re.I)
+        if intro:
+            prefix=re.match(r'(?i:'+dayparts[intro[1].casefold()]+r')\s*,?\s+',tail)
+            if prefix:
+                time_prefix=prefix[0]
+    rest=tail[len(time_prefix):]
+    if not re.match(r'(?i:he|she) '+verbs+r'\b',rest):return draft
+    if time_prefix:
+        modified=time_prefix+re.sub(r'^(?i:he|she) ', 'they ',rest,count=1)
+    else:
+        modified=re.sub(r'^(?i:he|she) ', 'They ',rest,count=1)
     # Secondary coordinated English subjects require explicit parallel
     # source clause continuations with the same neutral grammar markers.
     if code=='mg' and re.search(r'\bary\s+(?:nomeny|nalainy|novidiny|nentiny|hitany|nohaniny|novakiny|nosoratany|nataony)\b',second,re.I):

@@ -778,6 +778,14 @@
       {
         "pattern": "\\bsokoni\\b",
         "cue": "TUKI soko means market or marketplace; locative -ni marks place, not an unrelated street. A motion verb determines whether the market is origin or destination. Check the linked object and direction."
+      },
+      {
+        "pattern": "\\b(?:ni|u|a|tu|m|wa)(?:li|na|ta|me|ka)(?:ki|vi|li|i|zi|ya|u)?(?:fungua|funga)\\b",
+        "cue": "TUKI: fungua is open/unfasten, distinct from funga (close/fasten). Finite verbs may have an overt object noun without an object prefix; do not reverse the action of either clause. Preserve the specific sense and tense in context."
+      },
+      {
+        "pattern": "\\b(?:(?:leo|jana|kesho|asubuhi|jioni|mchana)\\s*,?\\s+)?a(?:li|na|ta|me|ka)(?:ki|vi|li|i|zi|ya|u)?(?:peleka|leta|funga|fungua|rudisha)\\b",
+        "cue": "UGA Kiswahili grammar: third-person human subject a- is gender-neutral. A preceding daypart or relative-date adjunct does not change the subject. Preserve the established participant, object and tense; use neutral English when sex is unspecified."
       }
     ],
     "ka": [
@@ -1247,7 +1255,8 @@
       "In a simple named-agent Swahili passage, an overt wake possessive is neutral in English. A bare human-role noun following kutoka kwa does not explicitly specify a possessive or the actor’s gender; use a neutral role phrase and preserve the same subject in a following third-person return clause. Keep explicit sex cues and other grammatical relationships unchanged; do not infer them from names.",
       "Resolve neutral third-person possessive concord wake or yake from the source noun class rather than guessing sex. A specific object marker in a finite transitive return verb is not something unspecified; preserve its referent, past/future tense and relative date. Compare aligned clauses independently; never resolve disagreement by general-model vote.",
       "Explicit Swahili morning/evening adjuncts belong in their corresponding English sentence, even if another sentence contains a time. A bare daypart before a named actor and finite verb is a temporal adjunct. Preserve it without inventing a clock, date, or actor; compare aligned sentences, not whole-passage keyword coverage.",
-      "For transitive finite verb chains, preserve tense, object concord and direction in each aligned clause. Simple past should not invent an earlier event; preserve locative nouns even when the model proposes a different destination."
+      "For transitive finite verb chains, preserve tense, object concord and direction in each aligned clause. Simple past should not invent an earlier event; preserve locative nouns even when the model proposes a different destination.",
+      "Check opening and closing as distinct finite actions even without object concord because the noun can be explicit. A relative date or daypart at the start of a continuation does not license a gender assumption; use the source-neutral subject while preserving action, object and time. When a model reverses an action, compare the alternative rather than preferring model rank."
     ],
     "target.georgian": [
       "Check weekdays individually and preserve corrections and negative contrasts. A different day of the week is not equivalent even if an independent reverse looks fluent. Reject malformed target output.",

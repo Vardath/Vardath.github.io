@@ -230,6 +230,30 @@ else:
         self.assertEqual(infer.call_args_list[1].kwargs,{})
         self.assertEqual(receipt['dictionary_candidates_sha256'],n.dictionary_identity(candidates))
 
+    def test_reviewed_memory_reaches_initial_specialist_not_roundtrip(self):
+        import types,sys
+        from contextlib import nullcontext
+        source='Kesho Amani atalipeleka sanduku.'
+        entries=((r'\bsanduku\b','Source noun denotes a box or chest.'),
+                 (r'\batalipeleka\b','Future tense and object agreement.'),
+                 (r'\bxyz\b','Unrelated cue.'))
+        expected=entries[:2]
+        fake_torch=types.SimpleNamespace(inference_mode=nullcontext,bfloat16=object())
+        model=Mock();model.eval.return_value=model
+        fake_transformers=types.SimpleNamespace(AutoTokenizer=Mock(),AutoModelForCausalLM=Mock())
+        fake_transformers.AutoModelForCausalLM.from_pretrained.return_value=model
+        with patch('deepthort_local.translation_memory.reviewed_cues',return_value=entries),patch.dict(sys.modules,{'torch':fake_torch,'transformers':fake_transformers}), patch.object(n,'available',return_value='sw'),patch.object(n,'verify',return_value='local'),patch.object(n,'_runtime'),patch.object(n.broad,'contextual_source_evidence',return_value=(('sw',),None)),patch.object(n,'_infer_hymt',side_effect=['Tomorrow Amani will take the box.',source]) as infer:
+            self.assertEqual(n.initial_memory_candidates(source,'sw','en'),expected)
+            self.assertFalse(n.initial_memory_candidates(source,'sw','fr'))
+            self.assertFalse(n.initial_memory_candidates('Hakuna.','sw','en'))
+            receipt=n.translate_local('.', 'hymt3','English',source)
+            self.assertEqual(infer.call_args_list[0].kwargs['memory'],expected)
+            self.assertEqual(infer.call_args_list[1].kwargs,{})
+            self.assertEqual(receipt['initial_memory_sha256'],n.dictionary_identity(expected))
+            self.assertEqual(n.checked('hymt3',receipt,'English',source),receipt)
+            with self.assertRaises(ValueError):
+                n.checked('hymt3',dict(receipt,initial_memory_sha256='bad'),'English',source)
+
     def test_parallel_example_evidence_reaches_forward_native_specialist(self):
         import types,sys
         from contextlib import nullcontext
@@ -295,7 +319,7 @@ else:
              patch.object(n,'_runtime'),patch.object(n.broad,'contextual_source_evidence',return_value=(('af',),None)), \
              patch.object(n,'_infer_hymt',side_effect=['native draft',source]) as infer:
             receipt=n.translate_local('.', 'hymt3','English',source)
-        self.assertEqual(infer.call_args_list[0].kwargs,{'terms':(('aflaai','unload / drop off'),)})
+        self.assertEqual(infer.call_args_list[0].kwargs,{'terms':(('aflaai','unload / drop off'),),'memory':n.initial_memory_candidates(source,'af','en')})
         self.assertEqual(infer.call_args_list[1].kwargs,{})
         self.assertEqual(receipt['terminology_sha256'],n.terminology_identity((('aflaai','unload / drop off'),)))
 

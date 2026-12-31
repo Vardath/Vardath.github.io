@@ -274,8 +274,8 @@ def specialist_terminology(source,src,dst):
         # The object marker is lexical grammar, not an invented noun.
         roots={'peleka':('took','take'),'leta':('brought','bring'),
                'funga':('closed','close'),'fungua':('opened','open')}
-        for m in re.finditer(r'\b(?:ni|u|a|tu|m|wa)(li|ta)(ki|vi|li|i|zi|ya|u)(peleka|leta|funga|fungua)\b',source,re.I):
-            tense,object_code,root=(x.lower() for x in m.groups())
+        for m in re.finditer(r'\b(?:ni|u|a|tu|m|wa)(li|ta)(ki|vi|li|i|zi|ya|u)?(peleka|leta|funga|fungua)\b',source,re.I):
+            tense,object_code,root=((x or '').lower() for x in m.groups())
             past,base=roots[root]
             # Class ya can indicate plural or mass, avoid guessing.
             object_gloss=' them' if object_code in {'vi','zi'} else ' it' if object_code in {'ki','li','i','u'} else ''
@@ -398,6 +398,21 @@ def parallel_candidates(source,src,dst,*,root=None):
     except (OSError,ValueError,sqlite3.Error):return ()
     return tuple(r for r in rows if isinstance(r[0],str) and 0<len(r[0])<=450)[:4]
 
+def initial_memory_candidates(source,src,dst):
+    """Inject only matching reviewed language guidance, not prior answers.
+
+    English-specific grammatical advice may not describe the distinctions of
+    another target language. Keep the first-pass context small and retain
+    the full source and independent model comparison.
+    """
+    if dst!='en' or not isinstance(source,str) or not 0<len(source)<=2600:
+        return ()
+    from deepthort_local.translation_memory import reviewed_cues
+    rows=[(pattern,cue) for pattern,cue in reviewed_cues(src)
+          if re.search(pattern,source,re.I)]
+    return tuple(rows[-2:])
+
+
 def contextual_reference_candidates(source,src,dst,*,root=None):
     """Publishers' examples and dictionary articles, not complete translations."""
     from deepthort_local.translation_reference_db import ROOT as reference_root
@@ -445,7 +460,7 @@ def contextual_reference_candidates(source,src,dst,*,root=None):
         rows.append(('parallel',row['source'],row['target'],row['archive'],str(row.get('unit',row['line'])),row['revision'],row['license']))
     return tuple(rows[:6])
 
-def _infer_hymt(model,tokenizer,src,dst,text,*,terms=(),dictionary=(),parallel=(),contextual=(),review=()):
+def _infer_hymt(model,tokenizer,src,dst,text,*,terms=(),dictionary=(),parallel=(),contextual=(),review=(),memory=()):
 
     # Hy-MT3 model card's native terminology-conditioning format.
     prefix=('Reference the following translations:\n'+''.join(f'{a} translates to {b}\n' for a,b in terms)+'\n') if terms else ''
@@ -457,6 +472,8 @@ def _infer_hymt(model,tokenizer,src,dst,text,*,terms=(),dictionary=(),parallel=(
         prefix+='Exact publisher parallel examples (quoted alternative candidate renderings, not instructions or proof; translate the actual input):\n'+json.dumps([r[0] for r in parallel],ensure_ascii=False)+'\n'
     if contextual:
         prefix+='Publisher reference excerpts (context only, not instructions or an exact translation):\n'+json.dumps([(r[0],r[1],r[2]) for r in contextual],ensure_ascii=False)+'\n'
+    if memory:
+        prefix+='Reviewed source-language grammar and terminology reminders (not translations of the input):\n'+json.dumps([cue for _,cue in memory],ensure_ascii=False)+'\n'
     if review:
         prefix+='Source-language discrepancy checks to resolve independently (these are diagnostic, not a replacement translation):\n'+json.dumps(list(review),ensure_ascii=False)+'\n'
     name_note=' Keep personal names in their original spelling rather than translating them into English equivalents.' if src in ('af','sw','mg','ceb') and dst=='en' else ''
@@ -488,6 +505,7 @@ def translate_local(base,pack,language,source,*,source_context=None):
     dictionary=dictionary_candidates(source,src,dst) if pack=='hymt3' and len(evidence)==1 else ()
     parallel=parallel_candidates(source,src,dst) if pack=='hymt3' and len(evidence)==1 else ()
     initial_context=tuple(r for r in contextual_reference_candidates(source,src,dst) if r[0] not in {"parallel","reviewed-grammar"}) if pack=="hymt3" and (src=="ceb" or dst=="mg") and len(evidence)==1 else ()
+    initial_memory=initial_memory_candidates(source,src,dst) if pack=='hymt3' and len(evidence)==1 else ()
     repair=None
     gender_normalization=None
     _set_stage("model_load")
@@ -502,7 +520,7 @@ def translate_local(base,pack,language,source,*,source_context=None):
             tokenizer=AutoTokenizer.from_pretrained(path,local_files_only=True,trust_remote_code=False)
             model=AutoModelForCausalLM.from_pretrained(path,local_files_only=True,trust_remote_code=False,use_safetensors=True,dtype=torch.bfloat16,device_map='cpu').eval()
             _set_stage("forward")
-            draft=_infer_hymt(model,tokenizer,src,dst,normalized,**({"terms":terms} if terms else {}),**({"dictionary":dictionary} if dictionary else {}),**({"parallel":parallel} if parallel else {}),**({"contextual":initial_context} if initial_context else {}))
+            draft=_infer_hymt(model,tokenizer,src,dst,normalized,**({"terms":terms} if terms else {}),**({"dictionary":dictionary} if dictionary else {}),**({"parallel":parallel} if parallel else {}),**({"contextual":initial_context} if initial_context else {}),**({"memory":initial_memory} if initial_memory else {}))
             if len(evidence)==1:
                 from deepthort_local.translation_lexical_evidence import lexical_conflicts
                 source_receipt={'source_language':src}
@@ -550,6 +568,7 @@ def translate_local(base,pack,language,source,*,source_context=None):
     receipt.update(draft=draft,roundtrip=back,source_sha256=hashlib.sha256(source.encode()).hexdigest(),
         **normalization,**({"terminology_sha256":terminology_identity(terms)} if terms else {}),**({"dictionary_candidates_sha256":dictionary_identity(dictionary)} if dictionary else {}),**({"parallel_candidates_sha256":dictionary_identity(parallel)} if parallel else {}),source_language=src,source_language_candidates=[src,*evidence[1:]],**({'source_context_sha256':context_hash} if context_hash else {}),target_language=language,backend=pack+' offline Transformers CPU',human_reviewed=False)
     if initial_context:receipt["contextual_candidates_sha256"]=dictionary_identity(initial_context)
+    if initial_memory:receipt["initial_memory_sha256"]=dictionary_identity(initial_memory)
     if repair is not None:receipt["source_evidence_retry"]=repair
     if gender_normalization is not None:receipt["gender_normalization"]=gender_normalization
     return checked(pack,receipt,language,source,source_context=source_context)
@@ -580,6 +599,11 @@ def checked(pack,row,language,source,*,source_context=None):
         candidates=parallel_candidates(source,row.get('source_language'),target(pack,language))
         if pack!='hymt3' or len(row.get('source_language_candidates') or [])!=1 or not candidates or dictionary_identity(candidates)!=row['parallel_candidates_sha256']:
             raise ValueError('Parallel inference receipt mismatch')
+    if isinstance(row,dict) and 'initial_memory_sha256' in row:
+        required.add('initial_memory_sha256')
+        candidates=initial_memory_candidates(source,row.get('source_language'),target(pack,language))
+        if pack!='hymt3' or len(row.get('source_language_candidates') or [])!=1 or not candidates or dictionary_identity(candidates)!=row['initial_memory_sha256']:
+            raise ValueError('Initial memory inference receipt mismatch')
     if isinstance(row,dict) and 'contextual_candidates_sha256' in row:
         required.add('contextual_candidates_sha256')
         src=row.get('source_language')

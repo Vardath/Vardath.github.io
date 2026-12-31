@@ -861,3 +861,24 @@ class TransitiveAndCountedEvidenceTests(unittest.TestCase):
         ceb=dict(specialist_terminology('Magdala sila og tulo ka habol sa hapon.','ceb','en'))
         self.assertIn('blanket',ceb['habol'])
         self.assertIn('afternoon',ceb['hapon'])
+
+class SwahiliNeutralTemporalAction(unittest.TestCase):
+    def test_distinct_finite_actions_without_object_concord(self):
+        sw={'source_language':'sw'}
+        src='Jioni Sifa alifungua mlango. Alifunga dirisha.'
+        good='In the evening Sifa opened the door. They closed the window.'
+        self.assertFalse(lexical_conflicts(src,good,'English',sw))
+        self.assertTrue(any('fungua' in i for i in lexical_conflicts(src,good.replace('opened','closed'),'English',sw)))
+        self.assertTrue(any('funga' in i for i in lexical_conflicts(src,good.replace('closed','opened'),'English',sw)))
+        from deepthort_local.translation_neural import specialist_terminology
+        self.assertEqual(dict(specialist_terminology(src,'sw','en'))['alifungua'],'opened')
+        self.assertEqual(dict(specialist_terminology(src,'sw','en'))['alifunga'],'closed')
+
+    def test_temporal_neutral_reference_and_explicit_gender(self):
+        from deepthort_local.translation_lexical_evidence import source_licensed_gender_postedit as edit
+        sw={'source_language':'sw'}
+        src='Nuru alipokea zawadi. Kesho ataipeleka nyumbani.'
+        raw='Nuru received a gift. Tomorrow she will take it home.'
+        self.assertEqual(edit(src,raw,'English',sw),'Nuru received a gift. Tomorrow they will take it home.')
+        self.assertEqual(edit(src,raw,'English',sw,context='Nuru ni mwanamke.'),raw)
+        self.assertEqual(edit(src,raw.replace('Tomorrow','Yesterday'),'English',sw),raw.replace('Tomorrow','Yesterday'))
