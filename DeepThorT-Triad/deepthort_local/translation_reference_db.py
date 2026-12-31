@@ -783,6 +783,9 @@ def reference_question(question, root=ROOT, max_chars=4500):
     from .translation_reference_ido import question as ido_question
     ido=ido_question(question,root,max_chars)
     if ido:return ido
+    from .translation_reference_slq import question as slq_question
+    slq=slq_question(question,root,max_chars)
+    if slq:return slq
     from .translation_reference_revo import question as revo_question
     revo=revo_question(question,root,max_chars)
     if revo:return revo
@@ -1094,13 +1097,14 @@ def install_receipt(downloaded):
     from .translation_reference_lensisku import SOURCE as lensisku_source
     from .translation_reference_ido import META as ido_meta
     from .translation_reference_revo import META as revo_meta
+    from .translation_reference_slq import manifest as slq_manifest
     from .translation_reference_volapuk_history import SOURCES as volapuk_sources
     from .translation_reference_komusan import REVISION as komusan_revision
     from .translation_reference_navi import REVISION as navi_revision
     from .translation_reference_wiki_appendix import REVISION as wiki_appendix_revision
     from .translation_reference_thai_runtime import VERSION as thai_reference_version
     from .translation_reference_dbnary import DATE as dbnary_reference_date
-    return {"pair":PACK,"manifest_sha256":MANIFEST_SHA256,"packs":len(packs()),"thai_reference_version":thai_reference_version,"dbnary_reference_date":dbnary_reference_date,"grammar_revision":grammar_revision,"grambank_revision":grambank_revision,"cldf_revisions":{k:v["revision"] for k,v in cldf_sources().items()},"classical_revisions":{k:v["revision"] for k,v in classical_sources().items()},"freedict_revisions":{k:v["sha256"] for k,v in freedict_sources().items()},"cldr_sources":{k:v["sha256"] for k,v in cldr_sources.items()},"apertium_sources":{k:v["sha256"] for k,v in apertium_sources().items()},"giella_sources":{k:v["sha256"] for k,v in giella_sources().items()},"syntax_sources":{k:v["sha256"] for k,v in syntax_sources.items()},"parallel_sources":{k:({n:f["sha256"] for n,f in v["files"].items()} if "files" in v else v["sha256"]) for k,v in parallel_sources.items()},"thesaurus_sha256":thesaurus_source["sha256"],"conceptnet_sha256":conceptnet_source["sha256"],"wikipron_sha256":wikipron_source["sha256"],"etymdb_revision":etymdb_source["revision"],"glottolog_revision":glottolog_source["revision"],"apics_revision":apics_revision,"okwu_revision":okwu_revision,"panlex_revision":panlex_revision,"panlex_catalogued_archives":len(panlex_sources()),"dictionaria_revisions":{k:v["revision"] for k,v in dictionaria_sources().items()},"unihan_sha256":script_sources["Unihan.zip"][1],"phoible_sha256":phonology_sources["phoible.csv"][1],"eldamo_revision":eldamo_revision,"klingon_revision":klingon_revision,"linku_revision":linku_revision,"lojban_revision":lojban_revision,"lensisku_sha256":lensisku_source["sha256"],"ido_sources":ido_meta["source_hashes"],"revo_sources":revo_meta["source_hashes"],"volapuk_historical_sources":{n:v["sha256"] for n,v in volapuk_sources.items()},"komusan_revision":komusan_revision,"navi_revision":navi_revision,"wiki_appendix_revision":wiki_appendix_revision,"downloaded":downloaded}
+    return {"pair":PACK,"manifest_sha256":MANIFEST_SHA256,"packs":len(packs()),"thai_reference_version":thai_reference_version,"dbnary_reference_date":dbnary_reference_date,"grammar_revision":grammar_revision,"grambank_revision":grambank_revision,"cldf_revisions":{k:v["revision"] for k,v in cldf_sources().items()},"classical_revisions":{k:v["revision"] for k,v in classical_sources().items()},"freedict_revisions":{k:v["sha256"] for k,v in freedict_sources().items()},"cldr_sources":{k:v["sha256"] for k,v in cldr_sources.items()},"apertium_sources":{k:v["sha256"] for k,v in apertium_sources().items()},"giella_sources":{k:v["sha256"] for k,v in giella_sources().items()},"syntax_sources":{k:v["sha256"] for k,v in syntax_sources.items()},"parallel_sources":{k:({n:f["sha256"] for n,f in v["files"].items()} if "files" in v else v["sha256"]) for k,v in parallel_sources.items()},"thesaurus_sha256":thesaurus_source["sha256"],"conceptnet_sha256":conceptnet_source["sha256"],"wikipron_sha256":wikipron_source["sha256"],"etymdb_revision":etymdb_source["revision"],"glottolog_revision":glottolog_source["revision"],"apics_revision":apics_revision,"okwu_revision":okwu_revision,"panlex_revision":panlex_revision,"panlex_catalogued_archives":len(panlex_sources()),"dictionaria_revisions":{k:v["revision"] for k,v in dictionaria_sources().items()},"unihan_sha256":script_sources["Unihan.zip"][1],"phoible_sha256":phonology_sources["phoible.csv"][1],"eldamo_revision":eldamo_revision,"klingon_revision":klingon_revision,"linku_revision":linku_revision,"lojban_revision":lojban_revision,"lensisku_sha256":lensisku_source["sha256"],"ido_sources":ido_meta["source_hashes"],"revo_sources":revo_meta["source_hashes"],"slq_sources":{n:v["sha256"] for n,v in slq_manifest()["files"].items()},"volapuk_historical_sources":{n:v["sha256"] for n,v in volapuk_sources.items()},"komusan_revision":komusan_revision,"navi_revision":navi_revision,"wiki_appendix_revision":wiki_appendix_revision,"downloaded":downloaded}
 
 
 def main():
@@ -1193,7 +1197,8 @@ def setup_components(app_root):
     from . import translation_reference_ido as ido
     from . import translation_reference_volapuk_history as volapuk
     from . import translation_reference_revo as revo
-    starter=starter and revo.ready(root) and volapuk.ready(root) and ido.ready(root) and lensisku.ready(root) and linku.ready(root) and lojban.ready(root) and komusan.ready(root) and navi.ready(root) and appendix.ready()
+    from . import translation_reference_slq as slq
+    starter=starter and slq.ready(root) and revo.ready(root) and volapuk.ready(root) and ido.ready(root) and lensisku.ready(root) and linku.ready(root) and lojban.ready(root) and komusan.ready(root) and navi.ready(root) and appendix.ready()
     from . import translation_reference_classical as classical
     starter=starter and classical.ready(root)
     from . import translation_reference_thai_runtime as thai_runtime

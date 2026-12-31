@@ -1,0 +1,147 @@
+{
+  "title": "State Library of Queensland - Aboriginal and Torres Strait Islander languages word lists",
+  "publisher": "State Library of Queensland",
+  "source": "https://www.data.qld.gov.au/dataset/3fa7a159-f280-48f9-9a83-9209f73942ef",
+  "license": "CC-BY-4.0",
+  "license_url": "https://creativecommons.org/licenses/by/4.0/",
+  "files": {
+    "explanatory.docx": {
+      "url": "https://www.data.qld.gov.au/dataset/3fa7a159-f280-48f9-9a83-9209f73942ef/resource/5c0d6488-63f0-48db-afc4-610773e1ea82/download/indigenous-languages-word-lists.docx",
+      "sha256": "314bd3d76a1ff264d1735db1d97506620c41aaff0ed1deef403b761107c54c51",
+      "bytes": 73956,
+      "title": "Explanatory Information"
+    },
+    "barunggam.csv": {
+      "url": "https://www.data.qld.gov.au/dataset/3fa7a159-f280-48f9-9a83-9209f73942ef/resource/e877c83a-be8a-4475-a496-7e808fa07935/download/barunggam.csv",
+      "sha256": "9896d9da48d566a247af4a3dc7fad3feeddd9b3478885bb92c96243697b3df81",
+      "bytes": 503,
+      "title": "Barunggam word list"
+    },
+    "bris-animal-words.csv": {
+      "url": "https://www.data.qld.gov.au/dataset/3fa7a159-f280-48f9-9a83-9209f73942ef/resource/ebd00c34-d5d1-4266-8f6b-d9424104a307/download/bris-animal-words.csv",
+      "sha256": "fd3500113651bde2f5c1d0ce08faf0a0e59e00d710d2c77a9685a5f8abd1c9c8",
+      "bytes": 688,
+      "title": "Brisbane animal words"
+    },
+    "butchulla.csv": {
+      "url": "https://www.data.qld.gov.au/dataset/3fa7a159-f280-48f9-9a83-9209f73942ef/resource/fa54f4c9-fd64-44fd-8658-cde7dc00526c/download/butchulla.csv",
+      "sha256": "5ade35cba9289e4b9e4a312452dc9bb21eec03f44451c2579cf01cf5316e9e9b",
+      "bytes": 400,
+      "title": "Butchulla word list"
+    },
+    "dharumbal.csv": {
+      "url": "https://www.data.qld.gov.au/dataset/3fa7a159-f280-48f9-9a83-9209f73942ef/resource/432f2b9c-0aa5-4ff7-a9b6-41356e9299c8/download/dharumbal.csv",
+      "sha256": "d29eb85eabbadec2944b418028be227cfc8568570a37975986649fb8be7f52a7",
+      "bytes": 567,
+      "title": "Dharumbal word list"
+    },
+    "duungidjawu.csv": {
+      "url": "https://www.data.qld.gov.au/dataset/3fa7a159-f280-48f9-9a83-9209f73942ef/resource/d8dbfc7f-0722-47bf-bc4f-fac39680c929/download/duungidjawu.csv",
+      "sha256": "d48f436ea85162114fd621503a653bf94064a803bd336220ef019bc3418a8067",
+      "bytes": 557,
+      "title": "Duungidjawu word list"
+    },
+    "gooreng.csv": {
+      "url": "https://www.data.qld.gov.au/dataset/3fa7a159-f280-48f9-9a83-9209f73942ef/resource/85475681-b259-4539-9bae-c45c5f3f2498/download/gooreng.csv",
+      "sha256": "efb34a684cc034bc01ca78934155984128c438fbc71de03c74c744e93b1b2b90",
+      "bytes": 424,
+      "title": "Gooreng word list"
+    },
+    "gunggari.csv": {
+      "url": "https://www.data.qld.gov.au/dataset/3fa7a159-f280-48f9-9a83-9209f73942ef/resource/72d801b2-5d34-450c-81b6-e5ff137b94ac/download/gunggari.csv",
+      "sha256": "0c6f9b83416ab3c7a475e647220b2efd7cb4e7595bad479d5856d145ac3073d4",
+      "bytes": 390,
+      "title": "Gunggari word list"
+    },
+    "kala-kawaw-ya.csv": {
+      "url": "https://www.data.qld.gov.au/dataset/3fa7a159-f280-48f9-9a83-9209f73942ef/resource/3562cff7-b4dc-4b62-8e55-3ade0df2e77b/download/kala-kawaw-ya.csv",
+      "sha256": "86bc2237e3a12c98bd79b360c04043dc396a480ae860620621f1e6e60da3444a",
+      "bytes": 672,
+      "title": "Kala-kawaw-ya word list"
+    },
+    "kuku-yalanji.csv": {
+      "url": "https://www.data.qld.gov.au/dataset/3fa7a159-f280-48f9-9a83-9209f73942ef/resource/905f7772-bd26-407c-b121-13de0b5d0f4c/download/kuku-yalanji.csv",
+      "sha256": "7ac69c4de227caf3882c5fd4acbaeb6fc102c48a74111b3fddc41e7d911ba01f",
+      "bytes": 437,
+      "title": "Kuku-yalanji word list"
+    },
+    "nggerikudi.csv": {
+      "url": "https://www.data.qld.gov.au/dataset/3fa7a159-f280-48f9-9a83-9209f73942ef/resource/d9af272c-bd11-4b37-8454-08cb4c021496/download/nggerikudi.csv",
+      "sha256": "4498b29f935839ed67d32bb22cddd1d5607a5d0096ff9077a23667caaac0dc42",
+      "bytes": 297,
+      "title": "Nggerikudi word list"
+    },
+    "nggerrikwidhi.csv": {
+      "url": "https://www.data.qld.gov.au/dataset/3fa7a159-f280-48f9-9a83-9209f73942ef/resource/4fcc2738-5a02-4e40-b5ba-2ac72bf62cee/download/nggerrikwidhi.csv",
+      "sha256": "4498b29f935839ed67d32bb22cddd1d5607a5d0096ff9077a23667caaac0dc42",
+      "bytes": 297,
+      "title": "Nggerrikwidhi word list"
+    },
+    "numbers.csv": {
+      "url": "https://www.data.qld.gov.au/dataset/3fa7a159-f280-48f9-9a83-9209f73942ef/resource/217d9fe6-9910-44a5-8cb9-37243255ee97/download/numbers.csv",
+      "sha256": "1c528dcc723397acf3567250b48609c097f10a516029d5d51eb73144845b0228",
+      "bytes": 5881,
+      "title": "Number word list"
+    },
+    "say-gday.csv": {
+      "url": "https://www.data.qld.gov.au/dataset/3fa7a159-f280-48f9-9a83-9209f73942ef/resource/ae171c9c-68b6-4bc1-8c43-9281607af670/download/say-gday.csv",
+      "sha256": "338f439357fd6e6b9bed76d423a2e6182ce71ead1cf4e5bef9df42c8ec326c44",
+      "bytes": 6283,
+      "title": "Say g'day word list"
+    },
+    "tsi-words.csv": {
+      "url": "https://www.data.qld.gov.au/dataset/3fa7a159-f280-48f9-9a83-9209f73942ef/resource/9229d441-bdcc-40a9-8ad9-d287b2d679c4/download/tsi-words.csv",
+      "sha256": "ae6e44b2f3632eb635beae157a0e2e0799cefcaa6e6232fb001e93e41926900e",
+      "bytes": 1292,
+      "title": "Torres strait islander word list"
+    },
+    "turubal.csv": {
+      "url": "https://www.data.qld.gov.au/dataset/3fa7a159-f280-48f9-9a83-9209f73942ef/resource/ff14a9b2-8814-437e-b020-ff31293efbe2/download/turubal.csv",
+      "sha256": "a2c9f3390f87c9ea7d0004126a771afa4181c50a873f6725d7ff033ec0ed1583",
+      "bytes": 429,
+      "title": "Turubal word list"
+    },
+    "wakka-wakka.csv": {
+      "url": "https://www.data.qld.gov.au/dataset/3fa7a159-f280-48f9-9a83-9209f73942ef/resource/71b07111-fe1c-4a7c-943b-4c6b3eb13d51/download/wakka-wakka.csv",
+      "sha256": "a4cb33502a509c7396f2545fa33e2bb6c572dbf493782b631e8342832f0e5864",
+      "bytes": 817,
+      "title": "Wakka-wakka word list"
+    },
+    "warrgamay.csv": {
+      "url": "https://www.data.qld.gov.au/dataset/3fa7a159-f280-48f9-9a83-9209f73942ef/resource/8009f348-63a3-4f92-bd6f-7e9ce9a72d29/download/warrgamay.csv",
+      "sha256": "e46a584a619170ace035b31dcf926099661561f72068ea01dd17a17d9ca3f423",
+      "bytes": 520,
+      "title": "Warrgamay word list"
+    },
+    "yugambeh.csv": {
+      "url": "https://www.data.qld.gov.au/dataset/3fa7a159-f280-48f9-9a83-9209f73942ef/resource/c96758b2-3852-492c-aced-24d20b0f83d0/download/yugambeh.csv",
+      "sha256": "8e74b60b271933dfbfe273ec8291f1d011fa2aa42b4936e9c0a826afc99124aa",
+      "bytes": 811,
+      "title": "Yugambeh word list"
+    },
+    "yugarabul.csv": {
+      "url": "https://www.data.qld.gov.au/dataset/3fa7a159-f280-48f9-9a83-9209f73942ef/resource/4529e33d-1828-4500-943c-5906a55871d7/download/yugarabul.csv",
+      "sha256": "ab3c5fce1b14b7e383f52cfa51197ff8df07ddca604c79abffa17c2ebe43857e",
+      "bytes": 439,
+      "title": "Yugarabul word list"
+    },
+    "yuggera.csv": {
+      "url": "https://www.data.qld.gov.au/dataset/3fa7a159-f280-48f9-9a83-9209f73942ef/resource/9471608f-e369-4bde-8d13-db665a7c9881/download/yuggera.csv",
+      "sha256": "9bc3799575f6c7a779f10bd7c54d915d343cff60b72b8abb9068eba091d16353",
+      "bytes": 425,
+      "title": "Yuggera word list"
+    },
+    "yuwaalaraay.csv": {
+      "url": "https://www.data.qld.gov.au/dataset/3fa7a159-f280-48f9-9a83-9209f73942ef/resource/7e71584a-61e0-4e5a-9ee7-636dc98f003e/download/yuwaalaraay.csv",
+      "sha256": "1ce80860e27bf9ccb146aca0c0e0e3102c254a2168da488b80f80b1b3f497961",
+      "bytes": 863,
+      "title": "Yuwaalaraay word list"
+    },
+    "yuwibara.csv": {
+      "url": "https://www.data.qld.gov.au/dataset/3fa7a159-f280-48f9-9a83-9209f73942ef/resource/ff8462a3-76b2-4ab9-b33f-efb0319a14a5/download/yuwibara.csv",
+      "sha256": "fd00a5c72510a28ace82caed885a0a5144e29c6f0c7e709803ef0a5c92a2d291",
+      "bytes": 420,
+      "title": "Yuwibara word list"
+    }
+  }
+}

@@ -770,6 +770,14 @@
       {
         "pattern": "\\b(?:ni|u|a|tu|m|wa)(?:li|ta)(?:i|ki|vi)rudisha\\b",
         "cue": "Swahili finite verb concord: -li- denotes past and -ta- future; i-/ki- are singular and vi- plural object markers. With rudisha, preserve the specific returned object and the actual tense. Past-narrative kesho yake denotes the following day; avoid substituting an indefinite thing or future promise. Grammar source: University of Georgia Kiswahili and University of Kansas Kiswahili grammar lessons."
+      },
+      {
+        "pattern": "\\b(?:ni|u|a|tu|m|wa)(?:li|ta)(?:ki|vi|li|i|zi|ya|u)(?:peleka|leta|funga|fungua)\\b",
+        "cue": "Swahili finite transitive verbs include tense and object concord. -li- is simple past, -ta- future. Retain an object of take/send/bring/close/open; do not substitute mere actor movement or invent past-perfect chronology. Sources: UGA Kiswahili unit 2 grammar; TUKI peleka, leta, funga, fungua."
+      },
+      {
+        "pattern": "\\bsokoni\\b",
+        "cue": "TUKI soko means market or marketplace; locative -ni marks place, not an unrelated street. A motion verb determines whether the market is origin or destination. Check the linked object and direction."
       }
     ],
     "ka": [
@@ -946,6 +954,14 @@
       {
         "pattern": "\\b(?:siya|niya)\\b",
         "cue": "If identification remains between Cebuano and Hiligaynon, both have neutral third-person pronouns and personal-name markers si/ni. Use that shared grammatical constraint without assuming all Cebuano vocabulary applies. Motus, Hiligaynon Dictionary (1971), pronoun table; Wolff (1972)."
+      },
+      {
+        "pattern": "\\b(?:sa|karong|matag)\\s+hapon\\b",
+        "cue": "Cebuano hapon denotes afternoon or late day; retain it independently of a relative day (e.g. ugma). Source: University of Hawaii Press Cebuano for Beginners glossary, Wolff (1972)."
+      },
+      {
+        "pattern": "\\b(?:usa|duha|tulo|upat|lima|unom|pito|walo|siyam|napulo)\\s+ka\\s+hab[ou]l\\b",
+        "cue": "Cebuano counted habol/habul means blanket or bedding covering, not a bag. Preserve the noun and its quantity together; do not conflate the weaving verb with this noun. Sources: University of Hawaii Press Cebuano for Beginners glossary; Wolff habul."
       }
     ]
   },
@@ -1230,7 +1246,8 @@
       "Preserve explicit dayparts, relative time and transitive plural object agreement across clauses. Third-person concord does not imply natural gender; use neutral reference unless the context specifies sex.",
       "In a simple named-agent Swahili passage, an overt wake possessive is neutral in English. A bare human-role noun following kutoka kwa does not explicitly specify a possessive or the actor’s gender; use a neutral role phrase and preserve the same subject in a following third-person return clause. Keep explicit sex cues and other grammatical relationships unchanged; do not infer them from names.",
       "Resolve neutral third-person possessive concord wake or yake from the source noun class rather than guessing sex. A specific object marker in a finite transitive return verb is not something unspecified; preserve its referent, past/future tense and relative date. Compare aligned clauses independently; never resolve disagreement by general-model vote.",
-      "Explicit Swahili morning/evening adjuncts belong in their corresponding English sentence, even if another sentence contains a time. A bare daypart before a named actor and finite verb is a temporal adjunct. Preserve it without inventing a clock, date, or actor; compare aligned sentences, not whole-passage keyword coverage."
+      "Explicit Swahili morning/evening adjuncts belong in their corresponding English sentence, even if another sentence contains a time. A bare daypart before a named actor and finite verb is a temporal adjunct. Preserve it without inventing a clock, date, or actor; compare aligned sentences, not whole-passage keyword coverage.",
+      "For transitive finite verb chains, preserve tense, object concord and direction in each aligned clause. Simple past should not invent an earlier event; preserve locative nouns even when the model proposes a different destination."
     ],
     "target.georgian": [
       "Check weekdays individually and preserve corrections and negative contrasts. A different day of the week is not equivalent even if an independent reverse looks fluent. Reject malformed target output.",
@@ -1269,7 +1286,8 @@
       "When an offline language identifier splits confidence across related Philippine languages, retain the plausible language hypotheses and use the target-only multilingual specialist plus any suitable dedicated specialist. Do not call the receptionist an independent translator or accept verbatim source as translation. Ask for source-language confirmation if the candidates remain unresolved.",
       "Preserve the whole morning rather than guessing dawn; inspect actual source time modifiers.",
       "For a Cebuano/Hiligaynon ambiguous language identification, use only independently attested shared pronoun grammar; preserve source language uncertainty and avoid inferring sex from a name.",
-      "When Cebuano contrasts an affirmative destination with dili sa, preserve the excluded destination as a negative alternative rather than adding a second affirmative location. Check polarity and the destination in the same clause; retain future or prospective action where marked."
+      "When Cebuano contrasts an affirmative destination with dili sa, preserve the excluded destination as a negative alternative rather than adding a second affirmative location. Check polarity and the destination in the same clause; retain future or prospective action where marked.",
+      "Treat relative day and daypart as separate facts, and preserve specific numbered noun identity; compare independent specialists against source-bound grammar and dictionary rather than relying on the fluent draft."
     ],
     "modern.eo-english": [
       "Use the full Reta Vortaro senses and grammatical arguments to distinguish lending to from borrowing from; an English before-weekday deadline is stricter than by the weekday. If one specialist crashes, do not accept a contradicted fallback as accurate."

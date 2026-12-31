@@ -306,6 +306,15 @@ def lexical_conflicts(source,target,language,receipt,*,context=None):
                         hits.append(f'Cebuano explicit counted object requires {value}; preserve number.')
                 if find(r'\bang\s+usa\b',source) and not find(r'\b(?:one|1|one of them|one of those)\b',target):
                     hits.append('Cebuano ang usa denotes the one/one of a set; preserve that reference.')
+                # University of Hawaii Press, Cebuano for Beginners,
+                # hapon (afternoon), habol (blanket); Wolff: habul also
+                # covers bedding/coverings. Restrict the noun to counted
+                # objects and do not infer a specific sense for the verb.
+                if find(r'\b(?:sa|karong|matag)\s+hapon\b',source) and not find(r'\b(?:afternoon|evening)\b',target):
+                    hits.append('Cebuano hapon specifies afternoon or late day; preserve this daypart as well as any relative day.')
+                if find(r'\b(?:usa|duha|tulo|upat|lima|unom|pito|walo|siyam|napulo)\s+ka\s+hab[ou]l\b',source):
+                    if not find(r'\b(?:blankets?|sheets?|bedcovers?|bedspreads?|bedding|covers?)\b',target):
+                        hits.append('Cebuano counted habol/habul denotes a blanket or bedding covering, not a generic bag or an omitted object.')
                 # Wolff relative day vocabulary, not a tense guess. Permit
                 # idiomatic equivalents; require the explicit time cue.
                 for cue,equivalent,note in (
@@ -470,6 +479,32 @@ def lexical_conflicts(source,target,language,receipt,*,context=None):
                         hits.append(f'Swahili {phrase} specifies a daypart; its meaning must be retained.')
                 if find(r'\basubuhi\s+iliyofuata\b',source) and not find(r'\b(?:next|following)\s+morning\b|\bmorning\s+after\b',target):
                     hits.append('Swahili asubuhi iliyofuata is the following morning; retain the temporal relationship.')
+                # TUKI -peleka (send/take), -leta (bring), -funga
+                # (close/shut/fasten); UGA unit 2: -li- is simple past.
+                # Check explicit transitive object concord in an aligned
+                # sentence, not a motion verb elsewhere in the passage.
+                for st,dt in units:
+                    for root,action in (
+                        ('peleka',r'took|taken|take|sent|send|carried|carry|brought|bring|delivered|deliver|transported'),
+                        ('leta',r'brought|bring|carried|carry|delivered|deliver'),
+                        ('funga',r'closed|close|shut|fastened|fasten|tied|tie|locked|lock|sealed|seal'),
+                        ('fungua',r'opened|open|unlocked|unlock|unfastened|unfasten|untied|untie'),
+                    ):
+                        match=find(r'\b(?:ni|u|a|tu|m|wa)(li|na|ta|me|ka)(ki|vi|li|i|zi|ya|u)'+root+r'\b',st)
+                        if not match:continue
+                        if not find(r'\b(?:'+action+r')\b',dt):
+                            hits.append(f'Swahili transitive {root} with object concord requires the corresponding action, not an intransitive or unrelated substitute.')
+                        elif root in {'peleka','leta'} and not find(r'\b(?:'+action+r')\s+(?:it|them|this|that|these|those|(?:a|an|the|my|your|his|her|their|our)\s+[^.!?;]{1,45})\b',dt):
+                            hits.append(f'Swahili object concord in {root} identifies a transported object; retain it, not just the actor moving.')
+                        if match[1].lower()=='li' and find(r'\b(?:will|shall)\s+(?:'+action+r')\b',dt):
+                            hits.append('Swahili -li- is past tense; do not replace the event with a future action.')
+                        # A simple -li- action in a sequence should not be
+                        # represented as earlier than another preceding
+                        # action unless the source licenses that reading.
+                        if match[1].lower()=='li' and len(units)>1 and st!=units[0][0] and find(r'\bhad\s+(?:'+action+r')\b',dt) and not find(r'\b(?:tayari|awali|zamani|kabla\s+ya\s+hapo)\b',st):
+                            hits.append('Check Swahili simple past narrative chronology: an English past perfect may incorrectly place this action before the previous event.')
+                    if find(r'\bsokoni\b',st) and not find(r'\b(?:markets?|marketplaces?|bazaars?|marts?)\b',dt):
+                        hits.append('Swahili sokoni denotes at/to/from the market; preserve the location, not an unrelated street.')
                 # TUKI adhuhuri and alfajiri entries are distinct:
                 # noon/midday versus dawn. Preserve a source deadline and
                 # its time in the same sentence when alignment is available.

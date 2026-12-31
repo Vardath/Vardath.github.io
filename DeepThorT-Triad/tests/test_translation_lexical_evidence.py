@@ -832,3 +832,32 @@ class SwahiliReturnConcordEvidence(unittest.TestCase):
         draft='Tunu received a pen from her friend. She returned it in the morning.'
         self.assertEqual(edit(source,draft,'English',r),
                          'Tunu received a pen from their friend. They returned it in the morning.')
+
+class TransitiveAndCountedEvidenceTests(unittest.TestCase):
+    def test_sw_locative_and_transitive_concord_in_aligned_clauses(self):
+        sw={'source_language':'sw'}
+        # Independent regression examples, not acceptance passages.
+        src='Amina alinunua kitabu. Kesho yake alikipeleka sokoni.'
+        self.assertTrue(any('market' in i for i in lexical_conflicts(src,'Amina bought a book. The next day they took it to a street.','English',sw)))
+        self.assertTrue(any('transitive' in i for i in lexical_conflicts(src,'Amina bought a book. The next day they went to the market.','English',sw)))
+        self.assertFalse(lexical_conflicts(src,'Amina bought a book. The next day they took it to the market.','English',sw))
+        self.assertTrue(any('chronology' in i for i in lexical_conflicts('Jana alifungua dirisha. Alilifunga.','Yesterday they opened a window. They had shut it.','English',sw)))
+        self.assertFalse(lexical_conflicts('Jana alifungua dirisha. Alilifunga.','Yesterday they opened a window. They shut it.','English',sw))
+        self.assertFalse(lexical_conflicts('Walikwenda sokoni.','They went to the market.','English',sw))
+
+    def test_cebuano_daypart_and_counted_bedding(self):
+        ceb={'source_language':'ceb'}
+        src='Magdala sila og tulo ka habol sa hapon.'
+        self.assertTrue(any('daypart' in i for i in lexical_conflicts(src,'They will carry three blankets.','English',ceb)))
+        self.assertTrue(any('counted habol' in i for i in lexical_conflicts(src,'They will carry three bags in the afternoon.','English',ceb)))
+        self.assertFalse(lexical_conflicts(src,'They will carry three blankets in the afternoon.','English',ceb))
+        self.assertFalse(lexical_conflicts('Ang habol usa ka pulong.','Habol is a word.','English',ceb))
+
+    def test_independent_term_conditioning(self):
+        from deepthort_local.translation_neural import specialist_terminology
+        sw=dict(specialist_terminology('Amina alinunua kitabu. Alikipeleka sokoni.','sw','en'))
+        self.assertEqual(sw['alikipeleka'],'took it')
+        self.assertIn('market',sw['sokoni'])
+        ceb=dict(specialist_terminology('Magdala sila og tulo ka habol sa hapon.','ceb','en'))
+        self.assertIn('blanket',ceb['habol'])
+        self.assertIn('afternoon',ceb['hapon'])

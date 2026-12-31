@@ -216,6 +216,12 @@ def specialist_terminology(source,src,dst):
             terms.append(('igsoon','sibling'))
         if re.search(r'\bbuntag\b',source,re.I):
             terms.append(('buntag','morning'))
+        # Ordinary nouns and explicit temporal adjuncts in Cebuano for
+        # Beginners (University of Hawaii Press, glossary); Wolff habul.
+        if re.search(r'\b(?:sa|karong|matag)\s+hapon\b',source,re.I):
+            terms.append(('hapon','afternoon / late day'))
+        for m in re.finditer(r'\b(?:usa|duha|tulo|upat|lima|unom|pito|walo|siyam|napulo)\s+ka\s+(hab[ou]l)\b',source,re.I):
+            terms.append((m[1].casefold(),'blanket / bedding covering'))
         return tuple(dict.fromkeys(terms))
     if src=='sw':
         # University of Dar es Salaam TUKI 2000, ufunguo entry, plural funguo.
@@ -240,7 +246,7 @@ def specialist_terminology(source,src,dst):
                          ('kabatini','cupboard'),
                          ('mezani','table'),
                          ('jikoni','kitchen'),
-                         ('shuleni','school'))
+                         ('shuleni','school'),('sokoni','market / marketplace'))
                      if re.search(r'\b'+word+r'\b',source,re.I)]
         for word,gloss in (('jioni','evening / dusk'),('asubuhi','morning'),('adhuhuri','noon / midday'),('alfajiri','dawn')):
             if re.search(r'\b'+word+r'\b',source,re.I) and not re.search(r'\bjana\s+'+word+r'\b',source,re.I):
@@ -264,6 +270,16 @@ def specialist_terminology(source,src,dst):
             verb='returned' if tense.lower()=='li' else 'will return' if tense.lower()=='ta' else 'return'
             obj=' it' if object_code and object_code.lower() in {'i','ki'} else ' them' if object_code and object_code.lower() in {'vi','zi'} else ''
             terms.append((m[0].casefold(),verb+obj))
+        # Finite transitive verb roots with explicit object agreement.
+        # The object marker is lexical grammar, not an invented noun.
+        roots={'peleka':('took','take'),'leta':('brought','bring'),
+               'funga':('closed','close'),'fungua':('opened','open')}
+        for m in re.finditer(r'\b(?:ni|u|a|tu|m|wa)(li|ta)(ki|vi|li|i|zi|ya|u)(peleka|leta|funga|fungua)\b',source,re.I):
+            tense,object_code,root=(x.lower() for x in m.groups())
+            past,base=roots[root]
+            # Class ya can indicate plural or mass, avoid guessing.
+            object_gloss=' them' if object_code in {'vi','zi'} else ' it' if object_code in {'ki','li','i','u'} else ''
+            terms.append((m[0].casefold(),(past if tense=='li' else 'will '+base)+object_gloss))
         if re.search(r'\bkesho\s+yake\b',source,re.I):
             terms.append(('kesho yake','the next day'))
         for word,gloss in (('mwavuli','umbrella'),('miavuli','umbrellas')):

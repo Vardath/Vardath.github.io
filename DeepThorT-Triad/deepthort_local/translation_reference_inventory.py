@@ -34,6 +34,8 @@ def coverage(root=ROOT):
     from .translation_reference_db import coverage as lexical_coverage
     result={'schema':1,'warning':'Counts overlap; identifiers are source-specific; installed coverage is not translation accuracy.'}
     result['lexical_packs']=lexical_coverage(root)
+    from . import translation_reference_slq as slq
+    result['slq_wordlists']=slq.coverage(root)
     from . import translation_reference_panlex as panlex
     result['panlex']=panlex.coverage(root)
     result['glottolog_catalogue']=_query(glotto._open,(root,),'SELECT iso,id,name,level FROM language ORDER BY level,id',('iso','glottocode','name','level'))
