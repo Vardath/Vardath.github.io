@@ -1,0 +1,67 @@
+name: Cobble isolated African specialist research diagnostic
+on:
+  workflow_dispatch:
+  push:
+    branches: [cobble-fresh-windows]
+    paths: [.github/workflows/cobble-afrislm-research.yml, .github/ci/afrislm-research/**]
+permissions:
+  contents: read
+  actions: read
+jobs:
+  isolated-research:
+    runs-on: windows-2022
+    timeout-minutes: 90
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+    - uses: actions/checkout@v4
+      with:
+        persist-credentials: false
+        sparse-checkout: .github/ci/afrislm-research
+    - uses: actions/download-artifact@v4
+      with:
+        name: Cobble-original-test-only-exact-setup-handoff
+        path: ${{ runner.temp }}/cobble-original-setup-files
+        run-id: '52900576679'
+        github-token: ${{ github.token }}
+    - name: Verify and install exact research baseline
+      run: |
+        $ErrorActionPreference='Stop'
+        $out=Join-Path $env:RUNNER_TEMP 'cobble-original-setup-files'
+        $setup=Join-Path $out 'Cobble-Setup.exe'
+        $build=Get-Content (Join-Path $out 'Build-receipt.json') -Raw | ConvertFrom-Json
+        if ($build.source_commit -ne 'b9802d7417a0a25ff68b607f0220909b6247737d' -or $build.source_tree -ne '0bba9472215aeb915b7efbe9fa296b22b77c59dc' -or $build.setup_sha256 -ne 'd651db4312ceed1c5264a4efe4fe1c66ec0301ef37ea1a5db1069e803a46f8eb' -or $build.setup_sha256 -ne (Get-FileHash $setup -Algorithm SHA256).Hash.ToLowerInvariant()) {throw 'Exact setup identity mismatch'}
+        $target=Join-Path $env:RUNNER_TEMP 'afrislm-research-install'
+        if (Test-Path $target) {throw 'Expected empty runner'}
+        New-Item -ItemType Directory -Path $target | Out-Null
+        $install=Start-Process -FilePath $setup -ArgumentList "/VERYSILENT /SUPPRESSMSGBOXES /NORESTART /NOICONS /DIR=`"$target`"" -PassThru -Wait
+        if ($install.ExitCode -ne 0) {throw 'Install failed'}
+        "COBBLE_NATIVE_INSTALL=$target" >> $env:GITHUB_ENV
+    - name: Prepare exact locked translation runtime (without adding model to Cobble)
+      run: |
+        $ErrorActionPreference='Stop'
+        $root=$env:COBBLE_NATIVE_INSTALL
+        $python=Join-Path $root 'runtime\desktop-python\python.exe'
+        $lock=Join-Path $root 'requirements-translation-neural-win312.txt'
+        if ((Get-FileHash $lock -Algorithm SHA256).Hash.ToLowerInvariant() -ne '78270361508fc8fd0b501e049b07f4ec703b8f70041d057892f9b3b03ec5fce8') {throw 'Locked dependencies differ'}
+        & $python -m pip --isolated install --only-binary=:all: --require-hashes --no-deps --no-input --no-compile --index-url https://pypi.org/simple --target (Join-Path $root 'models\translation-specialists\neural-translation-runtime') -r $lock
+        if ($LASTEXITCODE -ne 0) {throw 'Pinned dependency provisioning failed'}
+    - name: Compare public research model on source-only synthetic cases
+      run: |
+        $ErrorActionPreference='Stop'
+        $env:PYTHONIOENCODING='utf-8'
+        $env:HF_HUB_DISABLE_IMPLICIT_TOKEN='1'
+        $env:HF_HUB_DISABLE_TELEMETRY='1'
+        $python=Join-Path $env:COBBLE_NATIVE_INSTALL 'runtime\desktop-python\python.exe'
+        $weights=Join-Path $env:RUNNER_TEMP 'afrislm-research-only'
+        $out=Join-Path $env:RUNNER_TEMP 'afrislm-research-result.json'
+        & $python -I '.github/ci/afrislm-research/candidate_probe.py' $env:COBBLE_NATIVE_INSTALL $weights $out
+        if ($LASTEXITCODE -ne 0) {throw 'Candidate research failed; no product integration'}
+    - uses: actions/upload-artifact@v4
+      if: always()
+      with:
+        name: afrislm-research-outputs
+        path: ${{ runner.temp }}/afrislm-research-result.json
+        if-no-files-found: warn
+        retention-days: 7

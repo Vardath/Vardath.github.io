@@ -1,0 +1,51 @@
+{
+  "repo": "qvac/TranslatePsy-AfriSLM-0.8B",
+  "revision": "adcdad6b1424cd66125d0f6e1d6d8964cf7ed299",
+  "license": "Apache-2.0 model card; upstream teacher and synthetic dataset CC-BY-NC, research only until rights clarified",
+  "files": {
+    "ATTRIBUTIONS.md": {
+      "size": 67159,
+      "git_blob_sha1": "21a4557856dd25d9575a5b3c1081da011c4cda56"
+    },
+    "README.md": {
+      "size": 13842,
+      "git_blob_sha1": "d2359e0deea51a2aa79249376426847defbf38f0"
+    },
+    "chat_template.jinja": {
+      "size": 7970,
+      "git_blob_sha1": "bde6aa1aa904dd0565ac8f5867d0a7df56d3d159"
+    },
+    "config.json": {
+      "size": 2475,
+      "git_blob_sha1": "4a70395620fa9243c1e9982a0c2b810e4d2e8cb9"
+    },
+    "generation_config.json": {
+      "size": 163,
+      "git_blob_sha1": "f4965c7a88d3d0fc24df4097bd8889f4d4bebc60"
+    },
+    "model.safetensors": {
+      "size": 2214590264,
+      "sha256": "203e7ecd8102ff09761636deba6158ed616aac7f6b7973ec1a6a0e2caa8b97a6"
+    },
+    "preprocessor_config.json": {
+      "size": 390,
+      "git_blob_sha1": "2ea84a437d448ff71b08df68fdd949d5cc4ebb64"
+    },
+    "processor_config.json": {
+      "size": 1191,
+      "git_blob_sha1": "33818c7f9e991ad735fd240209f4fa73e6c28c50"
+    },
+    "tokenizer.json": {
+      "size": 19989325,
+      "sha256": "06b9509352d2af50381ab2247e083b80d32d5c0aba91c272ca9ff729b6a0e523"
+    },
+    "tokenizer_config.json": {
+      "size": 1124,
+      "git_blob_sha1": "d1a20cc3a8838d08eca9de8a7b84d510d60a0524"
+    },
+    "video_preprocessor_config.json": {
+      "size": 385,
+      "git_blob_sha1": "3ba673a5ad7d4d13f54155ecd38b2a94a6dac8fe"
+    }
+  }
+}
