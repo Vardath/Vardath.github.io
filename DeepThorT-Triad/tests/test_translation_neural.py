@@ -205,10 +205,21 @@ else:
         def lookup(code,term,root,limit):
             return [art] if term=='hugas' else []
         with patch('deepthort_local.translation_reference_classical.lookup',side_effect=lookup),patch('deepthort_local.translation_reference_parallel.examples',return_value=[]):
-            rows=n.contextual_reference_candidates('Gihugas ni Lira ang sinina, pero wala niya hugasa ang habol.','ceb','en')
-            other=n.contextual_reference_candidates('Gihugas ni Lira ang sinina, pero wala niya palita ang habol.','ceb','en')
+            rows=n.contextual_reference_candidates('Gihugas ni Lira ang plato, pero wala niya hugasa ang tasa.','ceb','en')
+            other=n.contextual_reference_candidates('Gihugas ni Lira ang plato, pero wala niya palita ang tasa.','ceb','en')
         self.assertTrue(any(r[:3]==('possible-repeated-root','hugas','wash or clean') for r in rows))
         self.assertFalse(any(r[0]=='possible-repeated-root' for r in other))
+
+    def test_wolff_verb_context_preserves_competing_verb_articles(self):
+        def art(head,definition,pos,marker=''):
+            return {'entry_language':'ceb','head':head,'source':'Wolff dictionary','revision':'1972','license':'public domain','glosses':[f'Mixed Cebuano/English dictionary article: {head}{marker} {pos} {definition}']}
+        rows=[art('káwat','wire','n','2'),art('káwat','steal','v','1'),art('káwat','take without authorization','v','3')]
+        self.assertEqual(n._wolff_root_verb_articles(rows),rows[1:])
+        self.assertEqual(n._wolff_root_verb_articles(rows[:1]),[])
+        # Missing POS is preserved as explicitly uncertain evidence, not
+        # reclassified as a verb. Explicit nouns still cannot override it.
+        unknown=art('kuha','get','unknown')
+        self.assertEqual(n._wolff_root_verb_articles([unknown,rows[0]]),[unknown])
 
     def test_direct_dictionary_candidates_are_advisory_exact_and_bounded(self):
         data=lambda word,translations,**kw: {'possible_senses':[{'forms':[word],'translations':translations}], 'source_pair':'afr-eng','revision':'0.2.2','source':'pinned','license':'GPL','reversed_evidence':False,**kw}
@@ -268,6 +279,23 @@ else:
             self.assertEqual(n.checked('hymt3',receipt,'English',source),receipt)
             with self.assertRaises(ValueError):
                 n.checked('hymt3',dict(receipt,initial_memory_sha256='bad'),'English',source)
+
+    def test_swahili_morphology_reaches_specialist_and_bound_receipt(self):
+        import types,sys
+        from contextlib import nullcontext
+        source='Tulisoma jana.'
+        candidates=(('attested-morphology','Tulisoma','soma (V;PST;1;PL)',('pinned',),('rev',),('CC BY-SA',)),)
+        fake_torch=types.SimpleNamespace(inference_mode=nullcontext,bfloat16=object())
+        model=Mock();model.eval.return_value=model
+        fake_transformers=types.SimpleNamespace(AutoTokenizer=Mock(),AutoModelForCausalLM=Mock())
+        fake_transformers.AutoModelForCausalLM.from_pretrained.return_value=model
+        with patch.dict(sys.modules,{'torch':fake_torch,'transformers':fake_transformers}), patch.object(n,'available',return_value='sw'),patch.object(n,'verify',return_value='local'),patch.object(n,'_runtime'),patch.object(n.broad,'contextual_source_evidence',return_value=(('sw',),None)),patch.object(n,'contextual_reference_candidates',return_value=candidates),patch.object(n,'_infer_hymt',side_effect=['We read yesterday.',source]) as infer:
+            receipt=n.translate_local('.', 'hymt3','English',source)
+            self.assertEqual(n.checked('hymt3',receipt,'English',source),receipt)
+            self.assertEqual(receipt['contextual_candidates_sha256'],n.dictionary_identity(candidates))
+            with self.assertRaises(ValueError):n.checked('hymt3',dict(receipt,contextual_candidates_sha256='wrong'),'English',source)
+        self.assertEqual(infer.call_args_list[0].kwargs['contextual'],candidates)
+        self.assertEqual(infer.call_args_list[1].kwargs,{})
 
     def test_parallel_example_evidence_reaches_forward_native_specialist(self):
         import types,sys

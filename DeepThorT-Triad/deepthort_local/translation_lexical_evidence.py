@@ -76,6 +76,21 @@ def _esperanto_issues(source,target):
             result.append('Esperanto antaŭ plus weekday specifies strictly before that day; by/until/on may include the day.')
     return result
 
+# Standard Kiswahili human third-person subject concord a- followed by
+# indicative tense/aspect. This is a narrow discourse cue, not a full
+# morphological parser: require an established named actor and an aligned
+# second sentence beginning with a finite predicate (optionally a daypart).
+# No particular lexical root is needed to establish gender neutrality.
+_SW_GENDER_EXPLICIT=r'\b(?:baba|mama|kaka|dada|mume|mke|mwanamume|mwanaume|mwanamke|wanaume|wanawake|mvulana|msichana|wavulana|wasichana|bwana|bi|mabinti|binti|kijana wa kiume|kijana wa kike|wa kiume|wa kike)\b'
+_SW_CONTINUATION=r'^\s*(?:(?:leo|jana|kesho|asubuhi|jioni|mchana|baadaye|kisha)\s*,?\s+)?a(?:li|na|ta|me|ka)[a-z]{3,}\b'
+def _swahili_named_continuation(source,context=None):
+    if re.search(r'[“”«»"`]|\b(?:neno|maneno|nukuu|maana|tafsiri)\b',source+' '+(context or ''),re.I):return False
+    if re.search(_SW_GENDER_EXPLICIT,source+' '+(context or ''),re.I):return False
+    units=re.split(r'[.!?]\s+',source.strip(),maxsplit=1)
+    if len(units)!=2 or re.search(r'[.!?]\s+\S',units[1]):return False
+    names=re.findall(r'(?<!\w)([A-Z][^\W\d_]+)\s+a(?:li|na|ta|me|ka)[a-z]{3,}\b',units[0])
+    return len(names)==1 and bool(re.match(_SW_CONTINUATION,units[1],re.I))
+
 # TUKI (University of Dar es Salaam, 2000) entries kijiko, kikombe,
 # bakuli and osha (wash), plus KU Kiswahili number concord. Contextual
 # utensil meanings only: kikombe can also be a trophy.
@@ -567,6 +582,10 @@ def lexical_conflicts(source,target,language,receipt,*,context=None):
                 contradiction(r'\b(?:wake|yake|chake|vyake|zake|lake|yeye|a(?:li|na|ta|me|ka)(?:vi|ki|li|i|zi|ya|u)?(?:rudisha|peleka|leta|funga|fungua|soma|andika))\b',r'\b(?:he|she|him|her|his|hers)\b',
                               'Swahili third-person concord does not establish natural sex; retain source-neutral reference',
                               except_source=r'\b(?:baba|mama|kaka|dada|mume|mke|mwanamume|mwanamke|mvulana|msichana|bwana|bi)\b')
+                if _swahili_named_continuation(source,context):
+                    target_units=re.split(r'[.!?]\s+',target.strip(),maxsplit=1)
+                    if len(target_units)==2 and find(r'\b(?:he|she|him|her|his|hers|himself|herself)\b',target_units[1]):
+                        hits.append('Swahili named-agent continuation has third-person concord that does not establish natural sex; retain source-neutral reference.')
                 loan=r'\b(?:ni|u|a|tu|m|wa)(?:li|na|ta|me|ka)azima\b[^.!?;]{1,90}\bkutoka\s+kwa\b'
                 if find(loan,source) and not find(r'\b(?:borrow\w*|took\s+[^.!?]{1,50}\bon loan|obtain\w*\s+[^.!?]{1,50}\bon loan)\b',target):
                     hits.append('Swahili azima with explicit kutoka kwa denotes borrowing from a source; preserve the temporary loan and direction.')
@@ -923,7 +942,7 @@ def source_licensed_gender_postedit(source,draft,language,receipt,*,context=None
         # third-person concord; don't infer a referent from an ambiguous name.
         names=re.findall(r'(?<!\w)([A-Z][^\W\d_]+)\s+a(?:li|na|ta|me|ka)\w+\b',first)
         if len(names)!=1 or not re.search(r'(?<!\w)'+re.escape(names[0])+r'\b',opening):return draft
-        if not re.match(r'^\s*(?:(?:leo|jana|kesho|asubuhi|jioni|mchana|baadaye|kisha)\s*,?\s+)?a(?:li|na|ta|me|ka)(?:vi|ki|li|i|zi|ya|u)?(?:rudisha|peleka|leta|funga|fungua|soma|andika)\b',second,re.I):return draft
+        if not _swahili_named_continuation(source,context):return draft
         # An overt neutral class-1/2 possessive identifies the role
         # relative to the actor; a bare human-role noun after kutoka kwa
         # does not explicitly state possession. Don't gender the actor.

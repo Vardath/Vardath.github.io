@@ -936,3 +936,22 @@ class RepeatedActionAndNeutralConcordEvidence(unittest.TestCase):
         self.assertEqual(source_licensed_comparison_postedit(source,gendered,'English',receipt),good)
         explicit='Jana mama Neema alisoma ripoti. Kesho ataiandika.'
         self.assertEqual(source_licensed_comparison_postedit(explicit,gendered,'English',receipt),gendered)
+
+    def test_swahili_neutrality_not_limited_to_specific_verb_roots(self):
+        from deepthort_local.translation_lexical_evidence import source_licensed_comparison_postedit
+        receipt={'source_language':'sw'}
+        for source,draft,good in (
+            ('Mosi alipokea barua. Kisha aliisoma.', 'Mosi received a letter. Then he read it.', 'Mosi received a letter. Then they read it.'),
+            ('Amani alinunua kalamu. Baadaye aliiuza.', 'Amani bought a pen. Later she sold it.', 'Amani bought a pen. Later they sold it.'),
+            ('Pendo alibeba kikapu. Kisha alikiweka mezani.', 'Pendo carried a basket. Then she put it on the table.', 'Pendo carried a basket. Then they put it on the table.'),
+        ):
+            with self.subTest(source=source):
+                self.assertTrue(any('natural sex' in x for x in lexical_conflicts(source,draft,'English',receipt)))
+                self.assertEqual(source_licensed_comparison_postedit(source,draft,'English',receipt),good)
+                self.assertFalse(any('natural sex' in x for x in lexical_conflicts(source,good,'English',receipt)))
+                self.assertEqual(source_licensed_comparison_postedit(source,draft,'English',receipt,context='Pendo ni mwanamke.'),draft)
+        # A distinct named subject in the second sentence is not a
+        # continuation: no forced gender edit for that pattern.
+        source='Amani alinunua kalamu. Baadaye Mosi aliiuza.'
+        draft='Amani bought a pen. Later Mosi sold it.'
+        self.assertEqual(source_licensed_comparison_postedit(source,draft,'English',receipt),draft)

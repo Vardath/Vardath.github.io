@@ -416,6 +416,33 @@ def initial_memory_candidates(source,src,dst,*,source_confirmed=True):
     return general+tuple(rows[-2:])
 
 
+def _wolff_root_verb_articles(articles):
+    """Select only explicit verb headwords; preserve actual competing senses.
+
+    Accent-insensitive source lookup may return unrelated homonyms. In a
+    confirmed finite-verb context an explicitly marked noun/adjective alone
+    is not useful translation evidence. If a dictionary article has no
+    reliable POS marker, do not invent one or discard other unknown senses.
+    """
+    confirmed=[]
+    unknown=[]
+    for article in articles:
+        if article.get('entry_language')!='ceb' or 'Wolff' not in article.get('source',''):
+            continue
+        glosses=article.get('glosses') or ()
+        if not glosses or not isinstance(glosses[0],str):continue
+        head=article.get('head')
+        if not isinstance(head,str) or not head.strip():
+            unknown.append(article);continue
+        first=re.match(r'Mixed Cebuano/English dictionary article:\s*'+re.escape(head)+r'(?:\d+)?\s+(v|n|a|adv|adj|pron|prep|conj)\b',glosses[0],re.I)
+        if not first:unknown.append(article)
+        elif first[1].lower()=='v':confirmed.append(article)
+    # Never treat a single chosen verb article as the only possible sense:
+    # preserve available explicit verbs and unknown POS if capacity remains.
+    # Exclude articles explicitly labeled solely as another part of speech.
+    return (confirmed+unknown)[:2]
+
+
 def contextual_reference_candidates(source,src,dst,*,root=None):
     """Publishers' examples and dictionary articles, not complete translations."""
     from deepthort_local.translation_reference_db import ROOT as reference_root
@@ -423,6 +450,9 @@ def contextual_reference_candidates(source,src,dst,*,root=None):
     from deepthort_local.translation_reference_classical import lookup
     root=reference_root if root is None else root
     rows=[]
+    if src=='sw' and dst=='en':
+        from deepthort_local.translation_reference_specialist_morph import contextual_verb_evidence
+        rows.extend(contextual_verb_evidence(source,src,dst,root=root))
     if dst=='en' and src=='ceb':
         tokens=list(dict.fromkeys(re.findall(r"[^\W\d_]+(?:[-’'][^\W\d_]+)*",source,re.UNICODE)))
         # Wolff's headword index does not contain every conjugated form.
@@ -436,14 +466,12 @@ def contextual_reference_candidates(source,src,dst,*,root=None):
         # alone as a translation or assume that all senses are equivalent.
         if re.search(r'\b(?:apan|pero)\b',source,re.I) and re.search(r'\bwala\b',source,re.I):
             positive,negative=re.split(r'\b(?:apan|pero)\b',source,maxsplit=1,flags=re.I)
-            gi_forms=re.findall(r'\bgi([^\W\d_]{4,})\b',positive,re.I)
-            nonactual=re.findall(r'\bwala\s+(?:niya|siya)\s+([^\W\d_]{4,})a\b',negative,re.I)
+            gi_forms=re.findall(r'\bgi([^\W\d_]{4,})\s+ni\s+[^\W\d_]+\s+ang\b',positive,re.I)
+            nonactual=re.findall(r'\bwala\s+(?:niya|siya)\s+([^\W\d_]{4,})a\s+ang\b',negative,re.I)
             shared=list(dict.fromkeys(stem.casefold() for stem in gi_forms if any(stem.casefold()==other.casefold() for other in nonactual)))
             for stem in shared[:2]:
-                for article in lookup('ceb',stem,root,limit=3):
-                    if article.get('entry_language')!='ceb' or 'Wolff' not in article.get('source','') or not article.get('glosses'):continue
+                for article in _wolff_root_verb_articles(lookup('ceb',stem,root,limit=8)):
                     rows.append(('possible-repeated-root',stem,article['glosses'][0][:200],article['source'],article['revision'],article['license']))
-                    break
         def words(token):
             yield token
             for pre in ('naka','maka','naga','maga','nag','mag','gipa','gihi','gi','mi','mo','ma','i'):
@@ -522,7 +550,7 @@ def translate_local(base,pack,language,source,*,source_context=None):
     terms=specialist_terminology(source,src,dst) if pack=='hymt3' and len(evidence)==1 else ()
     dictionary=dictionary_candidates(source,src,dst) if pack=='hymt3' and len(evidence)==1 else ()
     parallel=parallel_candidates(source,src,dst) if pack=='hymt3' and len(evidence)==1 else ()
-    initial_context=tuple(r for r in contextual_reference_candidates(source,src,dst) if r[0] not in {"parallel","reviewed-grammar"}) if pack=="hymt3" and (src=="ceb" or dst=="mg") and len(evidence)==1 else ()
+    initial_context=tuple(r for r in contextual_reference_candidates(source,src,dst) if r[0] not in {"parallel","reviewed-grammar"}) if pack=="hymt3" and (src in {"ceb","sw"} or dst=="mg") and len(evidence)==1 else ()
     initial_memory=initial_memory_candidates(source,src,dst,source_confirmed=len(evidence)==1) if pack=='hymt3' else ()
     repair=None
     gender_normalization=None
@@ -627,7 +655,7 @@ def checked(pack,row,language,source,*,source_context=None):
         required.add('contextual_candidates_sha256')
         src=row.get('source_language')
         candidates=tuple(r for r in contextual_reference_candidates(source,src,target(pack,language)) if r[0] not in {"parallel","reviewed-grammar"})
-        if pack!='hymt3' or (src not in {'ceb','mg'} and target(pack,language)!='mg') or len(row.get('source_language_candidates') or [])!=1 or not candidates or dictionary_identity(candidates)!=row['contextual_candidates_sha256']:
+        if pack!='hymt3' or (src not in {'ceb','mg','sw'} and target(pack,language)!='mg') or len(row.get('source_language_candidates') or [])!=1 or not candidates or dictionary_identity(candidates)!=row['contextual_candidates_sha256']:
             raise ValueError('Contextual inference receipt mismatch')
     if isinstance(row,dict) and 'gender_normalization' in row:
         required.add('gender_normalization')
