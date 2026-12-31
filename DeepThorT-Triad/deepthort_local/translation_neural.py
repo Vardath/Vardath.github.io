@@ -340,7 +340,8 @@ def _infer_hymt(model,tokenizer,src,dst,text,*,terms=(),dictionary=(),parallel=(
     if review:
         prefix+='Source-language discrepancy checks to resolve independently (these are diagnostic, not a replacement translation):\n'+json.dumps(list(review),ensure_ascii=False)+'\n'
     name_note=' Keep personal names in their original spelling rather than translating them into English equivalents.' if src in ('af','sw','mg','ceb') and dst=='en' else ''
-    prompt=prefix+f'Translate the following {NAMES.get(src,src)} text into {NAMES.get(dst,dst)}. Preserve every fact, name, relationship, number, negation, and sentence meaning.{name_note} Return only the translation.\n{text}'
+    reference_note=' Preserve source-unspecified gender; repeat an established personal name or use singular they where appropriate. Do not infer sex from a name.' if src in ('ceb','mg','sw') and dst=='en' else ''
+    prompt=prefix+f'Translate the following {NAMES.get(src,src)} text into {NAMES.get(dst,dst)}. Preserve every fact, name, relationship, number, negation, and sentence meaning.{name_note}{reference_note} Return only the translation.\n{text}'
     messages=[{'role':'user','content':prompt}]
     inputs=tokenizer.apply_chat_template(messages,tokenize=True,add_generation_prompt=True,return_tensors='pt',return_dict=True)
     result=model.generate(**inputs,max_new_tokens=768,do_sample=False)

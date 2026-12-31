@@ -154,6 +154,23 @@ def lexical_conflicts(source,target,language,receipt,*,context=None):
             neg=find(r'\bhindi\s+pa\b',source)
             if neg and not find(r"\b(?:not|never|yet\s+to|no\s+[^.!?]{0,30}yet)\b|n['’]t\b",target):
                 hits.append(f'Source {neg.group()!r} requires negation or incomplete-aspect equivalent; check target')
+        elif code=='ceb':
+            # Wolff (1972), entry siya: he/she, also an inanimate
+            # demonstrative in some contexts. Do not narrow unknown human
+            # gender merely because an English pronoun or name suggests it.
+            if not find(r'[“”«»"`]|\b(?:pulong|kahulogan|hubad)\b',source):
+                contradiction(r'\b(?:siya|niya|kaniya)\b',
+                              r'\b(?:he|she|him|her|his|hers|himself|herself)\b',
+                              'Cebuano third-person pronouns do not establish natural sex; preserve the source-neutral reference or repeat an established name',
+                              except_source=r'\b(?:lalaki|babaye|babayi|amahan|inahan|tatay|nanay|bana|asawa|kuya|ate|manong|manang)\b')
+                # Wolff relative day vocabulary, not a tense guess. Permit
+                # idiomatic equivalents; require the explicit time cue.
+                for cue,equivalent,note in (
+                    (r'\bugma\b',r'\b(?:tomorrow|(?:the )?(?:next|following) day)\b','tomorrow'),
+                    (r'\bkagahapon\b',r'\b(?:yesterday|(?:the )?(?:previous|preceding) day|day before)\b','yesterday'),
+                ):
+                    if find(cue,source) and not find(equivalent,target):
+                        hits.append(f'Explicit Cebuano relative day {note!r} is missing; retain the temporal meaning.')
         elif code=='af':
             # Pinned FreeDict afr-eng 0.2.2: established occupational
             # nouns have no managerial/assistant rank on their own. Only

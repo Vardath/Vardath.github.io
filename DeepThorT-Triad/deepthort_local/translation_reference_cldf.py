@@ -11,6 +11,9 @@ from .translation_reference_db import ROOT, _safe_root, _verified, _NoRedirect, 
 
 MANIFEST=Path(__file__).with_name("translation_reference_cldf_manifest.json")
 SCHEMA=1
+AMERICAS={"hubercolumbian","crossandean","pachechibchan","lionnetyotonahua"}
+REGIONAL={"transnewguineaorg","bowernpny"} | AMERICAS
+REGIONAL_LABELS={"transnewguineaorg":"TransNewGuinea.org","bowernpny":"Bowern & Atkinson 2012","hubercolumbian":"Huber & Reed 1992","crossandean":"Blum et al. 2023","pachechibchan":"Pache 2023","lionnetyotonahua":"Lionnet 1985"}
 
 def sources():
     return json.loads(MANIFEST.read_text(encoding="utf8"))
@@ -20,7 +23,7 @@ def _dir(name,root):
     return Path(root)/"cldf-comparative"/name
 
 def _meta(name):
-    return json.dumps({"schema":SCHEMA,"source":sources()[name],**({"original_forms":1} if name in {"abvd","acd","northeuralex"} else {})},sort_keys=True)
+    return json.dumps({"schema":SCHEMA,"source":sources()[name],**({"original_forms":1} if name in ({"abvd","acd","northeuralex"} | REGIONAL) else {})},sort_keys=True)
 
 def _source_path(base,name):
     p=base/name
@@ -186,7 +189,7 @@ def build(name,root=ROOT,reserve_bytes=1024**3,progress=None):
             with _rows(base,"forms") as rows:
                 for seen,r in enumerate(rows,1):
                     if seen<=offset:continue
-                    batch.append((r["ID"],r["Language_ID"],r["Parameter_ID"],r["Form"],key(r["Form"]),key(r.get("original_script") or (r.get("Value","") if name in {"abvd","acd","northeuralex"} else "")),_blob(r)))
+                    batch.append((r["ID"],r["Language_ID"],r["Parameter_ID"],r["Form"],key(r["Form"]),key(r.get("original_script") or (r.get("Value","") if name in ({"abvd","acd","northeuralex"} | REGIONAL) else "")),_blob(r)))
                     if len(batch)>=10000:flush()
                 if batch:flush()
             if seen!=spec["counts"]["forms"]:raise ValueError("Incomplete CLDF forms")
@@ -221,7 +224,7 @@ def named_language(name,root=ROOT):
         db=_open(dataset,root)
         if db is None:continue
         with closing(db):
-            for label,iso in db.execute("SELECT DISTINCT name,iso FROM languages WHERE norm=?",(key(name),)):
+            for label,iso in db.execute("SELECT DISTINCT name,iso FROM languages WHERE norm=? AND EXISTS (SELECT 1 FROM forms WHERE language=languages.id AND forms.norm!='')",(key(name),)):
                 if isinstance(iso,str) and re.fullmatch(r'[a-z]{3}',iso):
                     matches.add((label,iso))
     if len({iso for _,iso in matches})!=1:return None
@@ -232,11 +235,12 @@ def lookup(language,term,root=ROOT,limit=8,category="form"):
     out=[];cap=max(1,min(limit,24))
     # A qualified historical source/variety lookup is available without
     # accidentally treating a historical variety ID as a modern ISO code.
-    if isinstance(language,str) and language.split(":",1)[0] in {"polyglottaafricana","abvd","acd","northeuralex"} and ":" in language:
+    qualified=isinstance(language,str) and language.split(":",1)[0] in ({"polyglottaafricana","abvd","acd","northeuralex"} | REGIONAL) and ":" in language
+    if qualified:
         dataset,language=language.split(":",1)
         ordered=(dataset,)
     else:
-        ordered=("wold","ids","northeuralex","abvd","acd","lsi","lexibank","clics","asjp","polyglottaafricana")
+        ordered=("wold","ids","northeuralex","abvd","acd","transnewguineaorg","bowernpny","hubercolumbian","crossandean","pachechibchan","lionnetyotonahua","lsi","lexibank","clics","asjp","polyglottaafricana")
     for name in ordered:
         spec=sources().get(name)
         if not spec:continue
@@ -244,7 +248,8 @@ def lookup(language,term,root=ROOT,limit=8,category="form"):
         db=_open(name,root)
         if db is None:continue
         with closing(db):
-            for ident,variety,iso,glotto in _languages(db,language):
+            varieties=db.execute("SELECT id,name,iso,glotto FROM languages WHERE id=?",(language,)).fetchall() if qualified else _languages(db,language)
+            for ident,variety,iso,glotto in varieties:
                 if category=="concept":
                     sql="SELECT f.id,f.data,c.gloss,c.cid FROM concepts c JOIN forms f ON c.id=f.concept WHERE c.norm=? AND f.language=? LIMIT ?"
                     args=(key(term),ident,source_cap-len(out))
@@ -286,6 +291,10 @@ def lookup(language,term,root=ROOT,limit=8,category="form"):
                             comparisons.append(item)
                         evidence["comparisons"]=comparisons
                         evidence["loanword_relations"]=[_unblob(b) for b, in db.execute("SELECT data FROM borrowings WHERE target=? LIMIT 8",(id,))]
+                    if name in REGIONAL:
+                        source_variety=_unblob(db.execute("SELECT data FROM languages WHERE id=?",(ident,)).fetchone()[0])
+                        evidence.update(variety_id=ident,source_variety=source_variety.get("Name"),comment=r.get("Comment",""),loan=r.get("Loan",""),cognacy=r.get("Cognacy",""),comparative_scope=("New Guinea" if name=="transnewguineaorg" else "Pama-Nyungan" if name=="bowernpny" else REGIONAL_LABELS[name])+" comparative lexical evidence; not a full dictionary; historical and reconstructed forms are not attested modern usage or verified contextual translations", reconstructed=ident.casefold().startswith("proto") or str(r.get("Form","")).startswith("*"))
+                        if "cognates" in spec["counts"]:evidence["cognate_records"]=[_unblob(b) for b, in db.execute("SELECT data FROM cognates WHERE form=? LIMIT 8",(id,))]
                     if name=="northeuralex":evidence["comparative_scope"]="NorthEuraLex 0.9 source orthography and normalized phonetics; conceptual correspondence, not verified context-specific translation."
                     if name=="asjp":evidence["transcription_system"]="ASJP; not ordinary spelling"
                     if name=="wold":
@@ -307,10 +316,10 @@ def source_question(text,root=ROOT,max_chars=4500):
     if not label:return ""
     requested=label.group(1).rstrip("?.!").strip()
     candidates=[]
-    if re.fullmatch(r"(?:acd|abvd):[A-Za-z0-9_-]+",requested):
+    if ":" in requested and requested.split(":",1)[0] in ({"acd","abvd"} | REGIONAL) and re.fullmatch(r"[A-Za-z0-9_-]+",requested.split(":",1)[1]):
         candidates=[requested]
     else:
-        for dataset in ("acd","abvd"):
+        for dataset in ("acd","abvd",*sorted(REGIONAL)):
             if dataset not in sources():continue
             db=_open(dataset,root)
             if db is None:continue
@@ -340,6 +349,11 @@ def hint(language,term,root=ROOT,category="form",max_chars=1000):
             for k in ("segments","original","source_reference","comment","glottocode","concepticon","cognacy"):
                 if not row.get(k) or k=="original" and row.get(k)==row.get("form"):row.pop(k,None)
             row["comparative_scope"]="basic vocabulary, not independently verified translation"
+        if row.get("dataset") in REGIONAL:
+            row["source"]=REGIONAL_LABELS[row["dataset"]]+"; "+row["source"].rsplit(" ",1)[-1]
+            if row.get("cognate_records"):row["cognate_records"]=[{k:r[k] for k in ("Cognateset_ID","Doubt","Source") if r.get(k)} for r in row["cognate_records"][:2]]
+            for k in ("segments","original","comment","loan","cognacy","glottocode","concepticon"):
+                if not row.get(k) or k=="original" and row.get(k)==row.get("form"):row.pop(k,None)
         if row.get("dataset")=="acd":
             row["source"]="ACD; "+row["source"].rsplit(" ",1)[-1]
             row["cognate_records"]=[{k:r[k] for k in ("Cognateset_ID","Doubt") if r.get(k)} | {"etymon":{k:v for k,v in r.get("etymon",{}).items() if k in {"Name","Description"} and len(v)<=100}} for r in row.get("cognate_records",[])[:1]]

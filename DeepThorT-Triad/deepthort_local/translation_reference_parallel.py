@@ -558,13 +558,16 @@ def _examples_from(pair,codes,source,root,limit):
         db=_open(pair,root)
         if db is None:return []
         candidates=Counter()
-        for token in q:
-            ids=db.execute("SELECT id FROM token WHERE side=? AND t=? LIMIT 2000",(side,token)).fetchall()
+        for token in sorted(q):
+            ids=db.execute("SELECT id FROM token WHERE side=? AND t=? ORDER BY id LIMIT 2000",(side,token)).fetchall()
             if len(ids)>=2000:continue
             candidates.update(n for n, in ids)
         ranked=[]
         spec=SOURCES[pair]
-        for n,count in candidates.most_common(80):
+        # A Counter's equal-count order otherwise inherits the hash-randomized
+        # set traversal of query tokens. The model subprocess and its parent
+        # must retrieve identical evidence; use a stable source-row tie break.
+        for n,count in sorted(candidates.items(),key=lambda item:(-item[1],item[0]))[:80]:
             if count<2:continue
             row=db.execute("SELECT a,b FROM example WHERE id=?",(n,)).fetchone()
             if not row:continue

@@ -132,6 +132,74 @@ class ComparativeReferenceTests(unittest.TestCase):
         self.assertEqual(c.lookup("fin","eye",self.root,category="concept")[0]["original"],"silmä")
         self.assertFalse(c.lookup("eng","silmä",self.root))
 
+    def test_transnewguinea_qualified_variety_lookup(self):
+        from shutil import copytree
+        self.spec["transnewguineaorg"]={**self.spec["wold"],
+             "citation":"https://example.org/transnewguineaorg"}
+        copytree(self.base,c._dir("transnewguineaorg",self.root))
+        # A publisher ID can also be another variety's ISO or normalized
+        # name. Qualified lookup must match only the exact source ID.
+        base=c._dir("transnewguineaorg",self.root)
+        f=base/"cldf/languages.csv"
+        with f.open("a",encoding="utf8",newline="") as out:
+            csv.writer(out).writerow(["C","A","test1234","A"])
+        f2=base/"cldf/forms.csv"
+        with f2.open("a",encoding="utf8",newline="") as out:
+            csv.writer(out).writerow(["C1","C","1","dunia","d u n i a","3","dunia","",""])
+        self.spec["transnewguineaorg"]={**self.spec["transnewguineaorg"],"counts":{**self.spec["transnewguineaorg"]["counts"],"languages":3,"forms":3},"files":dict(self.spec["transnewguineaorg"]["files"])}
+        for path in (f,f2):
+            self.spec["transnewguineaorg"]["files"]["cldf/"+path.name]={"bytes":path.stat().st_size,"sha256":hashlib.sha256(path.read_bytes()).hexdigest()}
+        c.build("transnewguineaorg",self.root,0)
+        hit=c.lookup("transnewguineaorg:A","dunia",self.root)[0]
+        self.assertEqual((hit["source_variety"],hit["variety_id"],hit["concept"]),("Swahili","A","WORLD"))
+        self.assertIn("not a full dictionary",hit["comparative_scope"])
+        self.assertEqual({h["variety_id"] for h in c.lookup("transnewguineaorg:A","dunia",self.root)},{"A"})
+        self.assertFalse(c.lookup("transnewguineaorg:B","dunia",self.root))
+        self.assertEqual(c.lookup("sw","world",self.root,category="concept")[0]["form"],"dunia")
+        self.assertIn("source_reference",c.source_question('What does "dunia" mean in transnewguineaorg:A?',self.root))
+        self.assertEqual(c.named_language("Swahili",self.root),("Swahili","swh"))
+
+    def test_bowernpny_cognates_and_qualified_forms(self):
+        self.spec["bowernpny"]={"repo":"test/repo","revision":"test","citation":"https://example.org/bowernpny","license":"CC BY 4.0","counts":{"forms":1,"languages":1,"parameters":1,"cognates":1},"files":{}}
+        self.base=c._dir("bowernpny",self.root);(self.base/"cldf").mkdir(parents=True)
+        def write(name,fields,rows):
+            f=self.base/"cldf"/(name+".csv")
+            with f.open("w",encoding="utf8",newline="") as out:
+                w=csv.writer(out);w.writerow(fields);w.writerows(rows)
+            self.spec["bowernpny"]["files"]["cldf/"+f.name]={"bytes":f.stat().st_size,"sha256":hashlib.sha256(f.read_bytes()).hexdigest()}
+        write("languages",["ID","Name","Glottocode","ISO639P3code"],[["A","Fixture Australian variety","test1234","abc"]])
+        write("parameters",["ID","Name","Concepticon_ID","Concepticon_Gloss"],[["1","hand","1277","HAND"]])
+        write("forms",["ID","Language_ID","Parameter_ID","Form","Value","Source"],[["F1","A","1","normalized-form","original-form","FixtureSource"]])
+        write("cognates",["ID","Form_ID","Cognateset_ID","Doubt"],[["C1","F1","FixtureSet","true"]])
+        self.assertEqual(c.build("bowernpny",self.root,0)["cognates"],1)
+        hit=c.lookup("bowernpny:A","original-form",self.root)[0]
+        self.assertEqual(hit["form"],"normalized-form")
+        self.assertEqual(hit["cognate_records"][0]["Doubt"],"true")
+        self.assertEqual(hit["source_reference"],"FixtureSource")
+        self.assertIn("Pama-Nyungan",hit["comparative_scope"])
+        self.assertFalse(c.lookup("bowernpny:B","original-form",self.root))
+
+    def test_american_reconstruction_keeps_original_and_source(self):
+        self.spec["lionnetyotonahua"]={**self.spec["wold"],"citation":"https://example.org/lionnetyotonahua","counts":{"forms":1,"languages":2,"parameters":1},"files":{}}
+        base=c._dir("lionnetyotonahua",self.root);(base/"cldf").mkdir(parents=True)
+        rows={"languages":(["ID","Name","Glottocode","ISO639P3code"],[["ProtoFixture","Proto Fixture","",""],["NoForms","Metadata Only","meta1234","abc"]]),
+              "parameters":(["ID","Name","Concepticon_ID","Concepticon_Gloss"],[["1","hand","1277","HAND"]]),
+              "forms":(["ID","Language_ID","Parameter_ID","Form","Value","Source"],[["F1","ProtoFixture","1","*mumu","*múmu","FixtureSource"]])}
+        for name,(columns,items) in rows.items():
+            p=base/"cldf"/(name+".csv")
+            with p.open("w",encoding="utf8",newline="") as out:
+                w=csv.writer(out);w.writerow(columns);w.writerows(items)
+            self.spec["lionnetyotonahua"]["files"]["cldf/"+p.name]={"bytes":p.stat().st_size,"sha256":hashlib.sha256(p.read_bytes()).hexdigest()}
+        c.build("lionnetyotonahua",self.root,0)
+        hit=c.lookup("lionnetyotonahua:ProtoFixture","*múmu",self.root)[0]
+        self.assertEqual(hit["form"],"*mumu")
+        self.assertEqual(hit["source_reference"],"FixtureSource")
+        self.assertTrue(hit["reconstructed"])
+        self.assertIsNone(c.named_language("Metadata Only",self.root))
+        self.assertFalse(c.lookup("lionnetyotonahua:NoForms","hand",self.root,category="concept"))
+        self.assertIn("not a full dictionary",hit["comparative_scope"])
+        self.assertIn("reconstructed",c.source_question('What does "*múmu" mean in lionnetyotonahua:ProtoFixture?',self.root))
+
     def test_acquires_exact_git_export_bytes(self):
         rel="cldf/forms.csv"; path=self.base/rel
         original=path.read_bytes(); self.assertIn(b"\r\n",original)

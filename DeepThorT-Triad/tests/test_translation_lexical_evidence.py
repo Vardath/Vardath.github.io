@@ -46,6 +46,20 @@ class LexicalEvidenceTests(unittest.TestCase):
         self.assertFalse(lexical_conflicts('Tsy nomeny ny zanany ny sakafo.', 'They did not give their child food.', 'English',mg))
         self.assertFalse(lexical_conflicts('Tsy nomeny ny zanany lahy ny sakafo.', 'He did not give his son food.', 'English',mg))
 
+    def test_cebuano_neutral_pronouns_and_explicit_relative_day(self):
+        ceb={'source_language':'ceb'}
+        self.assertTrue(lexical_conflicts('Moadto siya sa merkado ugma.',
+            'She will go to the market.', 'English', ceb))
+        self.assertFalse(lexical_conflicts('Moadto siya sa merkado ugma.',
+            'They will go to the market tomorrow.', 'English', ceb))
+        self.assertFalse(lexical_conflicts('Moadto siya sa merkado ugma.',
+            'She will go to the market tomorrow.', 'English', ceb,
+            context='Babaye siya.'))
+        self.assertTrue(lexical_conflicts('Miadto siya sa merkado kagahapon.',
+            'They went to the market today.', 'English', ceb))
+        self.assertFalse(lexical_conflicts('Miadto siya sa merkado kagahapon.',
+            'They went to the market yesterday.', 'English', ceb))
+
     def test_swahili_keys_not_functions(self):
         sw={'source_language':'sw'}
         self.assertTrue(lexical_conflicts('Aliweka funguo tatu mezani.',

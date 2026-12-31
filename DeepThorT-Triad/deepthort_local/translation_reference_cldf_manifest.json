@@ -246,6 +246,84 @@
     "repo": "lexibank/asjp",
     "revision": "012795349540ba0dabfdcf2be16f2e77622f62d6"
   },
+  "bowernpny": {
+    "citation": "Bowern, Claire, & Atkinson, Quentin (2012). Computational Phylogenetics and the Internal Structure of Pama-Nyungan: Dataset. Language. doi:10.1353/lan.2012.0081. Pinned CLDF snapshot https://github.com/lexibank/bowernpny/tree/0641c6a23e908e4a34eee834e0903e78d4781048",
+    "counts": {
+      "cognates": 44876,
+      "forms": 44876,
+      "languages": 190,
+      "parameters": 344
+    },
+    "files": {
+      "CONTRIBUTORS.md": {
+        "bytes": 274,
+        "sha256": "40d7befaf9cc5f7234ad0e0d1101f03f72c0620263d3e9082696ba06e1452453"
+      },
+      "FORMS.md": {
+        "bytes": 1714,
+        "sha256": "97245816752a5e5b4844e1b374e2c9f7aa998b84e494acb24b1f5c0d56c49e93"
+      },
+      "LICENSE": {
+        "bytes": 18652,
+        "sha256": "945fbcb37deca05bccd7c3ca0e261679f1f5373515504fdbad68f6f3cf6f49b9"
+      },
+      "README.md": {
+        "bytes": 2502,
+        "sha256": "af41005da2abe3712b452ea24adfb3f812d8d336557e9c3b07ed3393b753b416"
+      },
+      "TRANSCRIPTION.md": {
+        "bytes": 3369,
+        "sha256": "06e0c4e5e2fd6cebe5fa872ff89416251a80031b66bcf23e0e10d732c9047f6c"
+      },
+      "cldf/.gitattributes": {
+        "bytes": 19,
+        "sha256": "9ebfe081d56a414fc1008021d455e31c22068e671f88938c3c3f90fbbe80227b"
+      },
+      "cldf/.transcription-report.json": {
+        "bytes": 1881993,
+        "sha256": "33684f43ca41a484d30ed09ccbcd38d50d2925438e4e44a5128b495cab13e01f"
+      },
+      "cldf/README.md": {
+        "bytes": 6165,
+        "sha256": "dd277076a67bde739f19525b79db8bff6efc197f34fe8cb4c229a89f7442f67b"
+      },
+      "cldf/cldf-metadata.json": {
+        "bytes": 13044,
+        "sha256": "555ebf6279826fea3547feead1c5aafda7c09ca91f93dc264919ce653996510b"
+      },
+      "cldf/cognates.csv": {
+        "bytes": 4084535,
+        "sha256": "1d6b54cd0b40b8f31c96a26b1a91f820076cb6d3cfa2dfdeab4ccff2593bf352"
+      },
+      "cldf/forms.csv": {
+        "bytes": 5156781,
+        "sha256": "c8300dac939799aacb024f76f27b43e25799d534998a98d031b65295cf55d3f4"
+      },
+      "cldf/languages.csv": {
+        "bytes": 15142,
+        "sha256": "29b97acd38caa8cd87da1abf8e7de2548808ea9a5de0fc15c4de4c20700cc10b"
+      },
+      "cldf/lingpy-rcParams.json": {
+        "bytes": 7637,
+        "sha256": "7b406dc92dbc516195b311a3da2d766020a67832aacf60e7c18410782cac4db1"
+      },
+      "cldf/parameters.csv": {
+        "bytes": 10924,
+        "sha256": "98158994d84352911d15911d7ea1604450f776975cafca508e6d5504e5b48c75"
+      },
+      "cldf/requirements.txt": {
+        "bytes": 898,
+        "sha256": "92680ddeb5ab0ba6dc9f52cd90004016562bb181e89cf4f78a0579fc35eb6204"
+      },
+      "cldf/sources.bib": {
+        "bytes": 1332,
+        "sha256": "06c2544437871ba76c1892744b484da767133888f6903f4071ab9359da3c752d"
+      }
+    },
+    "license": "CC BY 4.0",
+    "repo": "lexibank/bowernpny",
+    "revision": "0641c6a23e908e4a34eee834e0903e78d4781048"
+  },
   "clics": {
     "citation": "https://doi.org/10.5281/zenodo.19608447",
     "counts": {
@@ -323,6 +401,141 @@
     "license": "CC BY 4.0",
     "repo": "clics/clics4",
     "revision": "1ddece619d026d7fc11a4dcab3fa71ecd059efe7"
+  },
+  "crossandean": {
+    "citation": "Blum, Frederic, Carlos Barrientos, Adriano Ingunza & Zoe Poirier. 2023. A phylolinguistic classification of the Quechua language family. INDIANA - Anthropological Studies on Latin America and the Caribbean 40(1). 29–-54. DOI: https://doi.org/10.18441/IND.V40I1.29-54. CLDF: https://github.com/lexibank/crossandean/tree/94ff25ef0037f88afc301f950e56d8b8708e6c21",
+    "counts": {
+      "cognates": 7518,
+      "forms": 7518,
+      "languages": 50,
+      "parameters": 150
+    },
+    "files": {
+      "FORMS.md": {
+        "bytes": 1471,
+        "sha256": "f9d4f1aa1185af66336fbf73be68a3308c21b13b984b095e7c5d297c03b25383"
+      },
+      "LICENSE": {
+        "bytes": 18652,
+        "sha256": "945fbcb37deca05bccd7c3ca0e261679f1f5373515504fdbad68f6f3cf6f49b9"
+      },
+      "README.md": {
+        "bytes": 3847,
+        "sha256": "ab2097b67d3ad1a924ae957eff9609f6db9796e219097608b91240f43be06339"
+      },
+      "cldf/.gitattributes": {
+        "bytes": 19,
+        "sha256": "9ebfe081d56a414fc1008021d455e31c22068e671f88938c3c3f90fbbe80227b"
+      },
+      "cldf/.transcription-report.json": {
+        "bytes": 402648,
+        "sha256": "5c3e6e6062cd572f068c72ff90391d52c575de79571c7fc45cc7625f68687460"
+      },
+      "cldf/README.md": {
+        "bytes": 6067,
+        "sha256": "4977c2c27f908decf542c18251ce0a8a21eb949fdef63fbf71339d3e79f0a22c"
+      },
+      "cldf/cldf-metadata.json": {
+        "bytes": 13487,
+        "sha256": "363f9dbe611084763519ebf3c44f60c573d49ce5fd1eb0ee6e614ca100e34480"
+      },
+      "cldf/cognates.csv": {
+        "bytes": 774106,
+        "sha256": "14ae7724847cdedc712514cbf3fd080da4cddfe79df93a5397bc4eafe737c5bd"
+      },
+      "cldf/forms.csv": {
+        "bytes": 958308,
+        "sha256": "60753d7d1a17a972b72d0fa53e0922abf7f7f208e0624e2dd08aab7ae8fdf626"
+      },
+      "cldf/languages.csv": {
+        "bytes": 4284,
+        "sha256": "d8a73a1689b04c4b61cf0415d5b616cf180a8df5eec3309a005d5feb8a621586"
+      },
+      "cldf/lingpy-rcParams.json": {
+        "bytes": 7637,
+        "sha256": "af393b23bb589d75130c238f6b10086421d88cfef450ea6ada77920ce33e074a"
+      },
+      "cldf/parameters.csv": {
+        "bytes": 4594,
+        "sha256": "2929102d4dbfc457aacf1d9abe50c264e6c64bd4da0704a8ffa21ce4871ffd50"
+      },
+      "cldf/requirements.txt": {
+        "bytes": 962,
+        "sha256": "b80c31cc54d6f429087c828f65147a9884c8151070186b196665b036db2cdf0a"
+      },
+      "cldf/sources.bib": {
+        "bytes": 7140,
+        "sha256": "8d7e69fcb2b332c644377210d911c7a9173624f00f516401fd0a3e190c0d1c40"
+      }
+    },
+    "license": "CC BY 4.0",
+    "repo": "lexibank/crossandean",
+    "revision": "94ff25ef0037f88afc301f950e56d8b8708e6c21"
+  },
+  "hubercolumbian": {
+    "citation": "Huber, R. Q. and Reed, R. B. 1992. Vocabulario comparativo: palabras selectas de lenguas indígenas de Colombia [Comparative vocabulary. Selected words from the indigenous languages of Columbia]. Santa Fé de Bogota: Asociación Instituto Lingüístico de Verano. CLDF: https://github.com/lexibank/hubercolumbian/tree/53b584403e232e3d69b6125c24151f606bf1088b",
+    "counts": {
+      "forms": 26723,
+      "languages": 69,
+      "parameters": 366
+    },
+    "files": {
+      "FORMS.md": {
+        "bytes": 1486,
+        "sha256": "e052747937d29301b69296cb254f928a02bbcf6b0dbf4839b8ea8b4d9395ec05"
+      },
+      "LICENSE": {
+        "bytes": 18652,
+        "sha256": "945fbcb37deca05bccd7c3ca0e261679f1f5373515504fdbad68f6f3cf6f49b9"
+      },
+      "README.md": {
+        "bytes": 2638,
+        "sha256": "c1494a4668c35ab968f5c7a69d541255444a24158d578e22e790edf79a57732c"
+      },
+      "cldf/.gitattributes": {
+        "bytes": 19,
+        "sha256": "9ebfe081d56a414fc1008021d455e31c22068e671f88938c3c3f90fbbe80227b"
+      },
+      "cldf/.transcription-report.json": {
+        "bytes": 658485,
+        "sha256": "daa8c8b81c4bce5f8559648a84a0408f937c24bf6064a922daa61ba62f620c1d"
+      },
+      "cldf/README.md": {
+        "bytes": 5176,
+        "sha256": "489ccf65c6ed19a134a425b3a453635e66b865e511af84b9f966dd4fff35b9c6"
+      },
+      "cldf/cldf-metadata.json": {
+        "bytes": 10700,
+        "sha256": "9a155c7e7f4d20eacb2e88ede2a2b5cf744d3a5c92f59597e07c19125c678d2e"
+      },
+      "cldf/forms.csv": {
+        "bytes": 3901775,
+        "sha256": "87b0f1ddae03318f470e0e01e5f9ea403ce470254b866e5af0c3f6782e2272a1"
+      },
+      "cldf/languages.csv": {
+        "bytes": 6189,
+        "sha256": "ac03f43148bef26e8251e9393d2bf92f4c76776d3744b16dee65c209a4427695"
+      },
+      "cldf/lingpy-rcParams.json": {
+        "bytes": 7637,
+        "sha256": "6252bd36b8f5381fcd49f7c5ed52cb66946ace1ef4bf8f5f53bfe6c32b8e20da"
+      },
+      "cldf/parameters.csv": {
+        "bytes": 11656,
+        "sha256": "0f35ba1b632fedaef6369e270885e428ccbf7ed6004bef9e09986bb7df5c2059"
+      },
+      "cldf/requirements.txt": {
+        "bytes": 906,
+        "sha256": "335f33eebcf15b84069d762c2b5a9579c6e38587abaf921e3597fda89eb21ebb"
+      },
+      "cldf/sources.bib": {
+        "bytes": 255,
+        "sha256": "a523a8fd026fc18f5feecda2f77fd482cf8bef2dcb9398f7de504f3aee3b88ac"
+      }
+    },
+    "license": "CC BY 4.0",
+    "repo": "lexibank/hubercolumbian",
+    "revision": "53b584403e232e3d69b6125c24151f606bf1088b"
   },
   "ids": {
     "citation": "Key, Mary Ritchie & Comrie, Bernard (eds.) 2023. The Intercontinental Dictionary Series. Leipzig: Max Planck Institute for Evolutionary Anthropology. https://ids.clld.org; pinned CLDF revision https://github.com/intercontinental-dictionary-series/ids/tree/94d9982f2a2e3b2f8b4c352109a3e642c441d6e6",
@@ -494,6 +707,76 @@
     "repo": "lexibank/lexibank-analysed",
     "revision": "46a2c4c63ae2cbb698cfd5ceb34cfee613eba8c4"
   },
+  "lionnetyotonahua": {
+    "citation": "Lionnet, André (1985): Relaciones internas de la rama sonorense. Amerindia 10. CLDF: https://github.com/lexibank/lionnetyotonahua/tree/e9f01cb9442a282752ea85f8ca8c12224d859f95",
+    "counts": {
+      "cognates": 2870,
+      "forms": 2870,
+      "languages": 15,
+      "parameters": 364
+    },
+    "files": {
+      "FORMS.md": {
+        "bytes": 1552,
+        "sha256": "322ffdbf9132ea38a0489e1b1bf6858263553b06a33c087c24a581f25a564f09"
+      },
+      "LICENSE": {
+        "bytes": 18652,
+        "sha256": "945fbcb37deca05bccd7c3ca0e261679f1f5373515504fdbad68f6f3cf6f49b9"
+      },
+      "README.md": {
+        "bytes": 2368,
+        "sha256": "939762c4173e70c7aac2e013b47cf419eb300977666af6c514101f9f8d7f1583"
+      },
+      "cldf/.gitattributes": {
+        "bytes": 19,
+        "sha256": "9ebfe081d56a414fc1008021d455e31c22068e671f88938c3c3f90fbbe80227b"
+      },
+      "cldf/.transcription-report.json": {
+        "bytes": 100930,
+        "sha256": "0848aa19015d793a19d1039068a5f69e52a34a0503a6295d85d32f6f2fb71052"
+      },
+      "cldf/README.md": {
+        "bytes": 5872,
+        "sha256": "25a0497ea0c96bb92a3c33e1790a2357c6274870c91a4e6150bcfe7a77dd3dd0"
+      },
+      "cldf/cldf-metadata.json": {
+        "bytes": 13285,
+        "sha256": "cbb689c7dd95e9cc99e0dc080ec4c491d5b5c83e6d24bffdd09057ddd1ed2918"
+      },
+      "cldf/cognates.csv": {
+        "bytes": 263270,
+        "sha256": "82d562af0e66a2a9ff76a8f8c507ce46617aff0983e283bb85c76b3725e82905"
+      },
+      "cldf/forms.csv": {
+        "bytes": 667098,
+        "sha256": "d64d268521c1ae08a215d6d1a7f6ce13769f110d25834ea4b144f591a738818d"
+      },
+      "cldf/languages.csv": {
+        "bytes": 1432,
+        "sha256": "c72ce40df8d638911960e7fac75e78957cb9cde96caf3d124f20b85cc414c836"
+      },
+      "cldf/lingpy-rcParams.json": {
+        "bytes": 7637,
+        "sha256": "916cfb4db504eafb6dc8ad49c02ae45b28178cdd843739dcbb3b06bf5bebfe33"
+      },
+      "cldf/parameters.csv": {
+        "bytes": 16429,
+        "sha256": "abe5b560639aefe9023e86d1ec09cd1e8ef6246163eb2fc41509025fe927503b"
+      },
+      "cldf/requirements.txt": {
+        "bytes": 920,
+        "sha256": "560b843b9d2408ab9587f4797ec651981c6d32f000f6ff8a2018d9d60e8ae30e"
+      },
+      "cldf/sources.bib": {
+        "bytes": 191,
+        "sha256": "a5e681981d002ae7a96ab580b3c8bbe2f270d7b28c7c872f3039aeb98fb0e416"
+      }
+    },
+    "license": "CC BY 4.0",
+    "repo": "lexibank/lionnetyotonahua",
+    "revision": "e9f01cb9442a282752ea85f8ca8c12224d859f95"
+  },
   "lsi": {
     "citation": "Grierson, George Abraham (1928). Linguistic Survey of India: Comparative Vocabulary. Calcutta: Government of India Central Publication Branch. https://lsi.clld.org; pinned CLDF revision https://github.com/lexibank/lsi/tree/133bcfcc416933d686ab0d111b693f7e47c7a7fa",
     "counts": {
@@ -664,6 +947,71 @@
     "repo": "lexibank/northeuralex",
     "revision": "e9a8119f25cf6078299132d8c4e7db338d46ff23"
   },
+  "pachechibchan": {
+    "citation": "Pache, Matthias (2023): Pech and the basic internal classification of Chibchan. International Journal of American Linguistics 89 (1): 81-103. CLDF: https://github.com/lexibank/pachechibchan/tree/ba9362af2608563e219681c7afcf8874fa08990b",
+    "counts": {
+      "forms": 3437,
+      "languages": 25,
+      "parameters": 207
+    },
+    "files": {
+      "FORMS.md": {
+        "bytes": 1543,
+        "sha256": "d500756dc642c82fcc236a39b599a34bfbfb0570cbda53a01febf162bb1116fd"
+      },
+      "LICENSE": {
+        "bytes": 18652,
+        "sha256": "945fbcb37deca05bccd7c3ca0e261679f1f5373515504fdbad68f6f3cf6f49b9"
+      },
+      "README.md": {
+        "bytes": 2267,
+        "sha256": "b34b31a3d36e372b85067f857e6c060ddaedbafb8daabf2c27dce33f883137bb"
+      },
+      "cldf/.gitattributes": {
+        "bytes": 19,
+        "sha256": "9ebfe081d56a414fc1008021d455e31c22068e671f88938c3c3f90fbbe80227b"
+      },
+      "cldf/.transcription-report.json": {
+        "bytes": 301243,
+        "sha256": "cc3f13fd28ca9f5e428edba95ebcc77cc449fdc8c031cf9711b0ba09b5e72799"
+      },
+      "cldf/README.md": {
+        "bytes": 5346,
+        "sha256": "9c37e6a42068f73a4cf76eca9b51b172b9ebd83fe457443d1d429fb2fff1bd4b"
+      },
+      "cldf/cldf-metadata.json": {
+        "bytes": 10597,
+        "sha256": "e1263fbd6dfb401092f09ebd02eea516f310fcb711d51044d804bb7d82cf4cc5"
+      },
+      "cldf/forms.csv": {
+        "bytes": 390067,
+        "sha256": "87864d23451e54fd9ff2af08dd8dbcaf560091f57334039553063c42a4023c7e"
+      },
+      "cldf/languages.csv": {
+        "bytes": 2138,
+        "sha256": "cc3b2387107d296e9625816adbbaf21459701ce9740d26e423c7e440064b9896"
+      },
+      "cldf/lingpy-rcParams.json": {
+        "bytes": 7637,
+        "sha256": "d1ffa3748addfd3195171b236ad32c723cbdc403fce910d5b6487e280226461b"
+      },
+      "cldf/parameters.csv": {
+        "bytes": 5771,
+        "sha256": "af65b3315fe59855bb9c0c8ebfb6e70250e0b75612b086a674cc9589bf1e4bd3"
+      },
+      "cldf/requirements.txt": {
+        "bytes": 1193,
+        "sha256": "13c3c538c6870a9a9d164d3dbb790ab7dca03e4b13ff093e23f3039bedc5710b"
+      },
+      "cldf/sources.bib": {
+        "bytes": 5439,
+        "sha256": "2f4b77bba7159b39800581a837884fe7b72b0150b368bf3f8fcad4ed9c533a36"
+      }
+    },
+    "license": "CC BY 4.0",
+    "repo": "lexibank/pachechibchan",
+    "revision": "ba9362af2608563e219681c7afcf8874fa08990b"
+  },
   "polyglottaafricana": {
     "citation": "Koelle, Sigismund W. (1854), Polyglotta Africana. London: Church Missionary House. CLDF dataset based on RefLex, release v2.0: https://doi.org/10.5281/zenodo.8405204",
     "counts": {
@@ -744,6 +1092,63 @@
     "license": "CC BY 4.0",
     "repo": "lexibank/polyglottaafricana",
     "revision": "dea800ed573fccfef0da4c5bacff6e283184104b"
+  },
+  "transnewguineaorg": {
+    "citation": "Greenhill, Simon J. (2015). TransNewGuinea.org: An Online Database of New Guinea Languages. PLoS ONE 10(10): e0141563. doi:10.1371/journal.pone.0141563. Pinned CLDF snapshot https://github.com/lexibank/transnewguineaorg/tree/e0385b85b0e8b64f7c6ef2a3d5b68fe667a93571",
+    "counts": {
+      "forms": 150505,
+      "languages": 1067,
+      "parameters": 1101
+    },
+    "files": {
+      "LICENSE": {
+        "bytes": 18652,
+        "sha256": "945fbcb37deca05bccd7c3ca0e261679f1f5373515504fdbad68f6f3cf6f49b9"
+      },
+      "README.md": {
+        "bytes": 2389,
+        "sha256": "377f6eac6118592dbb5b1ea3e356bef9aab1975ede114cb2109207c4c5f25549"
+      },
+      "cldf/.gitattributes": {
+        "bytes": 19,
+        "sha256": "9ebfe081d56a414fc1008021d455e31c22068e671f88938c3c3f90fbbe80227b"
+      },
+      "cldf/README.md": {
+        "bytes": 5108,
+        "sha256": "47b97306a5d25d425c9a65d9f7ef7ccf4dfa16718044b102043f4e311ddd3db9"
+      },
+      "cldf/cldf-metadata.json": {
+        "bytes": 10259,
+        "sha256": "3f2274ad0b188d476050dfbf70d870c0ceb47951f0d195ca6066d650f7f7069a"
+      },
+      "cldf/forms.csv": {
+        "bytes": 18227932,
+        "sha256": "a80a2c1d26ab4cb30265d81d1b94c8fcbabeb0859f629b617977df5257068e6c"
+      },
+      "cldf/languages.csv": {
+        "bytes": 95347,
+        "sha256": "cc78c4e3b6ac8cba420b45e1e42f25bf2ca60c6a09421a0498532dfe66a44766"
+      },
+      "cldf/lingpy-rcParams.json": {
+        "bytes": 7637,
+        "sha256": "85e7dc4deb481a8f66ab4c987a1958b2474a44b902c4bff64cf7e045b14c72ab"
+      },
+      "cldf/parameters.csv": {
+        "bytes": 38881,
+        "sha256": "11f5cf630f79ac883780b1f0d0de324883615c8d83a55ffb2b20f1d0031e4c86"
+      },
+      "cldf/requirements.txt": {
+        "bytes": 895,
+        "sha256": "815f4c54a446c6ee1d62d84ca5342bbd49793843a2e9c81251081248f4f87b90"
+      },
+      "cldf/sources.bib": {
+        "bytes": 62422,
+        "sha256": "fc259b06c97cbacd364e3d61c9bf1ebee91a205503d773199a271332222ad3bd"
+      }
+    },
+    "license": "CC BY 4.0",
+    "repo": "lexibank/transnewguineaorg",
+    "revision": "e0385b85b0e8b64f7c6ef2a3d5b68fe667a93571"
   },
   "wold": {
     "citation": "https://doi.org/10.5281/zenodo.21415389",

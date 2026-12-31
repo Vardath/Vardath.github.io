@@ -613,3 +613,26 @@ reference indexes remain under CC BY-SA 4.0. This collection is intended for
 training/reference, not independent evaluation; it is contextual supporting
 evidence and does not establish translation accuracy. New source-only holdouts
 must be assessed independently.
+
+### Complete TransNewGuinea.org comparative lexical collection
+
+The default CLDF installer additionally acquires the complete [CLDF publisher snapshot](https://github.com/lexibank/transnewguineaorg/tree/e0385b85b0e8b64f7c6ef2a3d5b68fe667a93571), CC BY 4.0, credited to Simon J. Greenhill (2015), doi:10.1371/journal.pone.0141563, and the original contributors in the included bibliography. All 11 published CLDF/notice files are individually pinned and retained. The full offline index verified 150,505 lexical attestations, 1,067 source variety rows (786 distinct Glottocodes, 640 distinct nonempty ISO 639-3 codes), and 1,101 concept rows. This extends Pacific language reference evidence; these are not necessarily newly covered languages or full dictionaries. The original form, normalized transcription, exact source variety identifier, bibliographic source key and available notes are retained; both source-word and English-concept lookup can use either ISO code or explicit publisher variety (e.g. transnewguineaorg:kuman). Comparative glosses are evidence, not validated contextual translation, and overlapping collections are not independent.
+
+### Complete published Pama-Nyungan comparative collection
+
+The default CLDF installer additionally acquires the complete [Bowern and Atkinson CLDF snapshot](https://github.com/lexibank/bowernpny/tree/0641c6a23e908e4a34eee834e0903e78d4781048), CC BY 4.0, attributed to Claire Bowern and Quentin Atkinson (2012), doi:10.1353/lan.2012.0081, and the listed CLDF contributors. All 16 published CLDF and notice files are pinned and retained. The full local index verified 44,876 lexical attestations and 44,876 associated cognacy records, 190 source variety rows (172 distinct Glottocodes, 144 distinct nonempty ISO 639-3 codes) and 344 concept rows. Original and normalized forms, source identity, source variety and explicitly recorded cognate judgments are retained. Lookup is comparative lexical evidence, not an exhaustive dictionary, current usage, endorsement of a community, or proof of sentence-level accuracy. Only this independently open published collection is included; the separate restricted Chirila database is not obtained or redistributed. Other language resources and culturally sensitive materials require their own source and community access review.
+
+Real-source audit exercised a source-word and English-concept lookup for every publisher variety in these two collections: 1,067 plus 190, all passed. This exposed and fixed a shared qualified-lookup bug: a supplied publisher-specific ID now matches only that exact row, not another variety's overlapping name, ISO code or Glottocode. A separate synthetic collision regression verifies isolation. These are lexical index checks, not independent translation passes.
+
+### Complete published Indigenous American comparative collections
+
+Four further CC BY 4.0 CLDF publisher snapshots are pinned, acquired and indexed in their entirety: [Huber & Reed 1992 Colombian comparative vocabulary](https://github.com/lexibank/hubercolumbian/tree/53b584403e232e3d69b6125c24151f606bf1088b), [Blum et al. 2023 Andean languages](https://github.com/lexibank/crossandean/tree/94ff25ef0037f88afc301f950e56d8b8708e6c21), [Pache 2023 Chibchan](https://github.com/lexibank/pachechibchan/tree/ba9362af2608563e219681c7afcf8874fa08990b), and [Lionnet 1985 Sonoran Uto-Aztecan](https://github.com/lexibank/lionnetyotonahua/tree/e9f01cb9442a282752ea85f8ca8c12224d859f95). Original contributors and complete bibliography/license notices are retained.
+
+| Collection | Forms | Publisher variety rows | Cognacy rows |
+|---|---:|---:|---:|
+| Colombian | 26,723 | 69 | — |
+| Andean | 7,518 | 50 | 7,518 |
+| Chibchan | 3,437 | 25 | — |
+| Sonoran | 2,870 | 15 | 2,870 |
+
+All 54 CLDF/notice files are individually pinned. Actual local index verification counted 40,548 forms and 10,388 explicit cognate records. The 156 varieties containing lexical entries passed both source-word and concept lookup. Duit, Huetar and Nutabe are metadata-only rows in the Chibchan source; Cobble must not count them as lexical coverage from this pack. Original written forms, source references, cognacy and indications of reconstruction are preserved. Protoforms are not represented as contemporary attestations. These comparative forms are not full dictionaries or independently verified contextual translations.

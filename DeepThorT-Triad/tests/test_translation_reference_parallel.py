@@ -40,6 +40,35 @@ class ParallelReferenceTests(unittest.TestCase):
         self.assertEqual(p.examples("en","fr","Three wooden chairs",self.root),[])
         self.assertEqual(p.examples("en","sw","The chairs",self.root),[])
 
+    def test_parallel_evidence_reproducible_across_python_processes(self):
+        import os,subprocess,sys
+        source=self.root/"tatoeba-en-swh.source"
+        # Over 80 tied candidates across different token groups: the
+        # shortlist and ordering must not depend on hash seed.
+        en=[];sw=[]
+        for i in range(180):
+            en.append(("Wooden blue chairs" if i%2==0 else "Metal round tables")+f" variant{i}.")
+            sw.append(f"Viti tofauti namba{i}.")
+        with zipfile.ZipFile(source,"w") as z:
+            z.writestr("README","License: CC BY 2.0 FR")
+            z.writestr("LICENSE","fixture only")
+            z.writestr("Tatoeba.en-swh.en","\n".join(en)+"\n")
+            z.writestr("Tatoeba.en-swh.swh","\n".join(sw)+"\n")
+        data=source.read_bytes()
+        spec=dict(p.SOURCES["en-swh"],bytes=len(data),sha256=hashlib.sha256(data).hexdigest(),pairs=180,raw_pairs=180)
+        with patch.dict(p.SOURCES,{"en-swh":spec},clear=True):
+            p.build("en-swh",self.root)
+        script=("import sys,json; from pathlib import Path; from deepthort_local import translation_reference_parallel as p; "
+                "p.SOURCES.clear(); p.SOURCES['en-swh']=json.loads(sys.argv[2]); "
+                "print(json.dumps(p.examples('en','sw','Wooden blue chairs metal round tables',Path(sys.argv[1]),limit=5),sort_keys=True))")
+        outputs=[]
+        for seed in (1,2,3,42,91):
+            out=subprocess.check_output([sys.executable,"-c",script,str(self.root),json.dumps(spec)],
+                env=dict(os.environ,PYTHONHASHSEED=str(seed)),text=True,timeout=20)
+            outputs.append(out)
+        self.assertTrue(json.loads(outputs[0]))
+        self.assertEqual(len(set(outputs)),1)
+
     def test_bounded_hints_and_corruption(self):
         self.assertEqual(p.translation_hint("en","sw","three wooden chairs now",self.root),"")
         p.build("en-swh",self.root)

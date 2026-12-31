@@ -846,6 +846,10 @@
       {
         "pattern": "\\b(?:ugma|kagahapon|karong\\s+adlawa|karon)\\b",
         "cue": "Wolff Cebuano–Visayan dictionary: ugma is tomorrow, kagahapon yesterday, karon now (or today in temporal context). Preserve explicit relative day and aspect; Cebuano is a separate language, not Tagalog. Verify language identification before routing to a specialist."
+      },
+      {
+        "pattern": "\\b(?:siya|niya|kaniya)\\b",
+        "cue": "Wolff (1972), siya can denote he or she (and in some uses a demonstrative). Cebuano third-person pronouns do not establish human sex; preserve source-neutral reference or repeat an established name without inventing gender."
       }
     ]
   },
