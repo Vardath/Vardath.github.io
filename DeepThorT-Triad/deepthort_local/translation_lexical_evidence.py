@@ -281,6 +281,11 @@ def lexical_conflicts(source,target,language,receipt,*,context=None):
                 dst_parts=re.split(r'[.!?]+\s*',target.strip().rstrip('.!?'))
                 if len(src_parts)==len(dst_parts):
                     for a,b in zip(src_parts,dst_parts):
+                        # A contrast marked by dili sa is negative, not
+                        # a second affirmative location. Allow idiomatic
+                        # exclusion as well as explicit English negation.
+                        if find(r'[,;]\s*dili\s+sa\b',a) and not find(r"\b(?:not|never|rather than|instead of|except|excluding|as opposed to|but not)\b|n['’]t\b",b):
+                            hits.append('Cebuano dili sa marks an excluded alternative; do not turn it into an additional affirmative destination.')
                         if find(r'\b(?:gidala|dad-on|dalhun)\s+ni\s+\w+\s+ang\b',a):
                             if not find(r'\b(?:brought|bring\w*|carried|carry\w*|took|take\w*|transport\w*|convey\w*|delivered)\b',b):
                                 hits.append('Cebuano dala with a marked patient and agent denotes carrying/taking/bringing; do not replace the movement with leaving the object behind.')
@@ -451,11 +456,17 @@ def lexical_conflicts(source,target,language,receipt,*,context=None):
             # generalize azima by itself to either direction.
             if not find(r'[“”«»"`]|\b(?:neno|maneno|nukuu|maana|tafsiri)\b',source):
                 # University of Georgia Kiswahili grammar: distinct dayparts.
+                # Compare dayparts in aligned sentences as well as the
+                # whole passage: a time in one sentence cannot cover a
+                # missing time in another.
+                src_dayparts=re.split(r'[.!?]+\s*',source.strip().rstrip('.!?'))
+                dst_dayparts=re.split(r'[.!?]+\s*',target.strip().rstrip('.!?'))
+                units=list(zip(src_dayparts,dst_dayparts)) if len(src_dayparts)==len(dst_dayparts) else [(source,target)]
                 for phrase,equivalent in (
                     ('jioni',r'\b(?:evening|dusk|sunset|tonight|last night)\b'),
                     ('asubuhi',r'\bmorning\b|\b\d{1,2}(?::\d{2})?\s*a\.?m\b'),
                 ):
-                    if find(r'\b'+phrase+r'\b',source) and not find(equivalent,target):
+                    if any(find(r'\b'+phrase+r'\b',a) and not find(equivalent,b) for a,b in units):
                         hits.append(f'Swahili {phrase} specifies a daypart; its meaning must be retained.')
                 if find(r'\basubuhi\s+iliyofuata\b',source) and not find(r'\b(?:next|following)\s+morning\b|\bmorning\s+after\b',target):
                     hits.append('Swahili asubuhi iliyofuata is the following morning; retain the temporal relationship.')
@@ -952,6 +963,24 @@ def source_licensed_comparison_postedit(source,draft,language,receipt,*,context=
     target_time=r'\b(before|after)\s+(?:the\s+)?(noon|midday|dawn)\b'
     for j,src in enumerate(a):
         if len(re.findall(dayparts,src,re.I))!=1:continue
+        # A bare daypart before an explicit named human subject and
+        # finite verb is an adjunct, not part of the name. Only restore
+        # an omitted adjunct on the same aligned simple sentence when
+        # its actor precisely matches and no competing time is present.
+        # Do not infer a time from the previous sentence or change an
+        # existing temporal relationship/clock value.
+        opening=re.match(r'^\s*(Asubuhi|Jioni)\s*,?\s+([A-Z][^\W\d_]+)\s+a(?:li|na|ta|me|ka)\w+\b',src)
+        current=b[2*j]
+        if opening and not re.search(r'\b(?:jana|juzi|leo|kesho|saa|kabla|baada|wakati|mpaka|hadi|kila)\b|[0-9:;]',src,re.I):
+            actor=opening[2]
+            starts=re.match(r'^'+re.escape(actor)+r'\s+\w',current)
+            conflicting_time=re.search(r'\b(?:morning|evening|afternoon|night|noon|midday|dawn|dusk|sunrise|sunset|yesterday|tomorrow|today|tonight|daybreak|later|earlier|before|after|until|then|when|while|during|o[’\']clock|a\.?m\.?|p\.?m\.?)\b|[0-9]:[0-9]',current,re.I)
+            if starts and not conflicting_time and not re.search(r'[;:]|\b(?:although|because|but|whereas|unless)\b',current,re.I):
+                candidate='In the '+{'Asubuhi':'morning','Jioni':'evening'}[opening[1]]+', '+current
+                before=set(lexical_conflicts(src,current,language,receipt,context=context))
+                after=set(lexical_conflicts(src,candidate,language,receipt,context=context))
+                if after<before:
+                    b[2*j]=candidate
         m=re.search(relations,src,re.I)
         if not m:continue
         current=b[2*j]

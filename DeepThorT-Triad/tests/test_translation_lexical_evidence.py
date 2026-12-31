@@ -741,6 +741,34 @@ class VisayanSharedAndEsperantoEvidence(unittest.TestCase):
         self.assertEqual(source_licensed_comparison_postedit(src,'Morning Amani bought bread.','English',r),'In the morning, Amani bought bread.')
         self.assertEqual(source_licensed_comparison_postedit(src,'This morning Amani bought bread.','English',r),'This morning Amani bought bread.')
         self.assertEqual(source_licensed_comparison_postedit(src,'Morning Chidi bought bread.','English',r),'Morning Chidi bought bread.')
+    def test_cebuano_excluded_location_preserves_polarity(self):
+        r={'source_language':'ceb'}
+        src='Dad-on ni Mateo ang libro ngadto sa balay, dili sa opisina.'
+        self.assertTrue(lexical_conflicts(src,'Mateo will bring the book to the house, to the office.','English',r))
+        self.assertFalse(lexical_conflicts(src,'Mateo will bring the book home, not to the office.','English',r))
+        self.assertFalse(lexical_conflicts(src,'Mateo will bring the book home rather than to the office.','English',r))
+        self.assertFalse(lexical_conflicts('Dad-on ni Mateo ang libro ngadto sa balay ug sa opisina.','Mateo will bring the book to the house and office.','English',r))
+    def test_swahili_bare_daypart_omission_is_aligned_and_source_bound(self):
+        from deepthort_local.translation_lexical_evidence import source_licensed_comparison_postedit as edit
+        r={'source_language':'sw'}
+        src='Jioni Neema alipika wali. Asubuhi Zawadi alisoma kitabu.'
+        raw='Neema cooked rice. Zawadi read a book.'
+        desired='In the evening, Neema cooked rice. In the morning, Zawadi read a book.'
+        self.assertEqual(edit(src,raw,'English',r),desired)
+        self.assertFalse(lexical_conflicts(src,desired,'English',r))
+        # Same word in another sentence is not evidence for the omitted one.
+        self.assertTrue(lexical_conflicts('Asubuhi Neema alipika wali. Asubuhi Zawadi alisoma kitabu.',
+                        'Neema cooked rice. In the morning, Zawadi read a book.','English',r))
+        self.assertEqual(edit('Asubuhi Neema alipika wali.','Neema cooked rice.','English',r),
+                         'In the morning, Neema cooked rice.')
+        for source,target in [
+            ('Asubuhi Neema alipika wali.','Zawadi cooked rice.'),
+            ('Asubuhi Neema alipika wali.','Neema cooked rice yesterday.'),
+            ('Asubuhi Neema alipika wali.','Neema cooked rice at dawn.'),
+            ('Asubuhi Neema alipika wali baada ya saa mbili.','Neema cooked rice.'),
+            ('Asubuhi Neema alipika wali. Jioni Zawadi alisoma kitabu.','Neema cooked rice and Zawadi read a book.'),
+        ]:
+            self.assertEqual(edit(source,target,'English',r),target)
     def test_esperanto_bounded_comparison_repair_keeps_raw_and_arguments(self):
         from deepthort_local.translation_lexical_evidence import source_licensed_comparison_postedit
         r={'source_language':'eo'}
