@@ -1,0 +1,16 @@
+{
+  "source_commit": "ca1399171c65f1da80edd264264c0d091e5237fd",
+  "source_tree": "7c27641b2e04097545d90c11bf01a4bfb960707f",
+  "setup_sha256": "936e23a4213f15bec0363a869f5335b14d68bf308db932bd716b054734ead8bf",
+  "files": {
+    "ci_native_replacement_modern_translation.py": "208a696279059be05fa9af6a82bfdc83a6e807d8f47326100d348826f22fae93",
+    "ci_translation_pack_acquisition.py": "498a584f81ca6d46cfe035cd955aa9a74139c7f12b3ccaf852bb00632d6ba025",
+    "ci_translation_repair_provision.py": "341e7c843ec5d2536dab17c4d0d3e7b0a0e1038cb8760a6e676db5eefb245898",
+    "replacement_modern_cases.py": "cb9dc85fa199812a7915b664b0cd52eac390d791b82b7b8a0fc6842aaf3ec276"
+  },
+  "memory": {
+    "sha256": "00a6bca90e43c151e62964d937eff5251caf31235da8eb94ea460c7927a803a2",
+    "reviewed_rules": 197,
+    "handling_rules": 193
+  }
+}
