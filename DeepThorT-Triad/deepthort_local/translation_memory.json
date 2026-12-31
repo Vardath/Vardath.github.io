@@ -794,6 +794,10 @@
       {
         "pattern": "\\b(?:baadaye|kisha)\\b",
         "cue": "Swahili baadaye means later; kisha signals subsequent action. Retain the established agent, time sequence, tense and object; third-person a- does not encode natural sex. Source: TUKI and UGA Kiswahili grammar."
+      },
+      {
+        "pattern": "\\ba(?:li|na|ta|me|ka)(?:ki|vi|li|i|zi|ya|u)?(?:soma|andika)\\b",
+        "cue": "Swahili human subject a- does not specify sex. Soma (read/study) and andika (write) retain their context-dependent action; an object concord refers to a patient, potentially stated in an earlier clause. Keep the object and source-neutral actor in English. Source: UGA Kiswahili grammar; TUKI."
       }
     ],
     "ka": [
@@ -982,10 +986,17 @@
       {
         "pattern": "\\b(?:apan|pero)\\s+[^.!?]{0,90}\\b(?:niya|siya)\\b",
         "cue": "Cebuano apan/pero introduces a contrast, and niya/siya is gender-neutral. Preserve the same marked actor where source syntax and context establish it, including in negative clauses; do not guess sex or change polarity. Source: Wolff (1972)."
+      },
+      {
+        "pattern": "\\b(?:gipalit|palita)\\b",
+        "cue": "Wolff (1972), palit v. 1: buy. In clauses marked with patient voice and an ordinary purchase object, gi- and -a forms share this root. Retain the buying action in each clause, including negated clauses; distinguish other senses by context. Do not copy dictionary alternatives into the translation."
       }
     ]
   },
   "handling": {
+    "modern.fidelity": [
+      "Translate only meaning supported by the source and its context. Preserve genuine ambiguity and unspecified facts; do not invent sex, identity, intent, quantity, time, place or relationships. Grammatical gender is not evidence of a person's sex. Use natural target wording without adding or losing meaning."
+    ],
     "classical.latin": [
       "Treat common occupation nouns as common nouns even at sentence start. Identify every expressed noun and finite verb; do not omit an accusative person asked to perform an action. An ut clause may contain a finite subjunctive; distinguish perfect, imperfect subjunctive and pluperfect, and identify objects by case and governing verb.",
       "Use UniMorph tags as candidates, not final facts. A finite verb cannot be a vocative noun merely because a lexicon abbreviation matches the spelling. Identify the subject, object, subordinate finite verb, and prepositional case from syntax; provide every requested contextual gloss.",
@@ -1269,7 +1280,8 @@
       "Explicit Swahili morning/evening adjuncts belong in their corresponding English sentence, even if another sentence contains a time. A bare daypart before a named actor and finite verb is a temporal adjunct. Preserve it without inventing a clock, date, or actor; compare aligned sentences, not whole-passage keyword coverage.",
       "For transitive finite verb chains, preserve tense, object concord and direction in each aligned clause. Simple past should not invent an earlier event; preserve locative nouns even when the model proposes a different destination.",
       "Check opening and closing as distinct finite actions even without object concord because the noun can be explicit. A relative date or daypart at the start of a continuation does not license a gender assumption; use the source-neutral subject while preserving action, object and time. When a model reverses an action, compare the alternative rather than preferring model rank.",
-      "Keep the actor distinct from a causal adjunct. Compare the original source clause for an omitted participant when specialists disagree; do not assume capitalization alone resolves a name. Render a single fluent clause rather than repeated auxiliaries or glossary alternatives."
+      "Keep the actor distinct from a causal adjunct. Compare the original source clause for an omitted participant when specialists disagree; do not assume capitalization alone resolves a name. Render a single fluent clause rather than repeated auxiliaries or glossary alternatives.",
+      "Finite third-person Swahili verb concord does not identify the actor’s sex, including reading or writing in past and future forms. Preserve an explicit object concord in the corresponding clause; the object may be a prior noun, not a new entity. Compare local noun and verb morphology before selecting a specialist draft."
     ],
     "target.georgian": [
       "Check weekdays individually and preserve corrections and negative contrasts. A different day of the week is not equivalent even if an independent reverse looks fluent. Reject malformed target output.",
@@ -1310,7 +1322,8 @@
       "For a Cebuano/Hiligaynon ambiguous language identification, use only independently attested shared pronoun grammar; preserve source language uncertainty and avoid inferring sex from a name.",
       "When Cebuano contrasts an affirmative destination with dili sa, preserve the excluded destination as a negative alternative rather than adding a second affirmative location. Check polarity and the destination in the same clause; retain future or prospective action where marked.",
       "Treat relative day and daypart as separate facts, and preserve specific numbered noun identity; compare independent specialists against source-bound grammar and dictionary rather than relying on the fluent draft.",
-      "Dictionary alternatives are advisory senses, not literal translation text. Choose a contextually supported sense or mark genuine ambiguity separately; preserve one fluent rendering of each clause and do not invent gender."
+      "Dictionary alternatives are advisory senses, not literal translation text. Choose a contextually supported sense or mark genuine ambiguity separately; preserve one fluent rendering of each clause and do not invent gender.",
+      "When a Cebuano affirmative and negative contrast repeat an independently attested verb lemma in different voice or tense forms, preserve the lexical action and its polarity independently in both clauses. Wolff illustrates palit as the action of buying; do not let a fluent first clause cover a different or missing verb in the negative one."
     ],
     "modern.eo-english": [
       "Use the full Reta Vortaro senses and grammatical arguments to distinguish lending to from borrowing from; an English before-weekday deadline is stricter than by the weekday. If one specialist crashes, do not accept a contradicted fallback as accurate."

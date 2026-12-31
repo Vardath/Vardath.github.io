@@ -176,6 +176,7 @@ else:
             self.assertEqual(receipt['source_evidence_retry']['revised_issues'],[])
             self.assertEqual(infer.call_args_list[1].kwargs['contextual'],references)
             self.assertTrue(infer.call_args_list[1].kwargs['review'])
+            self.assertEqual(infer.call_args_list[1].kwargs['memory'],infer.call_args_list[0].kwargs['memory'])
             self.assertEqual(infer.call_args_list[2].kwargs,{})
             fake_transformers.AutoModelForCausalLM.from_pretrained.assert_called_once()
             with self.assertRaises(ValueError):
@@ -198,6 +199,16 @@ else:
         self.assertTrue(any(r[:3]==('possible-root','Gipalit','palit: purchase / buy') for r in rows))
         self.assertIn(('gibilin','leave behind / leave'),n.specialist_terminology('Gibilin ang bag.','ceb','en'))
         self.assertIn(('paoma','apple'),n.specialist_terminology('Nihinana paoma aho.','mg','en'))
+
+    def test_cebuano_repeated_morphological_root_prioritizes_attested_headword(self):
+        art={'entry_language':'ceb','source':'Wolff dictionary','revision':'1972','license':'public domain','glosses':['wash or clean']}
+        def lookup(code,term,root,limit):
+            return [art] if term=='hugas' else []
+        with patch('deepthort_local.translation_reference_classical.lookup',side_effect=lookup),patch('deepthort_local.translation_reference_parallel.examples',return_value=[]):
+            rows=n.contextual_reference_candidates('Gihugas ni Lira ang sinina, pero wala niya hugasa ang habol.','ceb','en')
+            other=n.contextual_reference_candidates('Gihugas ni Lira ang sinina, pero wala niya palita ang habol.','ceb','en')
+        self.assertTrue(any(r[:3]==('possible-repeated-root','hugas','wash or clean') for r in rows))
+        self.assertFalse(any(r[0]=='possible-repeated-root' for r in other))
 
     def test_direct_dictionary_candidates_are_advisory_exact_and_bounded(self):
         data=lambda word,translations,**kw: {'possible_senses':[{'forms':[word],'translations':translations}], 'source_pair':'afr-eng','revision':'0.2.2','source':'pinned','license':'GPL','reversed_evidence':False,**kw}
@@ -237,15 +248,19 @@ else:
         entries=((r'\bsanduku\b','Source noun denotes a box or chest.'),
                  (r'\batalipeleka\b','Future tense and object agreement.'),
                  (r'\bxyz\b','Unrelated cue.'))
-        expected=entries[:2]
+        from deepthort_local.translation_memory import handling_cues
+        common=tuple(('modern.fidelity',cue) for cue in handling_cues('modern.fidelity'))
+        self.assertTrue(common)
+        expected=common+entries[:2]
         fake_torch=types.SimpleNamespace(inference_mode=nullcontext,bfloat16=object())
         model=Mock();model.eval.return_value=model
         fake_transformers=types.SimpleNamespace(AutoTokenizer=Mock(),AutoModelForCausalLM=Mock())
         fake_transformers.AutoModelForCausalLM.from_pretrained.return_value=model
         with patch('deepthort_local.translation_memory.reviewed_cues',return_value=entries),patch.dict(sys.modules,{'torch':fake_torch,'transformers':fake_transformers}), patch.object(n,'available',return_value='sw'),patch.object(n,'verify',return_value='local'),patch.object(n,'_runtime'),patch.object(n.broad,'contextual_source_evidence',return_value=(('sw',),None)),patch.object(n,'_infer_hymt',side_effect=['Tomorrow Amani will take the box.',source]) as infer:
             self.assertEqual(n.initial_memory_candidates(source,'sw','en'),expected)
-            self.assertFalse(n.initial_memory_candidates(source,'sw','fr'))
-            self.assertFalse(n.initial_memory_candidates('Hakuna.','sw','en'))
+            self.assertEqual(n.initial_memory_candidates(source,'sw','fr'),common)
+            self.assertEqual(n.initial_memory_candidates('Hakuna.','sw','en'),common)
+            self.assertEqual(n.initial_memory_candidates(source,'sw','en',source_confirmed=False),common)
             receipt=n.translate_local('.', 'hymt3','English',source)
             self.assertEqual(infer.call_args_list[0].kwargs['memory'],expected)
             self.assertEqual(infer.call_args_list[1].kwargs,{})

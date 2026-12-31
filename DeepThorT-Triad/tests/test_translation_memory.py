@@ -12,6 +12,12 @@ class TranslationMemoryTests(unittest.TestCase):
         self.assertGreaterEqual(sum(map(len, data["languages"].values())), 50)
         self.assertTrue(memory.reviewed_cues("ko"))
 
+    def test_general_source_fidelity_is_not_language_specific(self):
+        cue, = memory.handling_cues("modern.fidelity")
+        self.assertIn("Preserve genuine ambiguity", cue)
+        self.assertIn("Grammatical gender is not evidence", cue)
+        self.assertIn("do not invent", cue)
+
     def test_retrieves_advice_for_new_context_not_a_cached_answer(self):
         # Unseen contexts use lexical facts without storing entire translations.
         self.assertIn("direction of transfer", book._lexical_review_hint(

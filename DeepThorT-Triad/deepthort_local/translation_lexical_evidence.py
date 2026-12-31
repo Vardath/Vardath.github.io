@@ -289,6 +289,22 @@ def lexical_conflicts(source,target,language,receipt,*,context=None):
                         if find(r'\b(?:gidala|dad-on|dalhun)\s+ni\s+\w+\s+ang\b',a):
                             if not find(r'\b(?:brought|bring\w*|carried|carry\w*|took|take\w*|transport\w*|convey\w*|delivered)\b',b):
                                 hits.append('Cebuano dala with a marked patient and agent denotes carrying/taking/bringing; do not replace the movement with leaving the object behind.')
+                # Wolff 1972, palit v. 1 [A;a]: buy. In an ordinary
+                # patient-voice affirmative/negative contrast, the same
+                # lemma retains the same action unless additional explicit
+                # context changes its sense. Check each clause separately.
+                # The positive English verb cannot cover a wrong verb in
+                # the negative clause. This is negative evidence only.
+                for a,b in zip(src_parts,dst_parts) if len(src_parts)==len(dst_parts) else ():
+                    sc=re.split(r'\b(?:apan|pero)\b',a,flags=re.I)
+                    tc=re.split(r'\bbut\b',b,flags=re.I)
+                    if len(sc)!=2 or len(tc)!=2 or find(r'[“”«»"`]',a):continue
+                    if find(r'\bgipalit\s+ni\s+\w+\s+ang\b',sc[0]) and find(r'\bwala\s+(?:niya|siya)\s+palita\s+ang\b',sc[1]):
+                        if find(r'\b(?:away|áway|buruka|burúka)\b',a):continue
+                        action=r'\b(?:buy|buys|bought|buying|purchase[ds]?|purchasing)\b'
+                        neg=r"\b(?:not|never)\b|n['’]t\b"
+                        if not find(action,tc[0]) or not (find(action,tc[1]) and find(neg,tc[1])):
+                            hits.append('Cebuano patient-voice purchase contrast repeats the buying action in the negated clause; preserve action and polarity in each clause.')
                 # ni is a personal-name agent marker, not first person.
                 for name in re.findall(r'(?<!\w)ni\s+([A-Z][^\W\d_]+)\b',source):
                     if not find(r'(?<!\w)'+re.escape(name)+r'(?!\w)',target):
@@ -489,13 +505,15 @@ def lexical_conflicts(source,target,language,receipt,*,context=None):
                         ('leta',r'brought|brings?|carried|carries|carry|delivered|delivers?'),
                         ('funga',r'closed|closes?|shuts?|fastened|fastens?|tied|ties?|locked|locks?|sealed|seals?'),
                         ('fungua',r'opened|opens?|unlocked|unlocks?|unfastened|unfastens?|untied|unties?'),
+                        ('soma',r'read|reads|reading|studied|studies|study'),
+                        ('andika',r'wrote|written|writes?|writing'),
                     ):
                         match=find(r'\b(?:ni|u|a|tu|m|wa)(li|na|ta|me|ka)(ki|vi|li|i|zi|ya|u)?'+root+r'\b',st)
                         if not match:continue
                         if not find(r'\b(?:'+action+r')\b',dt):
                             hits.append(f'Swahili transitive {root} requires the corresponding action, not an intransitive or unrelated substitute.')
-                        elif match[2] and root in {'peleka','leta'} and not find(r'\b(?:'+action+r')\s+(?:it|them|this|that|these|those|(?:a|an|the|my|your|his|her|their|our)\s+[^.!?;]{1,45})\b',dt):
-                            hits.append(f'Swahili object concord in {root} identifies a transported object; retain it, not just the actor moving.')
+                        elif match[2] and root in {'peleka','leta','andika','soma'} and not find(r'\b(?:'+action+r')\s+(?:it|them|this|that|these|those|(?:a|an|the|my|your|his|her|their|our)\s+[^.!?;]{1,45})\b',dt):
+                            hits.append(f'Swahili object concord in {root} identifies a transported object; retain it, not just the actor moving.' if root in {'peleka','leta'} else f'Swahili object concord in {root} identifies an explicit patient of the action; preserve the object.')
                         if match[1].lower()=='li' and find(r'\b(?:will|shall)\s+(?:'+action+r')\b',dt):
                             hits.append('Swahili -li- is past tense; do not replace the event with a future action.')
                         # A simple -li- action in a sequence should not be
@@ -546,7 +564,7 @@ def lexical_conflicts(source,target,language,receipt,*,context=None):
                                 hits.append('Swahili singular object concord i-/ki- in rudisha refers to a specific returned object, not an unspecified thing or the person returning.')
                         if tense.lower()=='li' and find(r'\bkesho\s+yake\b',a) and not find(r'\b(?:next|following)\s+day\b|\bday\s+after\b',b):
                             hits.append('Swahili past narrative kesho yake means the next day; preserve the relative day rather than today-relative tomorrow.')
-                contradiction(r'\b(?:wake|yake|chake|vyake|zake|lake|yeye|a(?:li|na|ta|me|ka)(?:vi|ki|li|i|zi|ya|u)?(?:rudisha|peleka|leta|funga|fungua))\b',r'\b(?:he|she|him|her|his|hers)\b',
+                contradiction(r'\b(?:wake|yake|chake|vyake|zake|lake|yeye|a(?:li|na|ta|me|ka)(?:vi|ki|li|i|zi|ya|u)?(?:rudisha|peleka|leta|funga|fungua|soma|andika))\b',r'\b(?:he|she|him|her|his|hers)\b',
                               'Swahili third-person concord does not establish natural sex; retain source-neutral reference',
                               except_source=r'\b(?:baba|mama|kaka|dada|mume|mke|mwanamume|mwanamke|mvulana|msichana|bwana|bi)\b')
                 loan=r'\b(?:ni|u|a|tu|m|wa)(?:li|na|ta|me|ka)azima\b[^.!?;]{1,90}\bkutoka\s+kwa\b'
@@ -905,7 +923,7 @@ def source_licensed_gender_postedit(source,draft,language,receipt,*,context=None
         # third-person concord; don't infer a referent from an ambiguous name.
         names=re.findall(r'(?<!\w)([A-Z][^\W\d_]+)\s+a(?:li|na|ta|me|ka)\w+\b',first)
         if len(names)!=1 or not re.search(r'(?<!\w)'+re.escape(names[0])+r'\b',opening):return draft
-        if not re.match(r'^\s*(?:(?:leo|jana|kesho|asubuhi|jioni|mchana|baadaye|kisha)\s*,?\s+)?a(?:li|na|ta|me|ka)(?:vi|ki|li|i|zi|ya|u)?(?:rudisha|peleka|leta|funga|fungua)\b',second,re.I):return draft
+        if not re.match(r'^\s*(?:(?:leo|jana|kesho|asubuhi|jioni|mchana|baadaye|kisha)\s*,?\s+)?a(?:li|na|ta|me|ka)(?:vi|ki|li|i|zi|ya|u)?(?:rudisha|peleka|leta|funga|fungua|soma|andika)\b',second,re.I):return draft
         # An overt neutral class-1/2 possessive identifies the role
         # relative to the actor; a bare human-role noun after kutoka kwa
         # does not explicitly state possession. Don't gender the actor.
@@ -1011,6 +1029,26 @@ def source_licensed_comparison_postedit(source,draft,language,receipt,*,context=
     rewrite a quote, or resolve multi-time ambiguity.
     """
     result=source_licensed_gender_postedit(source,draft,language,receipt,context=context)
+    if language.casefold()=='english' and _source_code(receipt)=='ceb':
+        if re.search(r'[“”«»"`]',source+' '+(context or '')+' '+result):return result
+        clauses=re.split(r'\b(?:apan|pero)\b',source.strip(),flags=re.I)
+        parts=re.split(r'(,?\s+but\s+)',result,flags=re.I)
+        if len(clauses)!=2 or len(parts)!=3 or re.search(r'[.!?]\s+\S',source):return result
+        if not re.search(r'\bgipalit\s+ni\s+\w+\s+ang\b',clauses[0],re.I) or not re.search(r'\bwala\s+(?:niya|siya)\s+palita\s+ang\b',clauses[1],re.I):return result
+        if re.search(r'\b(?:away|áway|buruka|burúka)\b',source,re.I):return result
+        affirmative=re.search(r'\b(bought|purchased)\b',parts[0],re.I)
+        # Only an aligned simple past negative with a single base verb,
+        # an explicit object and no other clause. Do not alter the object,
+        # participant, negation or time.
+        negative=re.fullmatch(r'((?:they|he|she) did not )([a-z]+)( (?:the|a|an|any) [^.!?;,:]+[.!?]?)',parts[2],re.I)
+        if affirmative and negative:
+            verb={'bought':'buy','purchased':'purchase'}[affirmative[1].lower()]
+            if negative[2].lower() not in {'buy','purchase'}:
+                candidate=parts[0]+parts[1]+negative[1]+verb+negative[3]
+                before=set(lexical_conflicts(source,result,language,receipt,context=context))
+                after=set(lexical_conflicts(source,candidate,language,receipt,context=context))
+                if after<before:return candidate
+        return result
     if language.casefold()=='english' and _source_code(receipt)=='eo':
         return _esperanto_comparison_postedit(source,result)
     if _source_code(receipt)!='sw' or language.casefold()!='english':return result

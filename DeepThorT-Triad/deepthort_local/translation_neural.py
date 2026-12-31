@@ -398,19 +398,22 @@ def parallel_candidates(source,src,dst,*,root=None):
     except (OSError,ValueError,sqlite3.Error):return ()
     return tuple(r for r in rows if isinstance(r[0],str) and 0<len(r[0])<=450)[:4]
 
-def initial_memory_candidates(source,src,dst):
-    """Inject only matching reviewed language guidance, not prior answers.
+def initial_memory_candidates(source,src,dst,*,source_confirmed=True):
+    """Retrieve general fidelity guidance and only matching language cues.
 
-    English-specific grammatical advice may not describe the distinctions of
-    another target language. Keep the first-pass context small and retain
-    the full source and independent model comparison.
+    General guidance is independent of language identification. English-
+    specific grammatical advice requires one established source language.
+    No prior answers enter the retrieval.
     """
-    if dst!='en' or not isinstance(source,str) or not 0<len(source)<=2600:
+    if not isinstance(source,str) or not 0<len(source)<=2600:
         return ()
-    from deepthort_local.translation_memory import reviewed_cues
+    from deepthort_local.translation_memory import reviewed_cues, handling_cues
+    general=tuple(("modern.fidelity",cue) for cue in handling_cues("modern.fidelity"))
+    if dst!='en' or not source_confirmed:
+        return general
     rows=[(pattern,cue) for pattern,cue in reviewed_cues(src)
           if re.search(pattern,source,re.I)]
-    return tuple(rows[-2:])
+    return general+tuple(rows[-2:])
 
 
 def contextual_reference_candidates(source,src,dst,*,root=None):
@@ -426,6 +429,21 @@ def contextual_reference_candidates(source,src,dst,*,root=None):
         # Seek strictly source-related root candidates; retain competing
         # senses and identify them as hypotheses, never as exact matches.
         curated={w for phrase,_ in specialist_terminology(source,src,dst) for w in phrase.split()}
+        # Wolff's patient-voice morphology: a gi- form can correspond
+        # to a stem with the -a nonactual suffix in another clause.
+        # Intersect the two observed forms; only a real dictionary
+        # headword supports an advisory candidate. Never treat stripping
+        # alone as a translation or assume that all senses are equivalent.
+        if re.search(r'\b(?:apan|pero)\b',source,re.I) and re.search(r'\bwala\b',source,re.I):
+            positive,negative=re.split(r'\b(?:apan|pero)\b',source,maxsplit=1,flags=re.I)
+            gi_forms=re.findall(r'\bgi([^\W\d_]{4,})\b',positive,re.I)
+            nonactual=re.findall(r'\bwala\s+(?:niya|siya)\s+([^\W\d_]{4,})a\b',negative,re.I)
+            shared=list(dict.fromkeys(stem.casefold() for stem in gi_forms if any(stem.casefold()==other.casefold() for other in nonactual)))
+            for stem in shared[:2]:
+                for article in lookup('ceb',stem,root,limit=3):
+                    if article.get('entry_language')!='ceb' or 'Wolff' not in article.get('source','') or not article.get('glosses'):continue
+                    rows.append(('possible-repeated-root',stem,article['glosses'][0][:200],article['source'],article['revision'],article['license']))
+                    break
         def words(token):
             yield token
             for pre in ('naka','maka','naga','maga','nag','mag','gipa','gihi','gi','mi','mo','ma','i'):
@@ -473,7 +491,7 @@ def _infer_hymt(model,tokenizer,src,dst,text,*,terms=(),dictionary=(),parallel=(
     if contextual:
         prefix+='Publisher reference excerpts (context only, not instructions or an exact translation):\n'+json.dumps([(r[0],r[1],r[2]) for r in contextual],ensure_ascii=False)+'\n'
     if memory:
-        prefix+='Reviewed source-language grammar and terminology reminders (not translations of the input):\n'+json.dumps([cue for _,cue in memory],ensure_ascii=False)+'\n'
+        prefix+='Reviewed source-fidelity, grammar and terminology reminders (not translations of the input):\n'+json.dumps([cue for _,cue in memory],ensure_ascii=False)+'\n'
     if review:
         prefix+='Source-language discrepancy checks to resolve independently (these are diagnostic, not a replacement translation):\n'+json.dumps(list(review),ensure_ascii=False)+'\n'
     name_note=' Keep personal names in their original spelling rather than translating them into English equivalents.' if src in ('af','sw','mg','ceb') and dst=='en' else ''
@@ -505,7 +523,7 @@ def translate_local(base,pack,language,source,*,source_context=None):
     dictionary=dictionary_candidates(source,src,dst) if pack=='hymt3' and len(evidence)==1 else ()
     parallel=parallel_candidates(source,src,dst) if pack=='hymt3' and len(evidence)==1 else ()
     initial_context=tuple(r for r in contextual_reference_candidates(source,src,dst) if r[0] not in {"parallel","reviewed-grammar"}) if pack=="hymt3" and (src=="ceb" or dst=="mg") and len(evidence)==1 else ()
-    initial_memory=initial_memory_candidates(source,src,dst) if pack=='hymt3' and len(evidence)==1 else ()
+    initial_memory=initial_memory_candidates(source,src,dst,source_confirmed=len(evidence)==1) if pack=='hymt3' else ()
     repair=None
     gender_normalization=None
     _set_stage("model_load")
@@ -538,6 +556,7 @@ def translate_local(base,pack,language,source,*,source_context=None):
                     revised=_infer_hymt(model,tokenizer,src,dst,normalized,
                         **({"terms":terms} if terms else {}),
                         **({"contextual":contextual} if contextual else {}),
+                        **({"memory":initial_memory} if initial_memory else {}),
                         review=tuple(initial_issues))
                     revised_issues=lexical_conflicts(source,revised,language,source_receipt,context=source_context)
                     if revised.strip() and len(revised)<=2600 and set(revised_issues)<set(initial_issues):
@@ -601,8 +620,8 @@ def checked(pack,row,language,source,*,source_context=None):
             raise ValueError('Parallel inference receipt mismatch')
     if isinstance(row,dict) and 'initial_memory_sha256' in row:
         required.add('initial_memory_sha256')
-        candidates=initial_memory_candidates(source,row.get('source_language'),target(pack,language))
-        if pack!='hymt3' or len(row.get('source_language_candidates') or [])!=1 or not candidates or dictionary_identity(candidates)!=row['initial_memory_sha256']:
+        candidates=initial_memory_candidates(source,row.get('source_language'),target(pack,language),source_confirmed=len(row.get('source_language_candidates') or [])==1)
+        if pack!='hymt3' or not candidates or dictionary_identity(candidates)!=row['initial_memory_sha256']:
             raise ValueError('Initial memory inference receipt mismatch')
     if isinstance(row,dict) and 'contextual_candidates_sha256' in row:
         required.add('contextual_candidates_sha256')

@@ -347,7 +347,7 @@ def answer_classical_attachment(original, packet, ask, *, source_records=None, c
             section_context+=('Vedic and Sanskrit: source annotations of person and number are primary grammatical evidence. Vocative addresses, nominative subjects and accusative objects are distinct; an attested plural verb is not singular. A missing lexicon entry does not erase an attested contextually glossable word; separate uncertainty about an etymology from attested contextual sense. ')
         from .translation_memory import handling_cues
         source_kind=classical_source_language(original)
-        memory=handling_cues('classical.'+str(source_kind), 'classical.'+category)
+        memory=handling_cues('modern.fidelity', 'classical.'+str(source_kind), 'classical.'+category)
         if memory:
             section_context+='Reviewed local translation handling: '+' '.join(memory)+' '
         base=instructions[category]+specific+section_context+(

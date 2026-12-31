@@ -905,3 +905,34 @@ class NeutralContrastAndTemporalContinuation(unittest.TestCase):
         src='Juma alipokea barua. Kesho ataipeleka ofisini.'
         raw="Juma received a letter. Tomorrow she'll take it to the office."
         self.assertEqual(edit(src,raw,'English',r),'Juma received a letter. Tomorrow they will take it to the office.')
+
+class RepeatedActionAndNeutralConcordEvidence(unittest.TestCase):
+    def test_cebuano_purchase_action_checked_per_clause(self):
+        from deepthort_local.translation_lexical_evidence import source_licensed_comparison_postedit
+        receipt={'source_language':'ceb'}
+        source='Gipalit ni Ramon ang sapatos, pero wala niya palita ang payong.'
+        wrong='Ramon purchased the shoes, but they did not polish the umbrella.'
+        good='Ramon purchased the shoes, but they did not purchase the umbrella.'
+        self.assertTrue(any('purchase contrast' in x for x in lexical_conflicts(source,wrong,'English',receipt)))
+        self.assertFalse(lexical_conflicts(source,good,'English',receipt))
+        self.assertEqual(source_licensed_comparison_postedit(source,wrong,'English',receipt),good)
+        # Different source action: do not force lexical repetition.
+        other='Gipalit ni Ramon ang sapatos, pero wala niya gidala ang payong.'
+        self.assertEqual(source_licensed_comparison_postedit(other,wrong,'English',receipt),wrong)
+        # Source quotation: no automated rewrite.
+        quoted='“'+source+'”'
+        self.assertEqual(source_licensed_comparison_postedit(quoted,wrong,'English',receipt),wrong)
+
+    def test_swahili_neutral_reading_and_explicit_writing_object(self):
+        from deepthort_local.translation_lexical_evidence import source_licensed_comparison_postedit
+        receipt={'source_language':'sw'}
+        source='Jana Neema alisoma ripoti. Kesho ataiandika.'
+        good='Yesterday Neema read the report. Tomorrow they will write it.'
+        gendered='Yesterday Neema read the report. Tomorrow she will write it.'
+        missing='Yesterday Neema read the report. Tomorrow they will write.'
+        self.assertTrue(any('natural sex' in x for x in lexical_conflicts(source,gendered,'English',receipt)))
+        self.assertFalse(lexical_conflicts(source,good,'English',receipt))
+        self.assertTrue(any('explicit patient' in x for x in lexical_conflicts(source,missing,'English',receipt)))
+        self.assertEqual(source_licensed_comparison_postedit(source,gendered,'English',receipt),good)
+        explicit='Jana mama Neema alisoma ripoti. Kesho ataiandika.'
+        self.assertEqual(source_licensed_comparison_postedit(explicit,gendered,'English',receipt),gendered)

@@ -1993,6 +1993,7 @@ def _translate_fragment(client, session, language, locator, source, cancelled,*,
         if names else '')
     packet = (
         TRANSLATION_PREFIX + 'Translate every sentence faithfully into the target language. '
+        + ' '.join(handling_cues('modern.fidelity')) + ' '
         + name_instruction + grammar_hint +
         'Keep all quantities, places, directions, negations and descriptions; do not omit or repeat source clauses. Use document_context solely to resolve the source wording; translate the source field alone. '
         'Output only JSON with status (draft if complete, uncertain if ambiguous, untranslated if impossible), draft (translation, or empty if untranslated), '
