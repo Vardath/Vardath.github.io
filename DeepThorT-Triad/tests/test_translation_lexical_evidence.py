@@ -701,3 +701,72 @@ class AlignedMovementDeadlineEvidence(unittest.TestCase):
         self.assertEqual(receipt['draft'],raw)
         self.assertEqual(receipt['aligned_units'][1]['draft'],'He returned it before dawn.')
         self.assertEqual(rows[1]['draft'],'They returned it before noon.')
+
+class VisayanSharedAndEsperantoEvidence(unittest.TestCase):
+    def test_neutrality_survives_related_language_ambiguity(self):
+        from deepthort_local.translation_lexical_evidence import source_licensed_comparison_postedit
+        from hashlib import sha256
+        source='Gipalit ni Aki ang upat ka tasa. Gibilin niya ang usa.'
+        raw='Aki bought four cups. She left one.'
+        candidate='Aki bought four cups. They left one.'
+        r={'source_language':'ceb','source_language_candidates':['ceb','hil'],'draft':raw,
+           'source_sha256':sha256(source.encode()).hexdigest()}
+        self.assertTrue(lexical_conflicts(source,raw,'English',r))
+        self.assertEqual(source_licensed_comparison_postedit(source,raw,'English',r),candidate)
+        self.assertEqual(b.specialist_comparison_candidate(source,r,'English')[0],candidate)
+        self.assertEqual(r['draft'],raw)
+        self.assertFalse(lexical_conflicts(source,candidate,'English',r))
+        self.assertEqual(source_licensed_comparison_postedit(source,raw,'English',r,context='Si Aki isa ka babaye.'),raw)
+        other=dict(r,source_language_candidates=['ceb','hil','war'])
+        self.assertEqual(source_licensed_comparison_postedit(source,raw,'English',other),raw)
+        # Shared check must not activate unrelated Cebuano-only rules.
+        self.assertFalse(lexical_conflicts('Nagpalit siya og tulo ka libro.','They bought a book.','English',r))
+    def test_esperanto_direction_senses_and_strict_deadlines(self):
+        r={'source_language':'eo'}
+        for src,bad,correct in [
+            ('Hieraŭ, Ada pruntis tri krajonojn al kolego.','Yesterday, Ada borrowed three pencils from a colleague.','Yesterday, Ada lent three pencils to a colleague.'),
+            ('Oni pruntis ilojn de najbaro.','They lent tools to a neighbor.','They borrowed tools from a neighbor.'),
+            ('Mi redonos ĝin antaŭ lundo.','I will return it by Monday.','I will return it before Monday.'),
+        ]:
+            self.assertTrue(lexical_conflicts(src,bad,'English',r))
+            self.assertFalse(lexical_conflicts(src,correct,'English',r))
+        self.assertFalse(lexical_conflicts('Mi pruntis librojn.','I borrowed books.','English',r))
+        self.assertFalse(lexical_conflicts('Mi pruntis librojn al mi.','I lent books to myself.','English',r))
+        self.assertFalse(lexical_conflicts('Mi pruntis libron al amiko kaj pruntis ilojn de kolego.','I lent a book to a friend and borrowed tools from a colleague.','English',r))
+        self.assertFalse(lexical_conflicts('Mi redonos ĝin ĝis lundo.','I will return it by Monday.','English',r))
+    def test_swahili_named_temporal_opening_is_fluent(self):
+        from deepthort_local.translation_lexical_evidence import source_licensed_comparison_postedit
+        src='Asubuhi Amani alinunua mkate.'
+        r={'source_language':'sw'}
+        self.assertEqual(source_licensed_comparison_postedit(src,'Morning Amani bought bread.','English',r),'In the morning, Amani bought bread.')
+        self.assertEqual(source_licensed_comparison_postedit(src,'This morning Amani bought bread.','English',r),'This morning Amani bought bread.')
+        self.assertEqual(source_licensed_comparison_postedit(src,'Morning Chidi bought bread.','English',r),'Morning Chidi bought bread.')
+    def test_esperanto_bounded_comparison_repair_keeps_raw_and_arguments(self):
+        from deepthort_local.translation_lexical_evidence import source_licensed_comparison_postedit
+        r={'source_language':'eo'}
+        src='Hieraŭ, Ada pruntis tri krajonojn al kolego. La kolego redonos ilin antaŭ mardo.'
+        raw='Yesterday, Ada borrowed three pencils from a colleague. The colleague will return them by Tuesday.'
+        expected='Yesterday, Ada lent three pencils to a colleague. The colleague will return them before Tuesday.'
+        self.assertEqual(source_licensed_comparison_postedit(src,raw,'English',r),expected)
+        self.assertFalse(lexical_conflicts(src,expected,'English',r))
+        src2='Mi pruntis ilojn de najbaro.'
+        self.assertEqual(source_licensed_comparison_postedit(src2,'I lent tools to a neighbor.','English',r),'I borrowed tools from a neighbor.')
+        self.assertEqual(source_licensed_comparison_postedit('Mi pruntis ilojn al mi.','I borrowed tools for myself.','English',r),'I borrowed tools for myself.')
+        complex='Yesterday, Ada borrowed three pencils from a colleague who works nearby. The colleague will return them by Tuesday.'
+        self.assertEqual(source_licensed_comparison_postedit(src,complex,'English',r),'Yesterday, Ada borrowed three pencils from a colleague who works nearby. The colleague will return them before Tuesday.')
+
+    def test_swahili_after_daybreak_keeps_relation(self):
+        r={'source_language':'sw'}
+        src='Zuri alifungua dirisha baada ya alfajiri.'
+        self.assertTrue(lexical_conflicts(src,'Zuri opened the window at dawn.','English',r))
+        self.assertFalse(lexical_conflicts(src,'Zuri opened the window after daybreak.','English',r))
+        self.assertFalse(lexical_conflicts('Zuri alifika alfajiri.','Zuri arrived at dawn.','English',r))
+
+    def test_esperanto_name_and_passive_abstention(self):
+        from deepthort_local.translation_lexical_evidence import source_licensed_comparison_postedit
+        r={'source_language':'eo'}
+        src='Hieraŭ, Emilia pruntis du plumojn al najbaro.'
+        self.assertTrue(lexical_conflicts(src,'Yesterday, Emily lent two pens to a neighbor.','English',r))
+        self.assertFalse(lexical_conflicts(src,'Yesterday, Emilia lent two pens to a neighbor.','English',r))
+        raw='Yesterday, Emilia was borrowed two pens from a neighbor.'
+        self.assertEqual(source_licensed_comparison_postedit(src,raw,'English',r),raw)

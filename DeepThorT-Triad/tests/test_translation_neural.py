@@ -371,3 +371,14 @@ class SourceBoundNeutralReferenceReceipt(unittest.TestCase):
             n.checked(p,dict(row,draft='Mara carried the jug. They gave it to their sibling.'),'English',source)
         with self.assertRaises(ValueError):
             n.checked(p,dict(row,gender_normalization={'original_draft':raw,'method':'neutral-subject-v2'}),'English',source)
+
+class EsperantoContextAndNativeStage(unittest.TestCase):
+    def test_loan_terminology_only_with_bound_direction(self):
+        self.assertEqual(n.specialist_terminology('Hieraŭ, Ada pruntis krajonojn al kolego.','eo','en'),(('pruntis','lend'),))
+        self.assertEqual(n.specialist_terminology('Mi pruntis ilojn de amiko.','eo','en'),(('pruntis','borrow'),))
+        self.assertFalse(n.specialist_terminology('Mi pruntis ion.','eo','en'))
+        self.assertFalse(n.specialist_terminology('Mi pruntis ilojn de amiko. Li pruntis monon al kolego.','eo','en'))
+    def test_fatal_exit_reports_last_allowlisted_stage_without_private_text(self):
+        lines='private text\nCOBBLE_NEURAL_STAGE:model_load\nCOBBLE_NEURAL_STAGE:forward\nprivate trace'
+        self.assertEqual(n._safe_failure(lines,3221225501),'Neural native translation failed (exit 3221225501) at forward (native process stopped)')
+        self.assertIn('stage unavailable',n._safe_failure('COBBLE_NEURAL_STAGE:private',3221225501))

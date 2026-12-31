@@ -19,6 +19,8 @@ _ERROR_TYPES=frozenset(("ValueError","RuntimeError","OSError","ImportError","Mod
 def _set_stage(stage):
     global _STAGE
     _STAGE=stage
+    if __name__=='__main__' and stage in _STAGES:
+        print('COBBLE_NEURAL_STAGE:'+stage,file=sys.stderr,flush=True)
 def _error_marker(error):
     kind=type(error).__name__
     return 'COBBLE_NEURAL_FAILURE:'+_STAGE+':'+(kind if kind in _ERROR_TYPES else 'OtherError')
@@ -28,6 +30,10 @@ def _safe_failure(stderr,returncode):
         parts=line.split(':')
         if len(parts)==3 and parts[0]=='COBBLE_NEURAL_FAILURE' and parts[1] in _STAGES and parts[2] in _ERROR_TYPES|{'OtherError'}:
             return result+' at '+parts[1]+' ('+parts[2]+')'
+    for line in reversed((stderr or '').splitlines()):
+        parts=line.split(':')
+        if len(parts)==2 and parts[0]=='COBBLE_NEURAL_STAGE' and parts[1] in _STAGES:
+            return result+' at '+parts[1]+' (native process stopped)'
     return result+'; stage unavailable'
 
 # Source-language evidence is still conservative; unsupported/classical text
@@ -179,6 +185,14 @@ def specialist_terminology(source,src,dst):
     # Western Cape Agricultural Dictionary, third edition, entry aflaai:
     # offload. Avoid digital downloads, quotations and mixed pickup verbs.
     if dst!='en' or len(source)>2600:return ()
+    if src=='eo':
+        from deepthort_local.translation_lexical_evidence import esperanto_loan_direction
+        loan=[v for sentence in re.split(r'[.!?]+\s*',source.strip().rstrip('.!?')) if (v:=esperanto_loan_direction(sentence))]
+        # Do not globally condition a repeated form if different clauses
+        # have different senses or any occurrence cannot be resolved.
+        occurrences=re.findall(r'\bprunt(?:is|as|os|u)\b',source,re.I)
+        if len(loan)==len(occurrences)==1:return tuple(loan)
+        return ()
     if src=='mg':
         # Malagasy Dictionary and Encyclopedia (zanaka, tavoahangy);
         # preserve ordinary containers and neutral kinship meanings.

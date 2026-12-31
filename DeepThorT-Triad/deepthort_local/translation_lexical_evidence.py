@@ -15,6 +15,67 @@ def _source_code(receipt):
     if codes and codes <= {'id','ms'}:return 'id'
     return next(iter(codes)) if len(codes)==1 else None
 
+# Wolff 1972 and Motus 1971 (Hiligaynon Dictionary, pronoun table)
+# agree on third-person gender neutrality and personal si/ni markers.
+# Only use the shared rule when ALL identified possibilities are covered;
+# never reclassify a Hiligaynon passage as Cebuano.
+def _visayan_pronoun_code(receipt):
+    if not isinstance(receipt,dict):return False
+    codes=set(receipt.get('source_language_candidates') or ())
+    if receipt.get('source_language'):codes.add(receipt['source_language'])
+    return bool(codes) and codes <= {'ceb','hil'}
+
+_VISAYAN_GENDER=r'\b(?:lalaki|babaye|babayi|babáye|laláki|amahan|inahan|tatay|nanay|bana|asawa|kuya|ate|manong|manang|amay|iloy|tiyo|tiya|lolo|lola)\b'
+def _shared_visayan_neutrality(source,target,context):
+    if re.search(r'[“”«»"`]|\b(?:pulong|kahulogan|hubad)\b',source,re.I):return []
+    if re.search(_VISAYAN_GENDER,' '.join((context or '',source)),re.I):return []
+    if re.search(r'\b(?:siya|niya)\b',source,re.I) and re.search(r'\b(?:he|she|him|her|his|hers|himself|herself)\b',target,re.I):
+        return ['Shared Cebuano/Hiligaynon third-person pronouns do not establish natural sex; retain neutral reference.']
+    return []
+
+# Reta Vortaro prunti: the bare root can express lending or borrowing.
+# The destination/source argument differentiates the senses, not the root.
+_EO_DAY=r'(?:lund[oa]|mard[oa]|merkred[oa]|ĵaŭd[oa]|vendred[oa]|sabat[oa]|dimanĉ[oa])'
+_EN_DAY=r'(?:Monday|Tuesday|Wednesday|Thursday|Friday|Saturday|Sunday)'
+def esperanto_loan_direction(source):
+    """Return a contextual loan verb sense only when one simple loan is clear."""
+    if re.search(r'[“”«»"`]|\b(?:vorto|signifo|traduko)\b',source,re.I):return None
+    loan=list(re.finditer(r'\bprunt(?:is|as|os|u)\b',source,re.I))
+    if len(loan)!=1:return None
+    # Introductory phrases may end in a comma; only the actual loan
+    # predicate and its explicit object/argument are constrained here.
+    tail=source[loan[0].start():].strip().rstrip('.!?')
+    if re.search(r'[,;:.!?]|\b(?:kaj|sed|aŭ|kiu|kiun|ke)\b',tail,re.I):return None
+    m=re.match(r'\b(prunt(?:is|as|os|u))\s+(?:[^\W\d_]+\s+){0,4}[^\W\d_]+n\s+(al|de|el)\s+([^\W\d_]+)',tail,re.I)
+    if m and len(re.findall(r'\b(?:al|de|el)\b',tail,re.I))==1:
+        # prunti al si/al mi can describe borrowing for oneself; avoid
+        # bare pronouns where source subject and beneficiary may coincide.
+        if m[2].casefold()=='al' and m[3].casefold() in {'mi','vi','si','ni','li','ŝi','ĝi','ili','oni'}:return None
+        return m[1].casefold(), ('lend' if m[2].casefold()=='al' else 'borrow')
+    return None
+
+def _esperanto_issues(source,target):
+    if re.search(r'[“”«»"`]|\b(?:vorto|signifo|traduko)\b',source,re.I):return []
+    src=re.split(r'[.!?]+\s*',source.strip().rstrip('.!?'))
+    dst=re.split(r'[.!?]+\s*',target.strip().rstrip('.!?'))
+    if len(src)!=len(dst):return []
+    result=[]
+    for a,b in zip(src,dst):
+        loan=esperanto_loan_direction(a)
+        if loan:
+            # A single capitalized actor immediately after an introductory
+            # comma and before the finite verb is strong proper-name evidence.
+            actor=re.search(r',\s*([A-Z][a-z]+)\s+prunt(?:is|as|os|u)\b',a)
+            if actor and actor[1].casefold() not in {'oni','ili','mi','vi','ni','li','si'} and not re.search(r'(?<!\w)'+re.escape(actor[1])+r'(?!\w)',b,re.I):
+                result.append('Esperanto capitalized loan actor after introductory comma: retain the source name spelling.')
+            if loan[1]=='lend' and re.search(r'\b(?:borrowed|borrow(?:s|ing)?)\b[^.!?]*\bfrom\b',b,re.I):
+                result.append('Esperanto prunti with accusative object and recipient al is lending TO, not borrowing FROM; check participant direction.')
+            if loan[1]=='borrow' and re.search(r'\b(?:lent|lend(?:s|ing)?|loaned)\b[^.!?]*\bto\b',b,re.I):
+                result.append('Esperanto prunti with source de/el is borrowing FROM, not lending TO; check participant direction.')
+        if re.search(r'\bantaŭ\s+'+_EO_DAY+r'\b',a,re.I) and re.search(r'\b(?:by|until|on)\s+'+_EN_DAY+r'\b',b,re.I) and not re.search(r'\b(?:ĝis|post)\b',a,re.I):
+            result.append('Esperanto antaŭ plus weekday specifies strictly before that day; by/until/on may include the day.')
+    return result
+
 # TUKI (University of Dar es Salaam, 2000) entries kijiko, kikombe,
 # bakuli and osha (wash), plus KU Kiswahili number concord. Contextual
 # utensil meanings only: kikombe can also be a trophy.
@@ -126,6 +187,10 @@ def lexical_conflicts(source,target,language,receipt,*,context=None):
         # Glossary instructions are metadata, never part of the target text.
         if re.search(r'\(numeral component; preserve quantity and compound context\)',target,re.I) and not re.search(r'numeral component; preserve quantity and compound context',source,re.I):
             hits.append('The draft contains copied glossary instructions, not source text.')
+        if code!='ceb' and _visayan_pronoun_code(receipt):
+            hits.extend(_shared_visayan_neutrality(source,target,context))
+        if code=='eo':
+            hits.extend(_esperanto_issues(source,target))
         if code=='id':
             # Kinship terms without sex cannot support a narrower sex-specific
             # noun in the absence of another source sex marker. Restrict to
@@ -401,8 +466,10 @@ def lexical_conflicts(source,target,language,receipt,*,context=None):
                 dst_parts=re.split(r'[.!?]+\s*',target.strip().rstrip('.!?'))
                 spans=zip(src_parts,dst_parts) if len(src_parts)==len(dst_parts) else [(source,target)]
                 for a,b in spans:
-                    if find(r'\bkabla\s+ya\s+adhuhuri\b',a) and not find(r'\b(?:before|prior to|ahead of)\s+(?:the\s+)?(?:noon|midday|12\s*(?:p\.?m\.?|noon))\b',b):
-                        hits.append('Swahili kabla ya adhuhuri is a deadline before noon/midday, not dawn; preserve the temporal boundary.')
+                    for relation,english in (('kabla','before|prior to|ahead of'),('baada','after|following|subsequent to')):
+                        for period,gloss in (('adhuhuri',r'noon|midday|12\s*(?:p\.?m\.?|noon)'),('alfajiri','dawn|daybreak|first light')):
+                            if find(r'\b'+relation+r'\s+ya\s+'+period+r'\b',a) and not find(r'\b(?:'+english+r')\s+(?:the\s+)?(?:'+gloss+r')\b',b):
+                                hits.append(f'Swahili {relation} ya {period}: preserve both the explicit before/after relation and the source daypart.')
                 # An internally capitalized participant between a daypart
                 # and a third-person finite verb is strong name evidence.
                 # Keep the proper name; do not translate it as a common noun.
@@ -686,8 +753,10 @@ def neutral_subject_pronoun(source,draft,language,receipt,*,context=None):
     or a passage with explicit gender. Preserve raw inference separately.
     """
     code=_source_code(receipt)
+    if code!='ceb' and _visayan_pronoun_code(receipt):code='ceb'
     if code not in {'ceb','mg'} or language.casefold()!='english':return draft
     if re.search(r'[“”«»"`]',source+' '+(context or '')+' '+draft):return draft
+    if code=='ceb' and re.search(_VISAYAN_GENDER,source+' '+(context or ''),re.I):return draft
     marker=r'(?<!\w)(?:ni|si)\s+[A-Z][^\W\d_]+\b' if code=='ceb' else r"(?<![\w’'])i\s+[A-Z][^\W\d_]+\b"
     if not re.search(marker,source):return draft
     issues=lexical_conflicts(source,draft,language,receipt,context=context)
@@ -725,6 +794,8 @@ def source_licensed_gender_postedit(source,draft,language,receipt,*,context=None
     forms, quoted text, more complex clauses and explicit sex untouched.
     """
     code=_source_code(receipt)
+    if code!='ceb' and _visayan_pronoun_code(receipt):
+        return neutral_subject_pronoun(source,draft,language,receipt,context=context)
     if code not in {'ceb','mg','sw'} or language.casefold()!='english':return draft
     if re.search(r'[“”«»"`]',source+' '+(context or '')+' '+draft):return draft
     old=neutral_subject_pronoun(source,draft,language,receipt,context=context)
@@ -787,6 +858,39 @@ def source_licensed_gender_postedit(source,draft,language,receipt,*,context=None
     return candidate
 
 
+def _esperanto_comparison_postedit(source,draft):
+    """Only correct directly source-marked loan direction / weekday relation."""
+    if re.search(r'[“”«»"`]|\b(?:vorto|signifo|traduko)\b',source+' '+draft,re.I):return draft
+    src=re.split(r'[.!?]+\s*',source.strip().rstrip('.!?'))
+    dst=re.split(r'([.!?]+\s+)',draft)
+    if len(src)!=(len(dst)+1)//2:return draft
+    weekdays=dict(zip('lundo mardo merkredo ĵaŭdo vendredo sabato dimanĉo'.split(),
+                     'Monday Tuesday Wednesday Thursday Friday Saturday Sunday'.split()))
+    for index,a in enumerate(src):
+        cur=dst[2*index]
+        new=cur
+        loan=esperanto_loan_direction(a)
+        if loan and loan[0]=='pruntis':
+            # Simple English active past: preserve subject, entire object
+            # phrase, recipient/source and punctuation. No passive perfect,
+            # relative clauses, coordination or several transfer arguments.
+            fix=('borrowed','from','lent','to') if loan[1]=='lend' else ('lent','to','borrowed','from')
+            pattern=r'\b('+fix[0]+r')\s+([^.!?;,:]{1,80}?)\s+('+fix[1]+r')\s+([^.!?;,:]{1,60}?)([.!?]?\s*)$'
+            match=re.search(pattern,cur,re.I)
+            if match and not re.search(r'\b(?:was|were|be|been|being)\s+$',cur[:match.start(1)],re.I) and not re.search(r'\b(?:and|or|but|that|which|who|to|from)\b',match[2]+' '+match[4],re.I):
+                new=cur[:match.start(1)]+fix[2]+' '+match[2]+' '+fix[3]+' '+match[4]+match[5]
+        times=re.findall(r'\bantaŭ\s+('+_EO_DAY+r')\b',a,re.I)
+        if len(times)==1 and not re.search(r'\b(?:ĝis|post)\b',a,re.I):
+            weekday=weekdays.get(times[0].casefold())
+            if weekday:
+                pattern=r'\bby\s+('+weekday+r')\b'
+                if len(re.findall(pattern,new,re.I))==1:
+                    new=re.sub(pattern,r'before \1',new,count=1,flags=re.I)
+        if new!=cur and set(_esperanto_issues(a,new)) < set(_esperanto_issues(a,cur)):
+            dst[2*index]=new
+    return ''.join(dst)
+
+
 def source_licensed_comparison_postedit(source,draft,language,receipt,*,context=None):
     """Narrow independently sourced grammar and deadline repair.
 
@@ -796,8 +900,18 @@ def source_licensed_comparison_postedit(source,draft,language,receipt,*,context=
     rewrite a quote, or resolve multi-time ambiguity.
     """
     result=source_licensed_gender_postedit(source,draft,language,receipt,context=context)
+    if language.casefold()=='english' and _source_code(receipt)=='eo':
+        return _esperanto_comparison_postedit(source,result)
     if _source_code(receipt)!='sw' or language.casefold()!='english':return result
     if re.search(r'[“”«»"`]|\b(?:neno|maneno|nukuu|maana|tafsiri)\b',source+' '+(context or '')+' '+result,re.I):return result
+    # An English bare sentence-initial daypart before the corresponding
+    # named actor is not an idiomatic temporal modifier. Keep it a temporal
+    # phrase without changing the actor, action, or other source details.
+    daystart=re.match(r'^\s*(Jioni|Asubuhi)\s+([A-Z][^\W\d_]+)\s+a(?:li|na|ta|me|ka)\w+\b',source)
+    if daystart:
+        en={'Jioni':'Evening','Asubuhi':'Morning'}[daystart[1]]
+        if re.match(r'^'+en+r'\s+'+re.escape(daystart[2])+r'\b',result):
+            result=re.sub(r'^'+en+r'\s+', 'In the '+en.lower()+', ',result,count=1)
     # Only full aligned simple sentences. Reject mismatched or complex
     # segmentation; punctuation and all unrelated content stay identical.
     a=re.split(r'[.!?]+\s*',source.strip().rstrip('.!?'))

@@ -260,6 +260,14 @@
       {
         "pattern": "(?<!\\w)prunt(?:i|as|is|os|u|us)(?!\\w)",
         "cue": "lend or borrow depending on direction and phrasing; resolve agent and recipient from syntax"
+      },
+      {
+        "pattern": "\\bprunt(?:is|as|os|u)\\b",
+        "cue": "Reta Vortaro prunti senses include both lending and borrowing. The marked recipient al versus source de/el determines transfer direction in simple material loans; do not reverse subject and recipient. Preserve proper-name spellings, including Latin-script names; distinguish names from dictionary words. Source: https://reta-vortaro.de/revo/art/prunt.html."
+      },
+      {
+        "pattern": "\\bantaŭ\\s+\\w+",
+        "cue": "Esperanto antaŭ with an explicit day or time means earlier than that point, not the inclusive deadline ĝis. Preserve before versus by/until. Source: PMEG, tempa antaŭ."
       }
     ],
     "es": [
@@ -753,7 +761,7 @@
       },
       {
         "pattern": "\\b(?:adhuhuri|alfajiri)\\b",
-        "cue": "TUKI (2000) adhuhuri is noon/midday; alfajiri is dawn. Keep temporal distinctions and explicit kabla ya (before) deadlines. Sources: https://swahili-dictionary.com/swahili-english/adhuhuri_adhuhuri and https://swahili-dictionary.com/swahili-english/alfajiri_alfajiri."
+        "cue": "TUKI (2000) adhuhuri is noon/midday; alfajiri is dawn. Keep temporal distinctions and explicit kabla ya (before) and baada ya (after) relations. Do not replace after dawn with at dawn. Sources: https://swahili-dictionary.com/swahili-english/adhuhuri_adhuhuri and https://swahili-dictionary.com/swahili-english/alfajiri_alfajiri."
       },
       {
         "pattern": "\\b(?:jioni|asubuhi|mchana|jana|leo)\\s*,?\\s+\\w+\\s+a(?:li|na|ta|me|ka)\\w+\\b",
@@ -930,6 +938,10 @@
       {
         "pattern": "\\b(?:gidala|dad-on|dalhun)\\b",
         "cue": "Wolff (1972), dala: carrying, bringing or taking a patient to a destination. Distinguish bilin (leave behind). Preserve each action in its own clause; do not confuse two successive actions."
+      },
+      {
+        "pattern": "\\b(?:siya|niya)\\b",
+        "cue": "If identification remains between Cebuano and Hiligaynon, both have neutral third-person pronouns and personal-name markers si/ni. Use that shared grammatical constraint without assuming all Cebuano vocabulary applies. Motus, Hiligaynon Dictionary (1971), pronoun table; Wolff (1972)."
       }
     ]
   },
@@ -1248,7 +1260,11 @@
     "modern.ceb-english": [
       "Respect personal-name markers si and ni and neutral siya/niya; do not infer sex from names. Cardinal + ka explicitly counts objects. Ang usa may be one of a prior set, not a place name. Source: Wolff Cebuano dictionary and grammar.",
       "When an offline language identifier splits confidence across related Philippine languages, retain the plausible language hypotheses and use the target-only multilingual specialist plus any suitable dedicated specialist. Do not call the receptionist an independent translator or accept verbatim source as translation. Ask for source-language confirmation if the candidates remain unresolved.",
-      "Preserve the whole morning rather than guessing dawn; inspect actual source time modifiers."
+      "Preserve the whole morning rather than guessing dawn; inspect actual source time modifiers.",
+      "For a Cebuano/Hiligaynon ambiguous language identification, use only independently attested shared pronoun grammar; preserve source language uncertainty and avoid inferring sex from a name."
+    ],
+    "modern.eo-english": [
+      "Use the full Reta Vortaro senses and grammatical arguments to distinguish lending to from borrowing from; an English before-weekday deadline is stricter than by the weekday. If one specialist crashes, do not accept a contradicted fallback as accurate."
     ]
   }
 }
