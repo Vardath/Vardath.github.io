@@ -770,3 +770,16 @@ class VisayanSharedAndEsperantoEvidence(unittest.TestCase):
         self.assertFalse(lexical_conflicts(src,'Yesterday, Emilia lent two pens to a neighbor.','English',r))
         raw='Yesterday, Emilia was borrowed two pens from a neighbor.'
         self.assertEqual(source_licensed_comparison_postedit(src,raw,'English',r),raw)
+
+class SwahiliBareRoleReference(unittest.TestCase):
+    def test_neutral_bare_role_with_following_return(self):
+        from deepthort_local.translation_lexical_evidence import source_licensed_comparison_postedit as edit
+        r={'source_language':'sw'}
+        source='Jioni Nuru alipokea vitabu kutoka kwa mwalimu. Alivirudisha asubuhi.'
+        draft='In the evening Nuru received books from his teacher. She returned them in the morning.'
+        good='In the evening Nuru received books from a teacher. They returned them in the morning.'
+        self.assertEqual(edit(source,draft,'English',r),good)
+        self.assertFalse(lexical_conflicts(source,good,'English',r))
+        self.assertEqual(edit(source,draft,'English',r,context='Nuru ni mwanamke.'),draft)
+        self.assertEqual(edit(source,draft.replace('teacher','doctor'),'English',r),draft.replace('teacher','doctor'))
+        self.assertEqual(edit(source.replace('mwalimu.','mwalimu wake.'),draft,'English',r),good.replace('a teacher','their teacher'))

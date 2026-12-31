@@ -829,11 +829,24 @@ def source_licensed_gender_postedit(source,draft,language,receipt,*,context=None
         names=re.findall(r'(?<!\w)([A-Z][^\W\d_]+)\s+a(?:li|na|ta|me|ka)\w+\b',first)
         if len(names)!=1 or not re.search(r'(?<!\w)'+re.escape(names[0])+r'\b',opening):return draft
         if not re.match(r'^\s*a(?:li|na|ta|me|ka)(?:vi|ki|i|zi|ya)?rudisha\b',second,re.I):return draft
+        # An overt neutral class-1/2 possessive identifies the role
+        # relative to the actor; a bare human-role noun after kutoka kwa
+        # does not explicitly state possession. Don't gender the actor.
+        roles=r'\b(?:his|her) (teacher|doctor|friend|neighbou?r|colleague)\b'
         if re.search(r'\bwake\b',first,re.I):
-            # Only a single unambiguous possessive before a human role.
-            roles=r'\b(?:his|her) (teacher|doctor|friend|neighbou?r|colleague)\b'
             if len(re.findall(roles,opening,re.I))==1:
                 opening=re.sub(roles,r'their \1',opening,count=1,flags=re.I)
+        else:
+            role_map={'jirani':r'neighbou?r','rafiki':'friend','mwalimu':'teacher',
+                      'daktari':'doctor'}
+            # Only a bare, terminal source noun and an aligned terminal
+            # English from-phrase; never remove a possessive in modifiers,
+            # another clause, a quote or a different role.
+            bare=re.search(r'\bkutoka\s+kwa\s+(jirani|rafiki|mwalimu|daktari)\s*$',first,re.I)
+            if bare:
+                english=role_map[bare[1].casefold()]
+                opening=re.sub(r'\bfrom (?:his|her) ('+english+r')\s*$',
+                               r'from a \1',opening,count=1,flags=re.I)
     if re.search(r'\b(?:he|she|him|her|his|hers|himself|herself)\b',opening,re.I):return draft
     # Invariant past tense forms and modals preserve agreement. Avoid the
     # ambiguous present/auxiliary cases; no choice of gender from names.
