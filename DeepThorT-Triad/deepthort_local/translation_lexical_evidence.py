@@ -95,6 +95,38 @@ def _swahili_named_continuation(source,context=None):
     names=re.findall(r'(?<!\w)([A-Z][^\W\d_]+)\s+a(?:li|na|ta|me|ka)[a-z]{3,}\b',units[0])
     return len(names)==1 and bool(re.match(_SW_CONTINUATION,units[1],re.I))
 
+# Baylor Elementary Swahili 1, Familia yangu; KU Hujambo Book 1.
+# Singular gendered kinship subject, possessive agreement, and an
+# immediately following implicit subject. Do not infer sex from names.
+_SW_KINSHIP={'binti':('daughter','female'),'dada':('sister','female'),
+             'mama':('mother','female'),'mke':('wife','female'),
+             'kaka':('brother','male'),'baba':('father','male'),
+             'mume':('husband','male')}
+def _swahili_kinship_continuation(source,context=None):
+    if re.search(r'[“”«»"`]|\b(?:neno|maneno|nukuu|maana|tafsiri)\b',source+' '+(context or ''),re.I):return None
+    units=re.split(r'[.!?]\s+',source.strip(),maxsplit=1)
+    if len(units)!=2 or re.search(r'[.!?]\s+\S',units[1]) or not re.match(_SW_CONTINUATION,units[1],re.I):return None
+    m=re.match(r'^\s*('+'|'.join(_SW_KINSHIP)+r')\s+(?:yangu|yako|yake|yetu|yenu|yao|wangu|wako|wake|wetu|wenu|wao)\s+a(?:li|na|ta|me|ka)\w+\b',units[0],re.I)
+    if not m:return None
+    # The source must not contain any additional explicitly gendered
+    # participant. Competing antecedents remain unresolved.
+    other_context=(context or '').replace(source,'',1)
+    if re.search(_SW_GENDER_EXPLICIT,other_context,re.I):return None
+    noun,sex=_SW_KINSHIP[m[1].casefold()]
+    if re.search(_SW_GENDER_EXPLICIT,units[0][m.end():]+' '+units[1],re.I):return None
+    return noun,sex
+
+def _swahili_kinship_conflicts(source,target,context=None):
+    cue=_swahili_kinship_continuation(source,context)
+    parts=re.split(r'[.!?]\s+',target.strip(),maxsplit=1)
+    if not cue or len(parts)!=2:return []
+    noun,sex=cue
+    if not re.search(r'\b'+noun+r'\b',parts[0],re.I):return []
+    opposite='he|him|his|himself' if sex=='female' else 'she|her|hers|herself'
+    if re.match(r'(?i)^(?:(?:then|next|later|afterwards?|today|yesterday|tomorrow)\s*,?\s+)?(?:'+opposite+r')\b',parts[1]):
+        return ['Swahili explicit singular kinship antecedent licenses the continuation sex; opposite pronoun contradicts the source.']
+    return []
+
 # TUKI (University of Dar es Salaam, 2000) entries kijiko, kikombe,
 # bakuli and osha (wash), plus KU Kiswahili number concord. Contextual
 # utensil meanings only: kikombe can also be a trophy.
@@ -514,6 +546,7 @@ def lexical_conflicts(source,target,language,receipt,*,context=None):
                           'wet or damp is not old',except_source=r'\b(?:tranainy|antitra|ela)\b',except_context=False)
         elif code=='sw':
             hits.extend(swahili_utterance_conflicts(source,target))
+            hits.extend(_swahili_kinship_conflicts(source,target,context))
             # TUKI azima has two directions. Explicit kutoka kwa marks
             # the origin; a neighbouring lender is NOT the recipient.
             # Restrict to the same unquoted finite-verb clause and do not
@@ -539,6 +572,12 @@ def lexical_conflicts(source,target,language,receipt,*,context=None):
                 # Check finite action and any object concord in an aligned
                 # sentence, not a motion verb elsewhere in the passage.
                 for st,dt in units:
+                    # TUKI kata (cut), futa (wipe/erase): distinguish
+                    # a physical action on material/surface from a metaphor.
+                    if find(r'\b(?:ni|u|a|tu|m|wa)(?:li|na|ta|me|ka)kata\s+(?:karatasi|mkate|nyama|kamba|uzi)\b',st) and find(r'\b(?:reject\w*|refus\w*|declin\w*)\b',dt):
+                        hits.append('Swahili kata with a physical material object expresses cutting rather than rejection; confirm contextual sense.')
+                    if find(r'\b(?:ni|u|a|tu|m|wa)(?:li|na|ta|me|ka)futa\s+(?:meza|kiti|dirisha|sakafu|ukuta)\b',st) and find(r'\b(?:swept|sweep\w*|clear\w*|remov\w*)\b[^.!?]{0,45}\baway\b',dt):
+                        hits.append('Swahili futa on an ordinary surface denotes wiping; do not remove the surface itself.')
                     for root,action in (
                         ('peleka',r'took|taken|takes?|sent|sends?|carried|carries|carry|brought|brings?|delivered|delivers?|transported|transports?'),
                         ('leta',r'brought|brings?|carried|carries|carry|delivered|delivers?'),
@@ -605,7 +644,7 @@ def lexical_conflicts(source,target,language,receipt,*,context=None):
                             hits.append('Swahili past narrative kesho yake means the next day; preserve the relative day rather than today-relative tomorrow.')
                 contradiction(r'\b(?:wake|yake|chake|vyake|zake|lake|yeye|a(?:li|na|ta|me|ka)(?:vi|ki|li|i|zi|ya|u)?(?:rudisha|peleka|leta|funga|fungua|soma|andika))\b',r'\b(?:he|she|him|her|his|hers)\b',
                               'Swahili third-person concord does not establish natural sex; retain source-neutral reference',
-                              except_source=r'\b(?:baba|mama|kaka|dada|mume|mke|mwanamume|mwanamke|mvulana|msichana|bwana|bi)\b')
+                              except_source=_SW_GENDER_EXPLICIT)
                 if _swahili_named_continuation(source,context):
                     target_units=re.split(r'[.!?]\s+',target.strip(),maxsplit=1)
                     if len(target_units)==2 and find(r'\b(?:he|she|him|her|his|hers|himself|herself)\b',target_units[1]):
@@ -1008,7 +1047,8 @@ def source_licensed_gender_postedit(source,draft,language,receipt,*,context=None
     contract=re.match(r"(?i:he|she)['’]ll\s+",rest)
     if contract:
         rest=re.sub(r"^(?i:he|she)['’]ll\s+", 'he will ',rest,count=1)
-    if not re.match(r'(?i:he|she) '+verbs+r'\b',rest):return draft
+    if not re.match(r'(?i:he|she) '+verbs+r'\b',rest):
+        if not (code=='sw' and re.search(r'\ba(?:li|ka)\w+\b',second,re.I) and re.match(r'(?i:he|she) [a-z]{3,}ed\b',rest)):return draft
     if time_prefix:
         modified=time_prefix+re.sub(r'^(?i:he|she) ', 'they ',rest,count=1)
     else:
@@ -1072,6 +1112,27 @@ def source_licensed_comparison_postedit(source,draft,language,receipt,*,context=
     never choose an unstated time, alter the surrounding action/number/name,
     rewrite a quote, or resolve multi-time ambiguity.
     """
+    if language.casefold()=='english' and _source_code(receipt)=='sw' and not re.search(r'[“”«»"`]',source+' '+draft):
+        # A virtually verbatim source participant shortened by one final
+        # letter is a spelling error, not a translated common noun.
+        # No fuzzy search, replacement of other words, or guessed name.
+        name=re.match(r'^([A-Z][^\W\d_]{4,})\s+a(?:li|na|ta|me|ka)\w+\b',source.strip())
+        if name and _swahili_named_continuation(source,context):
+            original=name[1]
+            if re.match(re.escape(original[:-1])+r'\b',draft) and not re.search(r'\b'+re.escape(original)+r'\b',draft):
+                draft=original+draft[len(original)-1:]
+        cue=_swahili_kinship_continuation(source,context)
+        if cue and _swahili_kinship_conflicts(source,draft,context):
+            noun,sex=cue
+            # Change only a sentence-initial subject pronoun. The target
+            # must already retain the explicitly gendered kinship noun.
+            pattern=r'([.!?]\s+(?:(?:Then|Next|Later|Afterwards?|Today|Yesterday|Tomorrow)\s*,?\s+)?)(He|She|he|she)\b'
+            def change(m):
+                word='she' if sex=='female' else 'he'
+                return m[1]+(word.capitalize() if m[2][0].isupper() else word)
+            candidate=re.sub(pattern,change,draft,count=1)
+            if set(lexical_conflicts(source,candidate,language,receipt,context=context))<set(lexical_conflicts(source,draft,language,receipt,context=context)):
+                draft=candidate
     result=source_licensed_gender_postedit(source,draft,language,receipt,context=context)
     if language.casefold()=='english' and _source_code(receipt)=='ceb':
         if re.search(r'[“”«»"`]',source+' '+(context or '')+' '+result):return result

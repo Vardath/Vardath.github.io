@@ -978,3 +978,33 @@ class ParticipantRetentionAndSharedContrast(unittest.TestCase):
         self.assertTrue(any('preserve the participant' in h for h in lexical_conflicts(src,raw.replace('Lira','The person'),'English',r)))
         uncertain={'source_language':'ceb','source_language_candidates':['ceb','hil','tl']}
         self.assertEqual(edit(src,raw,'English',uncertain),raw)
+
+
+class SourceBoundSwahiliActionsAndKinship(unittest.TestCase):
+    def test_explicit_kinship_continuation_only(self):
+        from deepthort_local.translation_lexical_evidence import source_licensed_comparison_postedit as edit
+        r={'source_language':'sw'}
+        for src,raw,expected in (
+            ('Dada yangu alisoma barua. Baadaye aliihifadhi.','My sister read the letter. Later he saved it.','My sister read the letter. Later she saved it.'),
+            ('Kaka yangu alinunua kitabu. Kisha alikisoma.','My brother bought the book. Then she read it.','My brother bought the book. Then he read it.'),
+        ):
+            self.assertTrue(any('kinship antecedent' in x for x in lexical_conflicts(src,raw,'English',r)))
+            self.assertEqual(edit(src,raw,'English',r),expected)
+            self.assertEqual(edit(src,expected,'English',r),expected)
+        src='Dada yangu aliona kaka. Baadaye alienda.'
+        raw='My sister saw my brother. Later he went.'
+        self.assertEqual(edit(src,raw,'English',r),raw)
+
+    def test_physical_object_action_and_near_copy(self):
+        from deepthort_local.translation_lexical_evidence import source_licensed_comparison_postedit as edit
+        r={'source_language':'sw'}
+        self.assertTrue(any('physical material' in x for x in lexical_conflicts('Juma alikata kamba.','Juma rejected the rope.','English',r)))
+        self.assertFalse(any('physical material' in x for x in lexical_conflicts('Juma alikata kamba.','Juma cut the rope.','English',r)))
+        self.assertFalse(any('physical material' in x for x in lexical_conflicts('Juma alikata shauri.','Juma decided the matter.','English',r)))
+        self.assertTrue(any('ordinary surface' in x for x in lexical_conflicts('Juma alifuta dirisha.','Juma swept the window away.','English',r)))
+        self.assertFalse(any('ordinary surface' in x for x in lexical_conflicts('Juma alifuta dirisha.','Juma wiped the window.','English',r)))
+        source='Zawadi alifungua dirisha. Kisha alilipangusa.'
+        raw='Zawad opened the window. Then she polished it.'
+        self.assertEqual(edit(source,raw,'English',r),'Zawadi opened the window. Then they polished it.')
+        self.assertEqual(edit(source,raw.replace('polished','polishes'),'English',r),'Zawadi opened the window. Then she polishes it.')
+        self.assertEqual(edit(source,'A gift opened the window. Then she polished it.','English',r),'A gift opened the window. Then she polished it.')
