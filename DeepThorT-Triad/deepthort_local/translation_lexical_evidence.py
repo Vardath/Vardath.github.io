@@ -36,6 +36,21 @@ def swahili_utensil_phrases(source):
         result.append((m[0].casefold(),count,gloss))
     return tuple(dict.fromkeys(result))
 
+# Common countable fruits: the noun class controls the numeral prefix,
+# and a compound/quoted expression requires wider context.
+_SW_FRUITS={"embe":"mango","maembe":"mangoes","chungwa":"orange","machungwa":"oranges",
+            "tufaha":"apple","matufaha":"apples","pera":"guava","mapera":"guavas"}
+def swahili_fruit_phrases(source):
+    if re.search(r'[“”«»"`]|\b(?:neno|maneno|nukuu|maana|tafsiri)\b',source,re.I):return ()
+    nums="|".join(_SW_COUNTS)
+    result=[]
+    for m in re.finditer(r'\b('+"|".join(_SW_FRUITS)+r')\s+('+nums+r')\b(?!\s+na\s+(?:'+nums+r'|nusu)\b)',source,re.I):
+        noun,num=m[1].casefold(),m[2].casefold()
+        count=_SW_COUNTS[num];gloss=_SW_FRUITS[noun]
+        if (count==1)==gloss.endswith("s"):continue
+        result.append((m[0].casefold(),count,gloss))
+    return tuple(dict.fromkeys(result))
+
 def swahili_utterance_conflicts(source,target):
     hits=[]
     def find(pattern,text):return re.search(pattern,text,re.I)
@@ -301,8 +316,20 @@ def lexical_conflicts(source,target,language,receipt,*,context=None):
                     hits.append('Malagasy paoma denotes an apple; preserve the specific fruit rather than a generic category.')
             if find(r'\btavoahangy\b',source) and not find(r'\b(?:bottles?|flasks?)\b',target):
                 hits.append('Malagasy tavoahangy denotes a bottle; retain the container identity.')
+            # Abinal–Malzac (1888), LÉNA: mouillé, humide. Reject only
+            # materially incompatible age adjectives where no source age cue occurs.
+            contradiction(r'\blena\b',r'\b(?:old|ancient|aged)\b',
+                          'wet or damp is not old',except_source=r'\b(?:tranainy|antitra|ela)\b',except_context=False)
         elif code=='sw':
             hits.extend(swahili_utterance_conflicts(source,target))
+            # TUKI: juzi (day before yesterday); retain explicit relative date.
+            if find(r'\bjuzi\b',source) and not find(r'\b(?:jana|leo|kesho)\b',source):
+                if find(r'\byesterday\b',target) and not find(r'\b(?:before yesterday|two days (?:ago|earlier)|2 days (?:ago|earlier))\b',target):
+                    hits.append('Swahili juzi is the day before yesterday, not merely yesterday.')
+            if find(r'\bbaba\s+a(?:li|na|ta|me|ka)\w+\b',source) and not find(r'\b(?:father|dad|papa|daddy)\b',target):
+                hits.append('Swahili baba in a singular human-subject clause is father/dad; preserve kinship.')
+            contradiction(r'\b(?:embe|maembe)\b',r'\b(?:antlers?|horns?)\b',
+                          'mango is not an antler or horn',except_source=r'\b(?:pembe|mapembe)\b',except_context=False)
             # Swahili chungwa/machungwa is orange(s), not dates.
             contradiction(r'\b(?:chungwa|machungwa)\b',r'\bdates?\b',
                           'orange fruit must not become dates',

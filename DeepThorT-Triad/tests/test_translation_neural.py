@@ -153,7 +153,8 @@ else:
         with tempfile.TemporaryDirectory() as root:
             code=("import runpy,sys; m=runpy.run_path(sys.argv[1]); "
                   "assert not m['dictionary_candidates']('bibliotekaris','af','en',root=sys.argv[2]); "
-                  "assert not m['parallel_candidates']('Habari yako?','sw','en',root=sys.argv[2])")
+                  "assert not m['parallel_candidates']('Habari yako?','sw','en',root=sys.argv[2]); "
+                  "assert not m['contextual_reference_candidates']('Mandeha aho.','mg','en',root=sys.argv[2])")
             result=subprocess.run([sys.executable,'-I','-c',code,str(Path(n.__file__).resolve()),root],capture_output=True,text=True,timeout=30)
         self.assertEqual(result.returncode,0,result.stderr)
 
@@ -315,6 +316,12 @@ else:
         self.assertNotIn('vinne',terms)
         self.assertEqual(terms['viwili'],'two')
         self.assertFalse(n.specialist_terminology('Neno "vinne" lina maana gani?','sw','en'))
+
+    def test_swahili_counted_fruit_source_terms(self):
+        terms=dict(n.specialist_terminology('Nina machungwa matatu.', 'sw','en'))
+        self.assertEqual(terms.get('machungwa matatu'),'three oranges')
+        self.assertNotIn('matatu',terms)
+        self.assertFalse(n.specialist_terminology('Neno "machungwa matatu" lina maana gani?', 'sw','en'))
 
     def test_native_failure_diagnostic_does_not_expose_input(self):
         with patch.object(n, "_STAGE","forward"):

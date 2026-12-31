@@ -1738,7 +1738,7 @@ def _multilingual_receipt(client,session,language,source,cancelled,*,indic=False
     if not hasattr(client,'db') or not broad.available_for_app(*args,cancelled,**context_kwargs):return None
     _check(cancelled)
     digest=broad.manifest_hash(neural_pack) if neural_pack else broad.MANIFEST_SHA256
-    key=sha256(json.dumps([neural_pack+'-v4' if neural_pack else 'indic-v2' if indic else 'multilingual-v3',session,language,source,digest]+([sha256(source_context.encode('utf8')).hexdigest()] if context_kwargs else []),
+    key=sha256(json.dumps([neural_pack+'-v5' if neural_pack else 'indic-v2' if indic else 'multilingual-v3',session,language,source,digest]+([sha256(source_context.encode('utf8')).hexdigest()] if context_kwargs else []),
                           ensure_ascii=True,separators=(',',':')).encode()).hexdigest()
     cache=_owned_dir(Path(client.db).parent,'translation-specialist-cache')/(key+'.json')
     try:

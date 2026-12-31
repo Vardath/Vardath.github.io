@@ -543,3 +543,20 @@ class SourceLicensedNeutralPronoun(unittest.TestCase):
         self.assertTrue(f('Alinunua vitabu sita.', 'They bought six (numeral component; preserve quantity and compound context) books.', 'English',r))
         self.assertTrue(f('Alinunua machungwa.', 'They bought dates.', 'English',r))
         self.assertFalse(f('Alinunua machungwa.', 'They bought oranges.', 'English',r))
+
+class RelativeDayKinshipAndWetnessEvidence(unittest.TestCase):
+    def test_relative_day_is_not_yesterday(self):
+        receipt={'source_language':'sw'}
+        self.assertTrue(lexical_conflicts('Tulifika juzi.', 'We arrived yesterday.', 'English', receipt))
+        self.assertFalse(lexical_conflicts('Tulifika juzi.', 'We arrived two days ago.', 'English', receipt))
+        self.assertFalse(lexical_conflicts('Tulifika juzi.', 'We arrived the day before yesterday.', 'English', receipt))
+    def test_source_kinship_and_concrete_fruit(self):
+        receipt={'source_language':'sw'}
+        self.assertTrue(lexical_conflicts('Baba alipika wali.', 'Four cooked rice.', 'English', receipt))
+        self.assertFalse(lexical_conflicts('Baba alipika wali.', 'Dad cooked rice.', 'English', receipt))
+        self.assertTrue(lexical_conflicts('Ameleta maembe.', 'They brought horns.', 'English', receipt))
+        self.assertFalse(lexical_conflicts('Ameleta maembe.', 'They brought mangoes.', 'English', receipt))
+    def test_wetness_not_age(self):
+        receipt={'source_language':'mg'}
+        self.assertTrue(lexical_conflicts('Lena ny akanjo.', 'The clothes are old.', 'English', receipt))
+        self.assertFalse(lexical_conflicts('Lena ny akanjo.', 'The clothes are wet.', 'English', receipt))

@@ -91,6 +91,10 @@ def acquire(name,root=ROOT,reserve_bytes=1024**3):
             from .translation_reference_edd import source_url
             url=source_url(rel)
             if url!=info.get("url"):raise ValueError("Unknown Wright dialect source URL")
+        if spec["format"]=="historical-abinal":
+            from .translation_reference_abinal import URLS
+            if rel not in URLS or info.get("url")!=URLS[rel]:raise ValueError("Unknown Abinal-Malzac source")
+            url=URLS[rel]
         if spec["format"]=="historical-steere":
             from .translation_reference_steere import URLS
             if rel not in URLS:raise ValueError("Unknown Steere source")
@@ -213,6 +217,9 @@ def _entries(path,fmt,lang):
         yield from entries(path)
     elif fmt=="historical-edd":
         from .translation_reference_edd import entries
+        yield from entries(path)
+    elif fmt=="historical-abinal":
+        from .translation_reference_abinal import entries
         yield from entries(path)
     elif fmt=="historical-steere":
         from .translation_reference_steere import entries
@@ -457,7 +464,7 @@ def verify(name,root=ROOT):
             result.update(dict(zip(("headwords","definitions","romanizations","ipa","classifiers"), db.execute("SELECT COUNT(DISTINCT head),SUM(COALESCE(json_array_length(gloss,'$.definitions'),0)),SUM(CASE WHEN json_type(gloss,'$.mlcts')='text' THEN 1 ELSE 0 END),SUM(CASE WHEN json_type(gloss,'$.ipa')='text' THEN 1 ELSE 0 END),SUM(CASE WHEN json_type(gloss,'$.classifier')='text' THEN 1 ELSE 0 END) FROM entries").fetchone())))
             for field in ("headwords","definitions","romanizations","ipa","classifiers"):
                 if result[field]!=spec["expected_"+field]:raise ValueError("Myanmar native dictionary audit count mismatch: "+field)
-        if spec["format"] in {"historical-ocr","historical-steere"}:
+        if spec["format"] in {"historical-ocr","historical-steere","historical-abinal"}:
             result["word_count"]=db.execute("SELECT SUM(json_extract(gloss,'$.word_count')) FROM entries").fetchone()[0]
             if result["word_count"]!=spec["expected_word_count"]:raise ValueError("Historical OCR word count mismatch")
         if spec["format"]=="malagasy-pargram":
@@ -487,6 +494,11 @@ def verify(name,root=ROOT):
         if spec["format"]=="historical-edd":
             result["ocr_lines"],result["headword_candidates"]=db.execute("SELECT SUM(json_extract(gloss,'$.line_count')),SUM(json_array_length(gloss,'$.headword_candidates')) FROM entries").fetchone()
             if result["ocr_lines"]!=spec["expected_ocr_lines"] or result["headword_candidates"]!=spec["expected_headword_candidates"]:raise ValueError("Wright dialect OCR audit mismatch")
+        if spec["format"]=="historical-abinal":
+            fields=("ocr_lines","blank_pages","headword_candidates")
+            result.update(dict(zip(fields,db.execute("SELECT SUM(json_array_length(gloss,'$.lines')),SUM(json_extract(gloss,'$.blank')),SUM(json_array_length(gloss,'$.headword_candidates')) FROM entries").fetchone())))
+            for field in fields:
+                if result[field]!=spec["expected_"+field]:raise ValueError("Abinal-Malzac OCR audit mismatch: "+field)
         if spec["format"]=="historical-steere":
             result["headword_candidates"]=dict(db.execute("SELECT json_extract(gloss,'$.direction'),SUM(json_array_length(gloss,'$.headword_candidates')) FROM entries GROUP BY 1"))
             if result["headword_candidates"]!=spec["expected_headword_candidates"]:raise ValueError("Steere candidate count mismatch")
@@ -601,7 +613,7 @@ def lookup(language,term,root=ROOT,limit=6):
         except ValueError:return []
     cap=max(1,min(20,limit));by_source=[]
     for name,spec in sources().items():
-        if spec["format"] in {"malagasy-pargram","abaza-context","pali-grammar","aes-context","mtaac-archive","vedaweb-context","oshb-context","oshb-lexicon","hellwig-rigveda","historical-asv","historical-griffith","historical-muller","pali-dhammapada-root","cedict","canto","canto-readings","african-wordnet","alt-parallel","talpco","sadilar-morph","salt-parallel","mow-semantic","historical-ocr","historical-steere","historical-edd","wikidir-variants","mwspc-register","my-wiktionary-native","is-idioms","is-pronunciation","is-wordweb","th-volubilis","dbnary-ontolex"}:continue # separate contextual/grammatical evidence
+        if spec["format"] in {"malagasy-pargram","abaza-context","pali-grammar","aes-context","mtaac-archive","vedaweb-context","oshb-context","oshb-lexicon","hellwig-rigveda","historical-asv","historical-griffith","historical-muller","pali-dhammapada-root","cedict","canto","canto-readings","african-wordnet","alt-parallel","talpco","sadilar-morph","salt-parallel","mow-semantic","historical-ocr","historical-steere","historical-abinal","historical-edd","wikidir-variants","mwspc-register","my-wiktionary-native","is-idioms","is-pronunciation","is-wordweb","th-volubilis","dbnary-ontolex"}:continue # separate contextual/grammatical evidence
         if code!=spec["language"] and not (spec["language"]=="he-arc" and code in {"he","arc"}):continue
         db=_open(name,root)
         if db is None:continue

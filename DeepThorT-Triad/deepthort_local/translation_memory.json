@@ -1147,7 +1147,8 @@
       "Identify sentence-initial occupations and finite verbs as words to translate, not proper names. Validate fruit names, container nouns and noun-class numerals independently, and preserve sold versus kept-for-recipient quantities and unstated human sex.",
       "For alipeleka (took/carried to), preserve destination rather than picking up from the vendor. A basket count is not a count of individual fruit. Aliuza is the finite verb sold, not a person; English must supply a contextually neutral subject rather than omit the subject in a complete declarative sentence. Kubakiza means leave/retain a remainder, not necessarily already give it away.",
       "When independently translated drafts contain different concrete objects or quantities, compare each source noun-numeral phrase and action separately, not a bag of numerals. Do not select a semantically wrong draft solely because it uses the preferred specialist model. Preserve disagreement if none is defensible.",
-      "When a person washes or puts away physical utensils, distinguish kijiko/vijiko (spoon/spoons) from spoonfuls as quantities of ingredients. In recipes or explicit measures the latter can be appropriate; use the source action and destination to resolve the sense, preserve the quantity and do not interchange utensils."
+      "When a person washes or puts away physical utensils, distinguish kijiko/vijiko (spoon/spoons) from spoonfuls as quantities of ingredients. In recipes or explicit measures the latter can be appropriate; use the source action and destination to resolve the sense, preserve the quantity and do not interchange utensils.",
+      "In ordinary Swahili past-tense statements, juzi distinguishes the day before yesterday from jana (yesterday); preserve the relative date. Baba with singular human subject concord identifies father/dad, not a numeral. Embe/maembe denotes mango(es); verify the fruit lexeme and its count independently, not against superficially fluent alternatives."
     ],
     "target.georgian": [
       "Check weekdays individually and preserve corrections and negative contrasts. A different day of the week is not equivalent even if an independent reverse looks fluent. Reject malformed target output.",
@@ -1174,6 +1175,9 @@
     ],
     "modern.my-english": [
       "Burmese spaces do not reliably identify individual words. Consult attested words and compounds in their source order, checking temporal phrases, quantities, objects and kinship independently; a fluent competing translation is not proof that it preserves the source."
+    ],
+    "modern.mg-english": [
+      "Abinal–Malzac 1888 records léna as mouillé/humide (wet/damp), also figuratively drunk; resolve physical versus figurative contexts and reject invented age adjectives. A specialist execution failure requires repairing the actual runtime and must not be treated as a semantic pass."
     ]
   }
 }

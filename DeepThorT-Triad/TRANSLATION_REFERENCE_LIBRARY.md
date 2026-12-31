@@ -666,3 +666,7 @@ execute XLE/XFST or claim to perform morphological parsing. Native specialist
 translation and book/reference answers receive bounded quoted advisory lexical
 evidence. This is one complete source collection, not a claim of a complete
 Malagasy dictionary or validated sentence translation.
+
+### Abinal–Malzac Malagasy–French dictionary (1888)
+
+The complete public-domain original scan OCR is indexed as historical page evidence: 844 pages, 535,671 OCR words, 106,301 nonempty lines, 13,098 possible headword candidates. Search preserves page and line provenance. OCR headword candidates and French occurrences are not verified bilingual senses; specialist prompts treat bounded Malagasy headword excerpts as advisory and do not claim English glosses.

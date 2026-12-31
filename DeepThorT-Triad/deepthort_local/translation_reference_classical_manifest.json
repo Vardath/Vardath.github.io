@@ -2361,5 +2361,33 @@
       "morphology/malagasy-verbs.txt": 415
     },
     "expected_labels": 2296
+  },
+  "abinal-malzac-1888": {
+    "attribution": "Abinal and Malzac, Dictionnaire malgache-français (1888); Boston College Libraries scan, Internet Archive; uncorrected OCR",
+    "counts": {
+      "dictionnairemalg00abin_djvu.xml": 844
+    },
+    "files": {
+      "dictionnairemalg00abin_djvu.xml": {
+        "bytes": 45017720,
+        "sha256": "e1a41ea432ef549db1f24376c830b35e169401ecfb2ec43012020a55a9c231e3",
+        "url": "https://ia601508.us.archive.org/30/items/dictionnairemalg00abin/dictionnairemalg00abin_djvu.xml"
+      },
+      "dictionnairemalg00abin_djvu.txt": {
+        "bytes": 3949435,
+        "sha256": "64d673763d5625e613f3e13c27fc87d539fe4fe5da492c00575c3195c4b7c26c",
+        "url": "https://ia601508.us.archive.org/30/items/dictionnairemalg00abin/dictionnairemalg00abin_djvu.txt"
+      }
+    },
+    "documentation": "https://archive.org/details/dictionnairemalg00abin",
+    "format": "historical-abinal",
+    "language": "mg",
+    "license": "Public domain (1888 original; unverified OCR)",
+    "repo": "Internet Archive",
+    "revision": "dictionnairemalg00abin (1888)",
+    "expected_word_count": 535671,
+    "expected_ocr_lines": 106301,
+    "expected_blank_pages": 13,
+    "expected_headword_candidates": 13098
   }
 }

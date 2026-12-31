@@ -170,7 +170,7 @@ def specialist_terminology(source,src,dst):
         if re.search(r'[“”«»"`]|\b(?:teny|dika|dikany)\b',source,re.I):return ()
         return tuple((word,gloss) for word,gloss in (
             ('tavoahangy','bottle'),('zanaka','child'),
-            ('zanany','their child'),('paoma','apple'),('harona','basket / pannier')) if re.search(r'\b'+word+r'\b',source,re.I))
+            ('zanany','their child'),('paoma','apple'),('harona','basket / pannier'),('lena','wet / damp')) if re.search(r'\b'+word+r'\b',source,re.I))
     if src=='ceb':
         # Wolff (1972), bílin and dala, pt. 1. Inflected verb
         # glosses are lexical candidates, not a supplied sentence.
@@ -191,6 +191,9 @@ def specialist_terminology(source,src,dst):
                          ('ufunguo','key'),('funguo','keys'),
                          # TUKI entry kijiko; KI/VI noun class.
                          ('kijiko','spoon'),('vijiko','spoons'),
+                         # TUKI ordinary kinship, fruit, and relative-day entries.
+                         ('baba','father'),('embe','mango'),('maembe','mangoes'),
+                         ('juzi','day before yesterday'),
                          # TUKI entries jana and jioni establish relative
                          # date and daypart; conditioning is lexical only.
                          ('jana jioni','yesterday evening'),
@@ -218,8 +221,8 @@ def specialist_terminology(source,src,dst):
         # Raw isolated word glosses can confuse the model when two objects
         # with different counts appear together. Use concise glossary
         # equivalents, not prose instructions or an expected sentence.
-        from deepthort_local.translation_lexical_evidence import swahili_utensil_phrases,_EN_COUNTS
-        phrases=swahili_utensil_phrases(source)
+        from deepthort_local.translation_lexical_evidence import swahili_utensil_phrases,swahili_fruit_phrases,_EN_COUNTS
+        phrases=swahili_utensil_phrases(source)+swahili_fruit_phrases(source)
         if phrases:
             # Avoid contradictory or redundant individual hints when a complete
             # atomic phrase is available; retain numeric hints for occurrences
@@ -343,8 +346,19 @@ def contextual_reference_candidates(source,src,dst,*,root=None):
                 if articles:break
             if len(rows)>=4:break
     if (src,dst) in {("mg","en"),("en","mg")}:
-        from .translation_reference_malagasy import candidates
+        from deepthort_local.translation_reference_malagasy import candidates
         rows.extend(candidates(source,root,reverse=src=="en"))
+        if src=="mg":
+            # Historical bilingual OCR is advisory, not verified English glosses.
+            # Include at most two actual headword excerpts, never word occurrences.
+            from deepthort_local.translation_reference_abinal import lookup as historical_lookup
+            for token in list(dict.fromkeys(re.findall(r"[^\W\d_]{4,}",source.lower())))[:12]:
+                for row in historical_lookup("mg",token,root,limit=1):
+                    if row["match_kind"]=="possible_headword":
+                        rows.append(("historical-fr-ocr",token,row["excerpt"][:250],row["source"],
+                                     row["revision"],row["license"]))
+                        break
+                if sum(r[0]=="historical-fr-ocr" for r in rows)>=2:break
     for row in examples(src,dst,source,root,limit=2):
         rows.append(('parallel',row['source'],row['target'],row['archive'],str(row.get('unit',row['line'])),row['revision'],row['license']))
     return tuple(rows[:6])
