@@ -423,7 +423,7 @@ def target_reference_code(target):
 def bilingual_translation_hint(source_code,target_code,source,root=ROOT,max_chars=2600):
     """Direct publisher-recorded language-pair links, never invented pivots."""
     if not source_code or not target_code or target_code=="en" or source_code==target_code:return ""
-    tokens=sorted(set(words(source)[:32]),key=len,reverse=True)[:16]
+    tokens=sorted(set(words(source)[:32]),key=lambda term:(-len(term),term))[:16]
     phrases=[]
     for chunk in "".join(c if c.isalnum() or c.isspace() or c in "'’_" or unicodedata.category(c).startswith("M") else "|" for c in source[:1500]).split("|"):
         seq=chunk.split()[:24]
@@ -514,7 +514,7 @@ def target_translation_hint(source_code, target, source, root=ROOT,max_chars=320
     for chunk in "".join(c if c.isalnum() or c.isspace() or c in "'’_" or unicodedata.category(c).startswith("M") else "|" for c in source[:1500]).split("|"):
         seq=chunk.split()[:32]
         forms.extend(" ".join(seq[i:i+n]) for n in (4,3,2) for i in range(max(0,len(seq)-n+1)))
-    forms=sorted(set(forms),key=lambda x:(-len(x.split()),x))[:40]+sorted(tokens,key=len,reverse=True)
+    forms=sorted(set(forms),key=lambda x:(-len(x.split()),x))[:40]+sorted(tokens,key=lambda term:(-len(term),term))
     stems={f:f[:-1] for f in forms if len(f)>4 and f.endswith("s") and not f.endswith("ss")}
     all_hits=reverse_lookup_many(target_code,forms+list(stems.values()),root,4)
     # Protect coverage of distinct words before adding morphology and
@@ -565,7 +565,7 @@ def morphology_hint(code,source,root=ROOT,max_chars=1600):
             "1":"first person","2":"second person","3":"third person","FIN":"finite",
             "IND":"indicative","IMP":"imperative","SBJV":"subjunctive","NEG":"negative",
             "POS":"positive","PTCP":"participle","INF":"infinitive"}
-    tokens=sorted(set(words(source)[:32]),key=len,reverse=True)
+    tokens=sorted(set(words(source)[:32]),key=lambda term:(-len(term),term))
     for word in tokens:
         matches=lookup(code,word,root,4,category="morphology")
         if matches:
@@ -636,7 +636,7 @@ def translation_hint(code, source, root=ROOT,max_chars=3500):
     # Lexical evidence only for the established source language. Long text,
     # ambiguous senses and inflected forms must be resolved contextually.
     # Prefer longer lexical forms to often-low-information function words.
-    tokens=sorted(words(source)[:32],key=len,reverse=True)
+    tokens=sorted(words(source)[:32],key=lambda term:(-len(term),term))
     phrases=[]
     for chunk in re.split(r"[^\w\s'’]+",source[:2000]):
         seq=chunk.split()[:32]
@@ -787,7 +787,7 @@ def reference_question(question, root=ROOT, max_chars=4500):
         syntax=syntax_question(question,root,max_chars//3)
         gb=grambank_question(question,root,max_chars//3)
         return grammar_question(question,root,max_chars-len(syntax)-len(gb))+syntax+gb
-    named=sorted({spec.get("name",spec.get("code","")) for spec in packs().values() if spec.get("name") or spec.get("code")},key=len,reverse=True)
+    named=sorted({spec.get("name",spec.get("code","")) for spec in packs().values() if spec.get("name") or spec.get("code")},key=lambda term:(-len(term),term))
     if re.search(r"\bcolexification\b",question,re.I):
         from .translation_reference_cldf import colexification
         evidence=colexification(match.group(1),root)

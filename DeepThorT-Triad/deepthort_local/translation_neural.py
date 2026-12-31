@@ -170,7 +170,17 @@ def specialist_terminology(source,src,dst):
         if re.search(r'[“”«»"`]|\b(?:teny|dika|dikany)\b',source,re.I):return ()
         return tuple((word,gloss) for word,gloss in (
             ('tavoahangy','bottle'),('zanaka','child'),
-            ('zanany','their child')) if re.search(r'\b'+word+r'\b',source,re.I))
+            ('zanany','their child'),('paoma','apple'),('harona','basket / pannier')) if re.search(r'\b'+word+r'\b',source,re.I))
+    if src=='ceb':
+        # Wolff (1972), bílin and dala, pt. 1. Inflected verb
+        # glosses are lexical candidates, not a supplied sentence.
+        if re.search(r'[“”«»"`]|\b(?:pulong|kahulogan|hubad)\b',source,re.I):return ()
+        terms=[]
+        if re.search(r'\b(?:gibilin|ibilin|nagbilin|mabilin|magbilin)\b',source,re.I):
+            terms.extend((m.group().casefold(),'leave behind / leave') for m in re.finditer(r'\b(?:gibilin|ibilin|nagbilin|mabilin|magbilin)\b',source,re.I))
+        if re.search(r'\b(?:dad[- ]?[ouō]n|dalhun|dal[- ]?un)\b',source,re.I):
+            terms.extend((m.group().casefold(),'carry / take / bring') for m in re.finditer(r'\b(?:dad[- ]?[ouō]n|dalhun|dal[- ]?un)\b',source,re.I))
+        return tuple(dict.fromkeys(terms))
     if src=='sw':
         # University of Dar es Salaam TUKI 2000, ufunguo entry, plural funguo.
         # https://swahili-dictionary.com/swahili-english/ufunguo_ufunguo
@@ -315,11 +325,22 @@ def contextual_reference_candidates(source,src,dst,*,root=None):
     root=reference_root if root is None else root
     rows=[]
     if dst=='en' and src=='ceb':
-        tokens=list(dict.fromkeys(re.findall(r'[^\W\d_]+',source,re.UNICODE)))
-        for token in sorted((t for t in tokens if len(t)>=4 and t.islower()),key=len,reverse=True)[:8]:
-            for article in lookup('ceb',token,root,limit=2):
-                if article.get('entry_language')=='ceb' and 'Wolff' in article.get('source',''):
-                    rows.append(('lexical',token,article['glosses'][0][:250],article['source'],article['revision'],article['license']))
+        tokens=list(dict.fromkeys(re.findall(r"[^\W\d_]+(?:[-’'][^\W\d_]+)*",source,re.UNICODE)))
+        # Wolff's headword index does not contain every conjugated form.
+        # Seek strictly source-related root candidates; retain competing
+        # senses and identify them as hypotheses, never as exact matches.
+        curated={w for phrase,_ in specialist_terminology(source,src,dst) for w in phrase.split()}
+        def words(token):
+            yield token
+            for pre in ('naka','maka','naga','maga','nag','mag','gipa','gihi','gi','mi','mo','ma','i'):
+                if token.startswith(pre) and len(token)-len(pre)>=4:
+                    yield token[len(pre):]
+        for token in sorted((t for t in tokens if len(t)>=4 and (t.islower() or t==tokens[0]) and t.casefold() not in curated),key=lambda t:(-len(t),t.casefold()))[:12]:
+            for candidate in words(token.casefold()):
+                articles=[a for a in lookup('ceb',candidate,root,limit=3) if a.get('entry_language')=='ceb' and 'Wolff' in a.get('source','')]
+                for article in articles[:2]:
+                    rows.append(('lexical' if candidate==token.casefold() else 'possible-root',token, (candidate+': ' if candidate!=token.casefold() else '')+article['glosses'][0][:200],article['source'],article['revision'],article['license']))
+                if articles:break
             if len(rows)>=4:break
     for row in examples(src,dst,source,root,limit=2):
         rows.append(('parallel',row['source'],row['target'],row['archive'],str(row.get('unit',row['line'])),row['revision'],row['license']))
@@ -366,7 +387,7 @@ def translate_local(base,pack,language,source,*,source_context=None):
     terms=specialist_terminology(source,src,dst) if pack=='hymt3' and len(evidence)==1 else ()
     dictionary=dictionary_candidates(source,src,dst) if pack=='hymt3' and len(evidence)==1 else ()
     parallel=parallel_candidates(source,src,dst) if pack=='hymt3' and len(evidence)==1 else ()
-    initial_context=contextual_reference_candidates(source,src,dst) if pack=="hymt3" and src=="ceb" and len(evidence)==1 else ()
+    initial_context=tuple(r for r in contextual_reference_candidates(source,src,dst) if r[0]!="parallel") if pack=="hymt3" and src=="ceb" and len(evidence)==1 else ()
     repair=None
     _set_stage("model_load")
     import torch
@@ -439,7 +460,7 @@ def checked(pack,row,language,source,*,source_context=None):
     if isinstance(row,dict) and 'contextual_candidates_sha256' in row:
         required.add('contextual_candidates_sha256')
         src=row.get('source_language')
-        candidates=contextual_reference_candidates(source,src,target(pack,language))
+        candidates=tuple(r for r in contextual_reference_candidates(source,src,target(pack,language)) if r[0]!="parallel")
         if pack!='hymt3' or src!='ceb' or len(row.get('source_language_candidates') or [])!=1 or not candidates or dictionary_identity(candidates)!=row['contextual_candidates_sha256']:
             raise ValueError('Contextual inference receipt mismatch')
     if isinstance(row,dict) and 'source_evidence_retry' in row:

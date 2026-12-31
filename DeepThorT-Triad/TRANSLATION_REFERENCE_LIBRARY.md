@@ -636,3 +636,16 @@ Four further CC BY 4.0 CLDF publisher snapshots are pinned, acquired and indexed
 | Sonoran | 2,870 | 15 | 2,870 |
 
 All 54 CLDF/notice files are individually pinned. Actual local index verification counted 40,548 forms and 10,388 explicit cognate records. The 156 varieties containing lexical entries passed both source-word and concept lookup. Duit, Huetar and Nutabe are metadata-only rows in the Chibchan source; Cobble must not count them as lexical coverage from this pack. Original written forms, source references, cognacy and indications of reconstruction are preserved. Protoforms are not represented as contemporary attestations. These comparative forms are not full dictionaries or independently verified contextual translations.
+
+### Further regional comparative lexical collections
+
+Four complete CC BY 4.0 publisher snapshots are pinned: [hunter-gatherer comparative vocabulary](https://github.com/lexibank/huntergatherer/tree/7b4cae7edd07a1840ec59e062845cf155dc2e932), [Sino-Tibetan comparative vocabulary](https://github.com/lexibank/sagartst/tree/c6df5f38eeef9cf40dbb939e6515f8bf8cd04246), [Bantu comparative lexicon](https://github.com/lexibank/bantubvd/tree/947fcb889f1c362aa409f2fb3ec845bdd473935b), and [Kusunda vocabulary](https://github.com/lexibank/aaleykusunda/tree/09b1e8d0c19e4f9c69352e4abee500212830f396). All 53 CLDF/notice files are individually pinned, preserving the original authors, bibliographies and license notices.
+
+| Collection | Source forms | Publisher variety rows |
+|---|---:|---:|
+| Hunter-gatherer | 64,607 | 324 |
+| Sino-Tibetan | 12,179 | 50 |
+| Bantu | 4,256 | 10 |
+| Kusunda | 662 | 3 |
+
+The full local indexes contain 81,704 original forms. Source-word and concept lookup checks passed for all 387 publisher variety rows. The Kusunda collection includes an explicitly reconstructed proto source, not three distinct living languages. Source forms, original orthography, phonemic transcription where available, locality and provenance are retained. These collections overlap other references and do not establish contextual sentence translation accuracy or complete dictionary coverage.

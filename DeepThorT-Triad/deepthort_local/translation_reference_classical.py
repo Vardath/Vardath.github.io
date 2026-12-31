@@ -681,7 +681,7 @@ def translation_hint(language,text,root=ROOT,max_chars=1000):
         # Egyptological transcription writes internal dots, commas and
         # hyphens; splitting them would remove source morphology.
         terms=list(dict.fromkeys([x.strip("?!;:()[]") for x in text.split()]+terms))
-    for term in sorted(set([text.strip()] if len(text.split())==1 else terms[:30]),key=len,reverse=True):
+    for term in sorted(set([text.strip()] if len(text.split())==1 else terms[:30]),key=lambda term:(-len(term),term)):
         result=hint(language,term,root,max_chars)
         if result:return result
     return ""

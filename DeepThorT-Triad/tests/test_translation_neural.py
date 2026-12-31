@@ -177,6 +177,16 @@ else:
         self.assertTrue(any(r[0]=='lexical' and r[2]=='article wording' for r in candidates))
         self.assertTrue(any(r[0]=='parallel' and r[2]=='target example' for r in candidates))
 
+    def test_cebuano_inflected_dictionary_candidates_remain_hypotheses(self):
+        art={'entry_language':'ceb','source':'Wolff dictionary','revision':'1972','license':'public domain','glosses':['purchase / buy']}
+        def lookup(code,term,root,limit):
+            return [art] if term=='palit' else []
+        with patch('deepthort_local.translation_reference_classical.lookup',side_effect=lookup), patch('deepthort_local.translation_reference_parallel.examples',return_value=[]):
+            rows=n.contextual_reference_candidates('Gipalit ang sapatos.','ceb','en')
+        self.assertTrue(any(r[:3]==('possible-root','Gipalit','palit: purchase / buy') for r in rows))
+        self.assertIn(('gibilin','leave behind / leave'),n.specialist_terminology('Gibilin ang bag.','ceb','en'))
+        self.assertIn(('paoma','apple'),n.specialist_terminology('Nihinana paoma aho.','mg','en'))
+
     def test_direct_dictionary_candidates_are_advisory_exact_and_bounded(self):
         data=lambda word,translations,**kw: {'possible_senses':[{'forms':[word],'translations':translations}], 'source_pair':'afr-eng','revision':'0.2.2','source':'pinned','license':'GPL','reversed_evidence':False,**kw}
         rows={'bibliotekaris':data('bibliotekaris',['librarian']),

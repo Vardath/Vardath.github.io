@@ -143,7 +143,7 @@ def translation_hint(source,target,text,root=ROOT,max_chars=600):
         db=_open(root)
         if db is None:return ""
         result={}
-        for form in sorted(set(words(text)[:40]),key=len,reverse=True):
+        for form in sorted(set(words(text)[:40]),key=lambda term:(-len(term),term)):
             rows=db.execute("""SELECT DISTINCT f.head,t.head,st.ili,st.pos,lt.id
                 FROM sense f JOIN lexicon ls ON f.lexicon=ls.id
                 JOIN synset st ON st.lexicon=f.lexicon AND st.id=f.synset

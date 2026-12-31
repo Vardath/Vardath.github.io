@@ -60,6 +60,16 @@ class LexicalEvidenceTests(unittest.TestCase):
         self.assertFalse(lexical_conflicts('Miadto siya sa merkado kagahapon.',
             'They went to the market yesterday.', 'English', ceb))
 
+    def test_source_specific_actions_and_objects(self):
+        ceb={'source_language':'ceb'}
+        mg={'source_language':'mg'}
+        self.assertTrue(lexical_conflicts('Gibilin ni Mara ang payong.', 'Mara translated the umbrella.', 'English', ceb))
+        self.assertTrue(lexical_conflicts('Gibilin ni Mara ang payong.', 'I left the umbrella.', 'English', ceb))
+        self.assertFalse(lexical_conflicts('Gibilin ni Mara ang payong.', 'Mara left the umbrella behind.', 'English', ceb))
+        self.assertFalse(lexical_conflicts('Gibilin ni Mara ang papel nga gihubad.', 'Mara left the translated paper.', 'English', ceb))
+        self.assertTrue(lexical_conflicts('Nihinana paoma aho.', 'I ate fruit.', 'English', mg))
+        self.assertFalse(lexical_conflicts('Nihinana paoma aho.', 'I ate an apple.', 'English', mg))
+
     def test_swahili_keys_not_functions(self):
         sw={'source_language':'sw'}
         self.assertTrue(lexical_conflicts('Aliweka funguo tatu mezani.',

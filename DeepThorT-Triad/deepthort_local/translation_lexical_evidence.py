@@ -163,6 +163,15 @@ def lexical_conflicts(source,target,language,receipt,*,context=None):
                               r'\b(?:he|she|him|her|his|hers|himself|herself)\b',
                               'Cebuano third-person pronouns do not establish natural sex; preserve the source-neutral reference or repeat an established name',
                               except_source=r'\b(?:lalaki|babaye|babayi|amahan|inahan|tatay|nanay|bana|asawa|kuya|ate|manong|manang)\b')
+                # Wolff bílin: leaving something behind, not translating.
+                contradiction(r'\b(?:gibilin|ibilin|nagbilin|mabilin|magbilin)\b',
+                              r'\b(?:translat\w*|interpret\w*)\b',
+                              'leave/leave behind must not be replaced by translation',
+                              except_source=r'\b(?:hubad|gihubad|ihubad|naghubad|paghubad|maghubad)\b',except_context=False)
+                # ni is a personal-name agent marker, not first person.
+                for name in re.findall(r'(?<!\w)ni\s+([A-Z][^\W\d_]+)\b',source):
+                    if not find(r'(?<!\w)'+re.escape(name)+r'(?!\w)',target):
+                        hits.append(f'Cebuano personal-name marker ni identifies {name!r}; preserve the participant.')
                 # Wolff relative day vocabulary, not a tense guess. Permit
                 # idiomatic equivalents; require the explicit time cue.
                 for cue,equivalent,note in (
@@ -281,6 +290,12 @@ def lexical_conflicts(source,target,language,receipt,*,context=None):
                           r'\b(?:he|she|him|her|his|hers)\b',
                           'third-person agent/pronoun has no source gender; preserve a neutral referent or repeat the name',
                           except_source=r'\b(?:lahy|vavy|lehilahy|vehivavy|reny|ray|rahavavy|rahalahy|zanakalahy|zanakavavy|zazalahy|zazavavy)\b')
+            # Malagasy Dictionary and Encyclopedia, paoma: apple.
+            # Exclude metalinguistic uses and compounds rather than forcing
+            # an isolated gloss on an unrelated sense.
+            if not find(r'[“”«»"`]|\b(?:teny|dika|dikany|paoma\s+(?:voatabia|an-tany))\b',source):
+                if find(r'\bpaoma\b',source) and not find(r'\bapples?\b',target):
+                    hits.append('Malagasy paoma denotes an apple; preserve the specific fruit rather than a generic category.')
             if find(r'\btavoahangy\b',source) and not find(r'\b(?:bottles?|flasks?)\b',target):
                 hits.append('Malagasy tavoahangy denotes a bottle; retain the container identity.')
         elif code=='sw':

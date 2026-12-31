@@ -1,6 +1,71 @@
 {
+  "aaleykusunda": {
+    "citation": "Aaley & Bodt, New Kusunda data: A list of 250 concepts (2020). https://github.com/lexibank/aaleykusunda/tree/09b1e8d0c19e4f9c69352e4abee500212830f396",
+    "counts": {
+      "forms": 662,
+      "languages": 3,
+      "parameters": 230
+    },
+    "files": {
+      "FORMS.md": {
+        "bytes": 1672,
+        "sha256": "c8b4c249698d7e27b23ba62b724fc8845e6503f23248bac1ee0af9a5e1fcd070"
+      },
+      "LICENSE": {
+        "bytes": 18652,
+        "sha256": "945fbcb37deca05bccd7c3ca0e261679f1f5373515504fdbad68f6f3cf6f49b9"
+      },
+      "README.md": {
+        "bytes": 3564,
+        "sha256": "21bd690209ce328e473466b98c171ac1ac967a7c979f48980013d4069c9255a8"
+      },
+      "cldf/.gitattributes": {
+        "bytes": 19,
+        "sha256": "9ebfe081d56a414fc1008021d455e31c22068e671f88938c3c3f90fbbe80227b"
+      },
+      "cldf/.transcription-report.json": {
+        "bytes": 30225,
+        "sha256": "0b33e60a802964993336774830e5a0d8f622126cf6005d1e08ecfbf46b0600f8"
+      },
+      "cldf/README.md": {
+        "bytes": 5154,
+        "sha256": "28c5af33185fc7c1c2e9939086681c46ceae36aa4a2ef0be7f38f7ae3d317c5b"
+      },
+      "cldf/cldf-metadata.json": {
+        "bytes": 10520,
+        "sha256": "b5a57c15db6322fb0ee6e994cd1d25376a2bbf730d2ece33e2c8fc283673e6ec"
+      },
+      "cldf/forms.csv": {
+        "bytes": 81354,
+        "sha256": "c547b6d6a2243d8f1225f2befb8acc72b5fafe7884a1bb793f2e5d1ce75c7f3e"
+      },
+      "cldf/languages.csv": {
+        "bytes": 349,
+        "sha256": "577fc3ebf16d66073300053f98bec30ce32e856bda383daceb575c757de557f7"
+      },
+      "cldf/lingpy-rcParams.json": {
+        "bytes": 7637,
+        "sha256": "0de9cf473756795a80e8778ab1f6a4e8a6a32d7ffcba9484cb5382adacbfcca4"
+      },
+      "cldf/parameters.csv": {
+        "bytes": 8308,
+        "sha256": "3c57c96a2162955ac6053939cdf5d7a5219147e340813a48a07ab203c09c62f4"
+      },
+      "cldf/requirements.txt": {
+        "bytes": 882,
+        "sha256": "f327f5e39892a67b4af1bc5f2115b6a00161c4efe16263d121add8507f8352c9"
+      },
+      "cldf/sources.bib": {
+        "bytes": 325,
+        "sha256": "1ef9d68d00a13ed2a6fbc2f6b1bdfdfb2c56834008b95d4e7a98e32ea73a43af"
+      }
+    },
+    "license": "CC BY 4.0",
+    "repo": "lexibank/aaleykusunda",
+    "revision": "09b1e8d0c19e4f9c69352e4abee500212830f396"
+  },
   "abvd": {
-    "citation": "Greenhill, S.J., Blust, R., Gray, R.D. (2008). The Austronesian Basic Vocabulary Database: From Bioinformatics to Lexomics. Evolutionary Bioinformatics 4:271–283. 2026 CLDF snapshot: https://github.com/lexibank/abvd/tree/007d0c41ef4232cca80151a0a303d6255d952ad9",
+    "citation": "Greenhill, S.J., Blust, R., Gray, R.D. (2008). The Austronesian Basic Vocabulary Database: From Bioinformatics to Lexomics. Evolutionary Bioinformatics 4:271\u2013283. 2026 CLDF snapshot: https://github.com/lexibank/abvd/tree/007d0c41ef4232cca80151a0a303d6255d952ad9",
     "counts": {
       "cognates": 291354,
       "contributions": 2041,
@@ -246,6 +311,71 @@
     "repo": "lexibank/asjp",
     "revision": "012795349540ba0dabfdcf2be16f2e77622f62d6"
   },
+  "bantubvd": {
+    "citation": "Greenhill & Gray, Bantu Basic Vocabulary Database (2015). https://github.com/lexibank/bantubvd/tree/947fcb889f1c362aa409f2fb3ec845bdd473935b",
+    "counts": {
+      "forms": 4256,
+      "languages": 10,
+      "parameters": 430
+    },
+    "files": {
+      "FORMS.md": {
+        "bytes": 1687,
+        "sha256": "565c61dee7a6ee41efece5e87d8d32709c36dd007328a3be5efc53f2e8531624"
+      },
+      "LICENSE": {
+        "bytes": 18652,
+        "sha256": "945fbcb37deca05bccd7c3ca0e261679f1f5373515504fdbad68f6f3cf6f49b9"
+      },
+      "README.md": {
+        "bytes": 2703,
+        "sha256": "9f7f7f1d18ee70607ddafc372ae609cda0650dd9533ff5b802bf0ef25186a1b5"
+      },
+      "cldf/.gitattributes": {
+        "bytes": 19,
+        "sha256": "9ebfe081d56a414fc1008021d455e31c22068e671f88938c3c3f90fbbe80227b"
+      },
+      "cldf/.transcription-report.json": {
+        "bytes": 116445,
+        "sha256": "6fbf1b772c74984f5fdc16861b4c00282dbe6d06529cff46fcf66e47cbf89e8a"
+      },
+      "cldf/README.md": {
+        "bytes": 5093,
+        "sha256": "6dbb1a9f00c4170b75be825b37a91da22454f21f7ca842cbdd4725a7cc3c5de3"
+      },
+      "cldf/cldf-metadata.json": {
+        "bytes": 10793,
+        "sha256": "666f158f9119a28e97184ebc5bfc0d4f8cc5559f0502dfcef9b8bc081f03b61e"
+      },
+      "cldf/forms.csv": {
+        "bytes": 461588,
+        "sha256": "5850f5382f4f7b182c493ef7eda1cc9c5c1aa7e2a6c883ce3c765ddd1373b733"
+      },
+      "cldf/languages.csv": {
+        "bytes": 2692,
+        "sha256": "d3f21e670d3b6fe54b413c0d2ebf0bb9d8981905096a8280f0a5b9b22a9edca8"
+      },
+      "cldf/lingpy-rcParams.json": {
+        "bytes": 7637,
+        "sha256": "2f2049bc26947a6b0b7676def79f508803e8dba83591cb08cce5e2a3b718c1b1"
+      },
+      "cldf/parameters.csv": {
+        "bytes": 13527,
+        "sha256": "80014dfca791cfd77d0d90791f846a5c961f63b56265f1a406f41e4dc022be28"
+      },
+      "cldf/requirements.txt": {
+        "bytes": 898,
+        "sha256": "92680ddeb5ab0ba6dc9f52cd90004016562bb181e89cf4f78a0579fc35eb6204"
+      },
+      "cldf/sources.bib": {
+        "bytes": 3630,
+        "sha256": "baaf753daf68f409483bb5d883d4d0e81b4dd84c6f19c6363bf9b1598fd2e418"
+      }
+    },
+    "license": "CC BY 4.0",
+    "repo": "lexibank/bantubvd",
+    "revision": "947fcb889f1c362aa409f2fb3ec845bdd473935b"
+  },
   "bowernpny": {
     "citation": "Bowern, Claire, & Atkinson, Quentin (2012). Computational Phylogenetics and the Internal Structure of Pama-Nyungan: Dataset. Language. doi:10.1353/lan.2012.0081. Pinned CLDF snapshot https://github.com/lexibank/bowernpny/tree/0641c6a23e908e4a34eee834e0903e78d4781048",
     "counts": {
@@ -403,7 +533,7 @@
     "revision": "1ddece619d026d7fc11a4dcab3fa71ecd059efe7"
   },
   "crossandean": {
-    "citation": "Blum, Frederic, Carlos Barrientos, Adriano Ingunza & Zoe Poirier. 2023. A phylolinguistic classification of the Quechua language family. INDIANA - Anthropological Studies on Latin America and the Caribbean 40(1). 29–-54. DOI: https://doi.org/10.18441/IND.V40I1.29-54. CLDF: https://github.com/lexibank/crossandean/tree/94ff25ef0037f88afc301f950e56d8b8708e6c21",
+    "citation": "Blum, Frederic, Carlos Barrientos, Adriano Ingunza & Zoe Poirier. 2023. A phylolinguistic classification of the Quechua language family. INDIANA - Anthropological Studies on Latin America and the Caribbean 40(1). 29\u2013-54. DOI: https://doi.org/10.18441/IND.V40I1.29-54. CLDF: https://github.com/lexibank/crossandean/tree/94ff25ef0037f88afc301f950e56d8b8708e6c21",
     "counts": {
       "cognates": 7518,
       "forms": 7518,
@@ -473,7 +603,7 @@
     "revision": "94ff25ef0037f88afc301f950e56d8b8708e6c21"
   },
   "hubercolumbian": {
-    "citation": "Huber, R. Q. and Reed, R. B. 1992. Vocabulario comparativo: palabras selectas de lenguas indígenas de Colombia [Comparative vocabulary. Selected words from the indigenous languages of Columbia]. Santa Fé de Bogota: Asociación Instituto Lingüístico de Verano. CLDF: https://github.com/lexibank/hubercolumbian/tree/53b584403e232e3d69b6125c24151f606bf1088b",
+    "citation": "Huber, R. Q. and Reed, R. B. 1992. Vocabulario comparativo: palabras selectas de lenguas ind\u00edgenas de Colombia [Comparative vocabulary. Selected words from the indigenous languages of Columbia]. Santa F\u00e9 de Bogota: Asociaci\u00f3n Instituto Ling\u00fc\u00edstico de Verano. CLDF: https://github.com/lexibank/hubercolumbian/tree/53b584403e232e3d69b6125c24151f606bf1088b",
     "counts": {
       "forms": 26723,
       "languages": 69,
@@ -536,6 +666,71 @@
     "license": "CC BY 4.0",
     "repo": "lexibank/hubercolumbian",
     "revision": "53b584403e232e3d69b6125c24151f606bf1088b"
+  },
+  "huntergatherer": {
+    "citation": "Bowern, Epps, Hill & McConvell, Hunter-Gatherer Language Database (2021 CLDF snapshot). https://github.com/lexibank/huntergatherer/tree/7b4cae7edd07a1840ec59e062845cf155dc2e932",
+    "counts": {
+      "forms": 64607,
+      "languages": 324,
+      "parameters": 744
+    },
+    "files": {
+      "FORMS.md": {
+        "bytes": 2689,
+        "sha256": "ee01a0c81780fe53bab55164d020ac69aab1bce9c01329ed444840d5cc1ae818"
+      },
+      "LICENSE": {
+        "bytes": 18652,
+        "sha256": "945fbcb37deca05bccd7c3ca0e261679f1f5373515504fdbad68f6f3cf6f49b9"
+      },
+      "README.md": {
+        "bytes": 2770,
+        "sha256": "13cbbd47df54e91d6fc283a8813aed6837d44ea7c53847fccc05f4946cb3d2b4"
+      },
+      "cldf/.gitattributes": {
+        "bytes": 19,
+        "sha256": "9ebfe081d56a414fc1008021d455e31c22068e671f88938c3c3f90fbbe80227b"
+      },
+      "cldf/.transcription-report.json": {
+        "bytes": 6147101,
+        "sha256": "9a1771d533c0339b26c3f076fe5a299a1f356ba81453d3f087c6f0609571ad4d"
+      },
+      "cldf/README.md": {
+        "bytes": 5069,
+        "sha256": "534d8fbefc52c8e02dfba884809a502d7483aa9ad73ce5b6621f930402fda5d6"
+      },
+      "cldf/cldf-metadata.json": {
+        "bytes": 10621,
+        "sha256": "5dbaf5a88646d8abb6f20939b69ee5fae7242ddf1cd19cef45e39a78b50a2dba"
+      },
+      "cldf/forms.csv": {
+        "bytes": 10409945,
+        "sha256": "dd6a8e90e884b5a0e5e2dbb1cfa184351cc40be1696d337343dbb577dc104611"
+      },
+      "cldf/languages.csv": {
+        "bytes": 24843,
+        "sha256": "14250ab1c92378cfac0552c2e017abe26a8c1498c45c7006b23015fc27450770"
+      },
+      "cldf/lingpy-rcParams.json": {
+        "bytes": 7637,
+        "sha256": "d02b19eabf0bf012ba73a483e0e97cfa95d05033d9922e0d03b49bf7e92e41e8"
+      },
+      "cldf/parameters.csv": {
+        "bytes": 37597,
+        "sha256": "45aa83f749def15fe807194e1472f615372ec3b89ef04ff7c7f78c445e9769e9"
+      },
+      "cldf/requirements.txt": {
+        "bytes": 866,
+        "sha256": "c7c066568bf1ffda6cd9f1f3fb7d2c9dbf3241b866e4da0956ba549c81bac197"
+      },
+      "cldf/sources.bib": {
+        "bytes": 233077,
+        "sha256": "76a9d03b46a0b96cd3dede90b351636635f07cfc5228783b03797e56615eab96"
+      }
+    },
+    "license": "CC BY 4.0",
+    "repo": "lexibank/huntergatherer",
+    "revision": "7b4cae7edd07a1840ec59e062845cf155dc2e932"
   },
   "ids": {
     "citation": "Key, Mary Ritchie & Comrie, Bernard (eds.) 2023. The Intercontinental Dictionary Series. Leipzig: Max Planck Institute for Evolutionary Anthropology. https://ids.clld.org; pinned CLDF revision https://github.com/intercontinental-dictionary-series/ids/tree/94d9982f2a2e3b2f8b4c352109a3e642c441d6e6",
@@ -708,7 +903,7 @@
     "revision": "46a2c4c63ae2cbb698cfd5ceb34cfee613eba8c4"
   },
   "lionnetyotonahua": {
-    "citation": "Lionnet, André (1985): Relaciones internas de la rama sonorense. Amerindia 10. CLDF: https://github.com/lexibank/lionnetyotonahua/tree/e9f01cb9442a282752ea85f8ca8c12224d859f95",
+    "citation": "Lionnet, Andr\u00e9 (1985): Relaciones internas de la rama sonorense. Amerindia 10. CLDF: https://github.com/lexibank/lionnetyotonahua/tree/e9f01cb9442a282752ea85f8ca8c12224d859f95",
     "counts": {
       "cognates": 2870,
       "forms": 2870,
@@ -843,7 +1038,7 @@
     "revision": "133bcfcc416933d686ab0d111b693f7e47c7a7fa"
   },
   "northeuralex": {
-    "citation": "Dellert, J., Daneyko, T., Münch, A. et al. (2020). NorthEuraLex (Version 0.9). Language Resources and Evaluation. https://doi.org/10.1007/s10579-019-09480-6. CLDF: https://github.com/lexibank/northeuralex/tree/e9a8119f25cf6078299132d8c4e7db338d46ff23",
+    "citation": "Dellert, J., Daneyko, T., M\u00fcnch, A. et al. (2020). NorthEuraLex (Version 0.9). Language Resources and Evaluation. https://doi.org/10.1007/s10579-019-09480-6. CLDF: https://github.com/lexibank/northeuralex/tree/e9a8119f25cf6078299132d8c4e7db338d46ff23",
     "counts": {
       "forms": 121611,
       "languages": 107,
@@ -1092,6 +1287,76 @@
     "license": "CC BY 4.0",
     "repo": "lexibank/polyglottaafricana",
     "revision": "dea800ed573fccfef0da4c5bacff6e283184104b"
+  },
+  "sagartst": {
+    "citation": "Sagart, Jacques, Lai & List, Sino-Tibetan Database of Lexical Cognates (2019). https://github.com/lexibank/sagartst/tree/c6df5f38eeef9cf40dbb939e6515f8bf8cd04246",
+    "counts": {
+      "cognates": 12179,
+      "forms": 12179,
+      "languages": 50,
+      "parameters": 250
+    },
+    "files": {
+      "FORMS.md": {
+        "bytes": 1486,
+        "sha256": "e052747937d29301b69296cb254f928a02bbcf6b0dbf4839b8ea8b4d9395ec05"
+      },
+      "LICENSE": {
+        "bytes": 18652,
+        "sha256": "945fbcb37deca05bccd7c3ca0e261679f1f5373515504fdbad68f6f3cf6f49b9"
+      },
+      "README.md": {
+        "bytes": 2515,
+        "sha256": "4d189d1c2e0b9959599e59c3578efb78d419be2fc05a0af796775d3d67327207"
+      },
+      "cldf/.gitattributes": {
+        "bytes": 19,
+        "sha256": "9ebfe081d56a414fc1008021d455e31c22068e671f88938c3c3f90fbbe80227b"
+      },
+      "cldf/.transcription-report.json": {
+        "bytes": 1989576,
+        "sha256": "eff10c4960686e5b2dcf635c0410c11dca6b0d240f4f9892277ecae66691e995"
+      },
+      "cldf/README.md": {
+        "bytes": 6364,
+        "sha256": "d3860926b1b4b7f8c043814c896ab1c9aed8eb29d3ace8882919c374158477a8"
+      },
+      "cldf/cldf-metadata.json": {
+        "bytes": 14116,
+        "sha256": "50233ca3d8194be578f4aaf8d998bcb9a9367804516cef0b8e6d463342bb16a9"
+      },
+      "cldf/cognates.csv": {
+        "bytes": 1257359,
+        "sha256": "935dffe8b35f4dc83ef64317ed23f54e179302c78723b6a3944ad362e5ce5417"
+      },
+      "cldf/forms.csv": {
+        "bytes": 1886301,
+        "sha256": "75526bf1738a03dc804aa286e312adadd10797b9c771ecd108498d81ae5ef71e"
+      },
+      "cldf/languages.csv": {
+        "bytes": 6765,
+        "sha256": "d92a43d1741c9fe8bd26363a2405815bf6ff502256bb77e29ce35334eb37c72c"
+      },
+      "cldf/lingpy-rcParams.json": {
+        "bytes": 7637,
+        "sha256": "d899b7956a88d91da853ad202365c21d2a23d2956a97e56b9fc7f94f29dad02c"
+      },
+      "cldf/parameters.csv": {
+        "bytes": 11273,
+        "sha256": "8e786baaa0f9a917176018e2ad1acd2e80a62f7fb5baeaf4f9e6ae30e46984ca"
+      },
+      "cldf/requirements.txt": {
+        "bytes": 898,
+        "sha256": "a33db989b2ce460996d1e61fd5e4c0cc50ad99a41f638ff57db161d4c2ff1579"
+      },
+      "cldf/sources.bib": {
+        "bytes": 10237,
+        "sha256": "d9f7f1ad0e61665a00846d67dc03f450e81941f22a5c434b46c5a3f1ab4d02fd"
+      }
+    },
+    "license": "CC BY 4.0",
+    "repo": "lexibank/sagartst",
+    "revision": "c6df5f38eeef9cf40dbb939e6515f8bf8cd04246"
   },
   "transnewguineaorg": {
     "citation": "Greenhill, Simon J. (2015). TransNewGuinea.org: An Online Database of New Guinea Languages. PLoS ONE 10(10): e0141563. doi:10.1371/journal.pone.0141563. Pinned CLDF snapshot https://github.com/lexibank/transnewguineaorg/tree/e0385b85b0e8b64f7c6ef2a3d5b68fe667a93571",

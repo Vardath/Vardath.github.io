@@ -12,8 +12,9 @@ from .translation_reference_db import ROOT, _safe_root, _verified, _NoRedirect, 
 MANIFEST=Path(__file__).with_name("translation_reference_cldf_manifest.json")
 SCHEMA=1
 AMERICAS={"hubercolumbian","crossandean","pachechibchan","lionnetyotonahua"}
-REGIONAL={"transnewguineaorg","bowernpny"} | AMERICAS
-REGIONAL_LABELS={"transnewguineaorg":"TransNewGuinea.org","bowernpny":"Bowern & Atkinson 2012","hubercolumbian":"Huber & Reed 1992","crossandean":"Blum et al. 2023","pachechibchan":"Pache 2023","lionnetyotonahua":"Lionnet 1985"}
+REGIONAL_EXTRA={"huntergatherer","sagartst","bantubvd","aaleykusunda"}
+REGIONAL={"transnewguineaorg","bowernpny"} | AMERICAS | REGIONAL_EXTRA
+REGIONAL_LABELS={"transnewguineaorg":"TransNewGuinea.org","bowernpny":"Bowern & Atkinson 2012","hubercolumbian":"Huber & Reed 1992","crossandean":"Blum et al. 2023","pachechibchan":"Pache 2023","lionnetyotonahua":"Lionnet 1985","huntergatherer":"Hunter-Gatherer Language Database","sagartst":"Sino-Tibetan lexical cognates","bantubvd":"Bantu Basic Vocabulary Database","aaleykusunda":"Aaley & Bodt Kusunda documentation"}
 
 def sources():
     return json.loads(MANIFEST.read_text(encoding="utf8"))
@@ -240,7 +241,7 @@ def lookup(language,term,root=ROOT,limit=8,category="form"):
         dataset,language=language.split(":",1)
         ordered=(dataset,)
     else:
-        ordered=("wold","ids","northeuralex","abvd","acd","transnewguineaorg","bowernpny","hubercolumbian","crossandean","pachechibchan","lionnetyotonahua","lsi","lexibank","clics","asjp","polyglottaafricana")
+        ordered=("wold","ids","northeuralex","abvd","acd","transnewguineaorg","bowernpny","hubercolumbian","crossandean","pachechibchan","lionnetyotonahua","huntergatherer","sagartst","bantubvd","aaleykusunda","lsi","lexibank","clics","asjp","polyglottaafricana")
     for name in ordered:
         spec=sources().get(name)
         if not spec:continue
@@ -293,7 +294,10 @@ def lookup(language,term,root=ROOT,limit=8,category="form"):
                         evidence["loanword_relations"]=[_unblob(b) for b, in db.execute("SELECT data FROM borrowings WHERE target=? LIMIT 8",(id,))]
                     if name in REGIONAL:
                         source_variety=_unblob(db.execute("SELECT data FROM languages WHERE id=?",(ident,)).fetchone()[0])
-                        evidence.update(variety_id=ident,source_variety=source_variety.get("Name"),comment=r.get("Comment",""),loan=r.get("Loan",""),cognacy=r.get("Cognacy",""),comparative_scope=("New Guinea" if name=="transnewguineaorg" else "Pama-Nyungan" if name=="bowernpny" else REGIONAL_LABELS[name])+" comparative lexical evidence; not a full dictionary; historical and reconstructed forms are not attested modern usage or verified contextual translations", reconstructed=ident.casefold().startswith("proto") or str(r.get("Form","")).startswith("*"))
+                        evidence.update(variety_id=ident,source_variety=source_variety.get("Name"),comment=r.get("Comment",""),loan=r.get("Loan",""),cognacy=r.get("Cognacy",""),comparative_scope=("New Guinea" if name=="transnewguineaorg" else "Pama-Nyungan" if name=="bowernpny" else REGIONAL_LABELS[name])+" comparative lexical evidence; not a full dictionary; historical and reconstructed forms are not attested modern usage or verified contextual translations", reconstructed=ident.casefold().startswith("proto") or str(r.get("Form","")).startswith("*") or str(r.get("Value","")).startswith("*"))
+                        if name in REGIONAL_EXTRA:
+                            evidence["phonemic"]=r.get("Phonemic","")
+                            evidence["source_metadata"]={k:source_variety[k] for k in ("Name_in_Text","Name_in_Source","Location","Remark","author","notes","Macroarea") if source_variety.get(k)}
                         if "cognates" in spec["counts"]:evidence["cognate_records"]=[_unblob(b) for b, in db.execute("SELECT data FROM cognates WHERE form=? LIMIT 8",(id,))]
                     if name=="northeuralex":evidence["comparative_scope"]="NorthEuraLex 0.9 source orthography and normalized phonetics; conceptual correspondence, not verified context-specific translation."
                     if name=="asjp":evidence["transcription_system"]="ASJP; not ordinary spelling"
@@ -352,8 +356,11 @@ def hint(language,term,root=ROOT,category="form",max_chars=1000):
         if row.get("dataset") in REGIONAL:
             row["source"]=REGIONAL_LABELS[row["dataset"]]+"; "+row["source"].rsplit(" ",1)[-1]
             if row.get("cognate_records"):row["cognate_records"]=[{k:r[k] for k in ("Cognateset_ID","Doubt","Source") if r.get(k)} for r in row["cognate_records"][:2]]
-            for k in ("segments","original","comment","loan","cognacy","glottocode","concepticon"):
+            for k in ("segments","original","comment","loan","cognacy","glottocode","concepticon","phonemic"):
                 if not row.get(k) or k=="original" and row.get(k)==row.get("form"):row.pop(k,None)
+            if row.get("source_metadata"):
+                row["source_metadata"]={k:str(v)[:80] for k,v in row["source_metadata"].items() if k in {"Name_in_Text","Name_in_Source","Macroarea","Location"}}
+            if not row.get("source_metadata"):row.pop("source_metadata",None)
         if row.get("dataset")=="acd":
             row["source"]="ACD; "+row["source"].rsplit(" ",1)[-1]
             row["cognate_records"]=[{k:r[k] for k in ("Cognateset_ID","Doubt") if r.get(k)} | {"etymon":{k:v for k,v in r.get("etymon",{}).items() if k in {"Name","Description"} and len(v)<=100}} for r in row.get("cognate_records",[])[:1]]
@@ -374,7 +381,7 @@ def hint(language,term,root=ROOT,category="form",max_chars=1000):
 
 def translation_hint(language,text,root=ROOT,max_chars=850):
     from .translation_reference_db import words
-    for term in sorted(set(words(text)[:20]),key=len,reverse=True):
+    for term in sorted(set(words(text)[:20]),key=lambda term:(-len(term),term)):
         evidence=hint(language,term,root,max_chars=max_chars)
         if evidence:return evidence
     return ""

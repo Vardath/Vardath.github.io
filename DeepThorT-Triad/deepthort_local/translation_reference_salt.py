@@ -45,10 +45,10 @@ def examples(source_code,target_code,source,root,limit=3):
     spec=sources()[NAME];ranked=[]
     with closing(db):
         candidates=Counter()
-        for tok in q:
-            ids=db.execute("SELECT id FROM forms WHERE term=? LIMIT 1200",(a+":"+tok,)).fetchall()
+        for tok in sorted(q):
+            ids=db.execute("SELECT id FROM forms WHERE term=? ORDER BY id LIMIT 1200",(a+":"+tok,)).fetchall()
             if len(ids)<1200:candidates.update(i for i, in ids)
-        for i,count in candidates.most_common(100):
+        for i,count in sorted(candidates.items(),key=lambda item:(-item[1],item[0]))[:100]:
             if count<2:continue
             row=json.loads(db.execute("SELECT gloss FROM entries WHERE id=?",(i,)).fetchone()[0])
             if row["partition"]!="train" or not row["usable"][a] or not row["usable"][b]:continue

@@ -200,6 +200,30 @@ class ComparativeReferenceTests(unittest.TestCase):
         self.assertIn("not a full dictionary",hit["comparative_scope"])
         self.assertIn("reconstructed",c.source_question('What does "*múmu" mean in lionnetyotonahua:ProtoFixture?',self.root))
 
+    def test_regional_extra_preserves_source_and_reconstruction(self):
+        name="aaleykusunda"
+        self.spec[name]={**self.spec["wold"],"citation":"https://example.org/fixture","counts":{"forms":1,"languages":1,"parameters":1},"files":{}}
+        base=c._dir(name,self.root);(base/"cldf").mkdir(parents=True)
+        rows={"languages":(["ID","Name","Glottocode","ISO639P3code","Location","Remark"],[["ProtoFixture","Proto Fixture","","","Nepal","a"*400]]),
+              "parameters":(["ID","Name","Concepticon_ID","Concepticon_Gloss"],[["1","eye","1248","EYE"]]),
+              "forms":(["ID","Language_ID","Parameter_ID","Form","Value","Phonemic","Source"],[["F","ProtoFixture","1","mumu","*múmu","mu.mu","FixtureSource"]])}
+        for table,(columns,items) in rows.items():
+            p=base/"cldf"/(table+".csv")
+            with p.open("w",encoding="utf8",newline="") as out:
+                w=csv.writer(out);w.writerow(columns);w.writerows(items)
+            self.spec[name]["files"]["cldf/"+p.name]={"bytes":p.stat().st_size,"sha256":hashlib.sha256(p.read_bytes()).hexdigest()}
+        c.build(name,self.root,0)
+        hit=c.lookup(name+":ProtoFixture","*múmu",self.root)[0]
+        self.assertTrue(hit["reconstructed"])
+        self.assertEqual(hit["phonemic"],"mu.mu")
+        self.assertEqual(hit["source_metadata"]["Remark"],"a"*400)
+        self.assertEqual(c.lookup(name+":ProtoFixture","eye",self.root,category="concept")[0]["form"],"mumu")
+        hint=c.hint(name+":ProtoFixture","*múmu",self.root,max_chars=1000)
+        self.assertIn('"reconstructed":true',hint)
+        self.assertIn("Nepal",hint)
+        self.assertNotIn("a"*400,hint)
+        self.assertFalse(c.lookup(name+":other","*múmu",self.root))
+
     def test_acquires_exact_git_export_bytes(self):
         rel="cldf/forms.csv"; path=self.base/rel
         original=path.read_bytes(); self.assertIn(b"\r\n",original)

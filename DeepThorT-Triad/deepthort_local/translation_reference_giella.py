@@ -177,7 +177,7 @@ def english_lookup(source,form,root=ROOT,limit=8):
 
 def translation_hint(source,target,text,root=ROOT,max_chars=550):
     if not source or not target or max_chars<150:return ''
-    rows=lookup_many(source,target,sorted(set(words(text)[:40]),key=len,reverse=True),root)
+    rows=lookup_many(source,target,sorted(set(words(text)[:40]),key=lambda term:(-len(term),term)),root)
     data={k:[{'glosses':v['candidates'][:4],**({'author':v['source_author']} if v.get('source_author') else {})} for v in vals[:2]] for k,vals in rows.items()}
     prefix=' Local GiellaLT source-specific possible glosses (not sentence translations): '
     while data:

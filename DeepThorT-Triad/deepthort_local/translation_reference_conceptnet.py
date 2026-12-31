@@ -155,7 +155,7 @@ def translation_hint(source,target,text,root=ROOT,max_chars=500):
         db=_open(root)
         if db is None:return ''
         found={}
-        for f in sorted(set(words(text)[:40]),key=len,reverse=True):
+        for f in sorted(set(words(text)[:40]),key=lambda term:(-len(term),term)):
             candidates=[]
             for a,b,r,w,src,lic,forward in _edges(db,source,f,target=target):
                 t=term(b)

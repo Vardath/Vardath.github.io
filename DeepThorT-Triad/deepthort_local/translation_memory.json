@@ -826,6 +826,10 @@
     ],
     "mg": [
       {
+        "pattern": "\\bpaoma\\b",
+        "cue": "Malagasy paoma denotes an apple; retain the specific fruit rather than a generic fruit category. Source: https://malagasyword.org/bins/teny2/paoma. Check compounds separately."
+      },
+      {
         "pattern": "\\b(?:zanaka|zanany)\\b",
         "cue": "Malagasy zanaka is child or offspring, and possessive -ny does not specify the possessor’s sex. Preserve neutral kinship unless explicit source context establishes gender. Sources: Malagasy Dictionary and Encyclopedia, zanaka, https://malagasyword.org/bins/teny1/zanaka ; A Concise Grammar of the Malagasy Language, Nouns."
       },
@@ -843,6 +847,10 @@
       }
     ],
     "ceb": [
+      {
+        "pattern": "\\b(?:gibilin|ibilin|nagbilin|magbilin|mabilin)\\b",
+        "cue": "Wolff (1972), bílin: leave or leave behind; preserve this action, not translate or read. Inflected forms need source-grounded morphology, not only an exact headword lookup. Personal marker ni can identify the named agent."
+      },
       {
         "pattern": "\\b(?:ugma|kagahapon|karong\\s+adlawa|karon)\\b",
         "cue": "Wolff Cebuano–Visayan dictionary: ugma is tomorrow, kagahapon yesterday, karon now (or today in temporal context). Preserve explicit relative day and aspect; Cebuano is a separate language, not Tagalog. Verify language identification before routing to a specialist."
