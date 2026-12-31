@@ -26,6 +26,7 @@ def reference_targets():
         if 'sign language' in name.casefold():continue
         if not re.fullmatch(r"[^\W\d_][\w ()'’.-]{1,56}",name):continue
         by_name.setdefault(_key(name),set()).add((name,code))
+    by_name.setdefault('bislama',set()).add(('Bislama','bi'))
     by_name.setdefault('nigerian pidgin',set()).add(('Nigerian Pidgin','pcm'))
     by_name.setdefault('esperanto',set()).add(('Esperanto','eo'))
     by_name.setdefault('ripuarian',set()).add(('Ripuarian','ksh'))

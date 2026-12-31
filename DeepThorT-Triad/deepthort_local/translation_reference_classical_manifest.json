@@ -2389,5 +2389,36 @@
     "expected_ocr_lines": 106301,
     "expected_blank_pages": 13,
     "expected_headword_candidates": 13098
+  },
+  "bislama-spelling-v1.1": {
+    "repo": "https://bislama.org/bislama-dictionary",
+    "revision": "v1.1-2015-pinned",
+    "language": "bi",
+    "format": "bislama-spelling",
+    "license": "GPL-2.0",
+    "citation": "Vanuatu Community Certificate Writers, Bislama Spelling Dictionary v1.1; Government of Vanuatu, 2007; PDF release 28 November 2015; https://bislama.org/bislama-dictionary",
+    "files": {
+      "BI-EN.pdf": {
+        "url": "https://bislama.org/images/dictionary/BislamaSpellingDictionary-BI-EN-v1.1.pdf",
+        "bytes": 627590,
+        "sha256": "859486f76e6c413fa59e4b1b1cf2e6472e0b15ba42eedb1d652f5c4a1d8a9a79"
+      },
+      "EN-BI.pdf": {
+        "url": "https://bislama.org/images/dictionary/BislamaSpellingDictionary-EN-BI-v1.1.pdf",
+        "bytes": 795732,
+        "sha256": "a3ec934fbd743852787af158218c52e00341503a4715560f5fd38478209d82d3"
+      },
+      "bislama.txt": {
+        "url": "https://bislama.org/images/dictionary/bislama.txt",
+        "bytes": 51065,
+        "sha256": "2f850344f2d072061fe2f252578165010f83954cee0edbeb949d56d609d22aad"
+      }
+    },
+    "counts": {
+      "BI-EN.pdf": 6846
+    },
+    "expected_bislama_keys": 6634,
+    "expected_english_keys": 5852,
+    "expected_reverse_links": 6846
   }
 }

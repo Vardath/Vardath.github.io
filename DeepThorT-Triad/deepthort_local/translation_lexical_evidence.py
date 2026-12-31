@@ -485,6 +485,21 @@ def lexical_conflicts(source,target,language,receipt,*,context=None):
                     if any(find(r'\b(?:return\w*|gave|hand\w*|brought|took)\s+(?:something|anything|it|one)\b',t) or
                            (find(r'\breturn\w*\b',t) and not find(r'\b(?:them|those|these|both|the\s+[^.!?]{0,30}s)\b',t)) for t in spans):
                         hits.append('Swahili class-8 object marker vi- in virudisha refers to a plural object; preserve the returned objects, not a singular or intransitive return.')
+                # KU/UGA Kiswahili pronominal concord: -li- is past,
+                # -ta- future; i-/ki- are singular object markers. Compare
+                # each aligned finite return clause, not unrelated clauses.
+                if len(src_parts)==len(dst_parts):
+                    for a,b in zip(src_parts,dst_parts):
+                        m=re.search(r'(?i)^\s*(?:[A-Z][^\W\d_]+\s+)?(?:ni|u|a|tu|m|wa)(li|ta)(i|ki|vi)rudisha\b',a)
+                        if not m:continue
+                        tense,number=m.groups()
+                        if tense.lower()=='li' and find(r'\b(?:will|shall)\s+(?:return|give|hand|bring|take)\b',b):
+                            hits.append('Swahili -li- is past tense; do not turn a completed return into a future promise.')
+                        if number.lower() in {'i','ki'} and find(r'\breturn\w*\b',b):
+                            if find(r'\breturn\w*\s+(?:something|anything|them|someone|somebody)\b',b) or not find(r'\breturn\w*\s+(?:it|that|this|(?:the|a|an|his|her|their|my|your)\s+(?!(?:next|following|previous|same)\s+(?:day|morning|evening|night|week|month|year)\b)[^.!?;]{1,45})\b',b):
+                                hits.append('Swahili singular object concord i-/ki- in rudisha refers to a specific returned object, not an unspecified thing or the person returning.')
+                        if tense.lower()=='li' and find(r'\bkesho\s+yake\b',a) and not find(r'\b(?:next|following)\s+day\b|\bday\s+after\b',b):
+                            hits.append('Swahili past narrative kesho yake means the next day; preserve the relative day rather than today-relative tomorrow.')
                 contradiction(r'\b(?:wake|yake|chake|vyake|zake|lake|yeye|a(?:li|na|ta|me|ka)(?:vi|ki|i|zi|ya)?rudisha)\b',r'\b(?:he|she|him|her|his|hers)\b',
                               'Swahili third-person concord does not establish natural sex; retain source-neutral reference',
                               except_source=r'\b(?:baba|mama|kaka|dada|mume|mke|mwanamume|mwanamke|mvulana|msichana|bwana|bi)\b')
@@ -833,7 +848,7 @@ def source_licensed_gender_postedit(source,draft,language,receipt,*,context=None
         # relative to the actor; a bare human-role noun after kutoka kwa
         # does not explicitly state possession. Don't gender the actor.
         roles=r'\b(?:his|her) (teacher|doctor|friend|neighbou?r|colleague)\b'
-        if re.search(r'\bwake\b',first,re.I):
+        if re.search(r'\bkutoka\s+kwa\s+(?:jirani|rafiki|mwalimu|daktari|mwenzake)\s+(?:wake|yake)\s*$',first,re.I):
             if len(re.findall(roles,opening,re.I))==1:
                 opening=re.sub(roles,r'their \1',opening,count=1,flags=re.I)
         else:

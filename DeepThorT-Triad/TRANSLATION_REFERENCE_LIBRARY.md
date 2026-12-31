@@ -673,3 +673,18 @@ The complete public-domain original scan OCR is indexed as historical page evide
 
 ### Universal Dependencies Naija-NSC aligned speech text
 The complete pinned r2.19 corpus has 9,241 annotated sentences. The derived Nigerian Pidgin–English index preserves all 9,240 records with both publisher-provided orthographic Pidgin and English text (990 development, 972 test, 7,278 training). One record lacks an orthographic form and is excluded, not invented. It retains source, corpus file, row ordinal, CC BY-SA 4.0 license, contributor attribution and revision, excludes speaker metadata and recording URLs from lookup, and is built during ordinary full UD installation without a duplicate download. Exact sentence lookup is bidirectional and advisory; it is not proof of accurate translation on other input. https://universaldependencies.org/treebanks/pcm_nsc/
+
+### Bislama: full Vanuatu spelling dictionary
+
+The normal offline reference stage acquires the complete Government of Vanuatu
+Bislama Spelling Dictionary v1.1, published in 2007 and distributed as the
+28 November 2015 bidirectional PDFs and ASCII spelling list
+(https://bislama.org/bislama-dictionary). All three files are pinned by SHA-256.
+The index is built from 6,846 dictionary records, independently reconciled
+against the English–Bislama edition and spelling list, with 6,634 distinct
+normalized Bislama keys, 5,852 English keys and 6,846 reverse links. Each result
+preserves the word type, notes and source page in both directions. The original
+files, GPL version 2 license and credits remain with the searchable derived
+data. Bislama (bi/bis) is not Tok Pisin, Solomon Islands Pijin or another
+related contact language; hints do not mix these varieties. Candidate senses
+are lexical evidence only, not proof of sentence-level translation accuracy.

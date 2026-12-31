@@ -490,6 +490,9 @@ def target_translation_hint(source_code, target, source, root=ROOT,max_chars=320
     if not source_code or not target:return ""
     target_code=target_reference_code(target)
     if target_code==source_code:return ""
+    from .translation_reference_bislama import translation_hint as bislama_hint
+    bislama=bislama_hint(source_code,target_code,source,root,max_chars)
+    if bislama:return bislama
     from .translation_reference_ido import translation_hint as ido_hint
     ido=ido_hint(source_code,target_code,source,root,max_chars)
     if ido:return ido
@@ -890,6 +893,9 @@ def reference_question(question, root=ROOT, max_chars=4500):
     if category=="etymology_text":
         from .translation_reference_etymdb import hint as etymdb_hint
         wd+=etymdb_hint(language,term,root,max_chars=max(0,min(1800,max_chars//2-len(wd))))
+    if category=="senses" and target_reference_code(language)=="bi":
+        from .translation_reference_bislama import translation_hint as bislama_hint
+        wd+=bislama_hint("bi","en",term,root,max(0,min(1500,max_chars//2-len(wd))))
     from .translation_reference_classical import hint as classical_hint
     if category in {"senses","etymology_text","forms","synonyms"}:
         wd+=classical_hint(language,term,root,max_chars=max(0,min(1500,max_chars//2-len(wd))),category=category)

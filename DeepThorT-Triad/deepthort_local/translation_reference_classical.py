@@ -59,6 +59,10 @@ def acquire(name,root=ROOT,reserve_bytes=1024**3):
         if spec["format"]=="dbnary-ontolex":
             from .translation_reference_dbnary import source_url
             if url!=source_url(spec["language"],rel):raise ValueError("Unknown DBnary source URL")
+        if spec["format"]=="bislama-spelling":
+            from .translation_reference_bislama import SOURCES
+            if rel not in SOURCES or info.get("url")!=SOURCES[rel][0]:raise ValueError("Unknown Bislama source URL")
+            url=SOURCES[rel][0]
         if spec["format"]=="th-volubilis":
             from .translation_reference_volubilis import URL
             if rel!="mundo.xlsx":raise ValueError("Unknown Volubilis source")
@@ -133,6 +137,13 @@ def acquire(name,root=ROOT,reserve_bytes=1024**3):
             if notice.read_bytes()!=license_text:raise ValueError("Changed GPL notice")
         else:
             with notice.open("xb") as f:f.write(license_text)
+    if spec["format"]=="bislama-spelling":
+        from .translation_reference_bislama import notice
+        for filename,payload in (("COPYING.GPL-2.txt",Path(__file__).with_name("translation_reference_bislama_GPL-2.txt").read_bytes()),("INDEX-LICENSE.txt",notice())):
+            path=base/filename
+            if linked(path) or (path.exists() and path.read_bytes()!=payload):raise ValueError("Changed Bislama license notice")
+            if not path.exists():
+                with path.open("xb") as f:f.write(payload)
     if spec["format"]=="malagasy-pargram":
         notice=base/"INDEX-LICENSE.txt"
         payload=_malagasy_notice(spec)
@@ -199,6 +210,9 @@ def _entries(path,fmt,lang):
         yield from entries(path,fmt)
     elif fmt=="malagasy-pargram":
         from .translation_reference_malagasy import entries
+        yield from entries(path)
+    elif fmt=="bislama-spelling":
+        from .translation_reference_bislama import entries
         yield from entries(path)
     elif fmt=="abaza-context":
         from .translation_reference_abaza import entries
@@ -413,6 +427,10 @@ def _open(name,root,spec=None):
     return None
 
 def _license_ready(base,spec):
+    if spec["format"]=="bislama-spelling":
+        from .translation_reference_bislama import notice
+        try:return all((base/name).is_file() and not linked(base/name) and (base/name).read_bytes()==payload for name,payload in (("COPYING.GPL-2.txt",Path(__file__).with_name("translation_reference_bislama_GPL-2.txt").read_bytes()),("INDEX-LICENSE.txt",notice())))
+        except OSError:return False
     if spec["format"]=="malagasy-pargram":
         notice=base/"INDEX-LICENSE.txt"
         return notice.is_file() and not linked(notice) and notice.read_bytes()==_malagasy_notice(spec) and (base/"LICENSE").is_file() and not linked(base/"LICENSE")
@@ -449,6 +467,10 @@ def verify(name,root=ROOT):
         counts=dict(db.execute("SELECT file,COUNT(*) FROM entries GROUP BY file"))
         if counts!=spec["counts"] or db.execute("PRAGMA quick_check").fetchone()[0]!="ok":raise ValueError("Classical index count or integrity mismatch")
         result={"entries":sum(counts.values()),"forms":db.execute("SELECT COUNT(*) FROM forms").fetchone()[0]}
+        if spec["format"]=="bislama-spelling":
+            result["bislama_keys"],=db.execute("SELECT COUNT(DISTINCT term) FROM forms").fetchone()
+            result["english_keys"],result["reverse_links"]=db.execute("SELECT COUNT(DISTINCT term),COUNT(*) FROM mentions").fetchone()
+            if any(result[field]!=spec["expected_"+field] for field in ("bislama_keys","english_keys","reverse_links")):raise ValueError("Bislama bidirectional index incomplete")
         if spec["format"]=="sadilar-morph":
             result["unusable_rows"],result["missing_document_line"]=db.execute("SELECT SUM(json_extract(gloss,'$.usable')=0),SUM(json_extract(gloss,'$.document_line') IS NULL) FROM entries").fetchone()
             for field in ("unusable_rows","missing_document_line"):
@@ -604,7 +626,7 @@ def build(name,root=ROOT,reserve_bytes=1024**3,progress=None):
 def install_all(root=ROOT,reserve_bytes=1024**3,progress=None):
     return {name:(acquire(name,root,reserve_bytes),build(name,root,reserve_bytes,progress))[1] for name in sources()}
 
-_CODES={"cebuano":"ceb","cebuano visayan":"ceb","avestan":"ae","ave":"ae","old english":"ang","anglo-saxon":"ang","anglo saxon":"ang","egyptian":"egy","ancient egyptian":"egy","middle egyptian":"egy","late egyptian":"egy","ancient greek":"grc","classical greek":"grc","latin":"la","lat":"la","coptic":"cop","sanskrit":"sa","san":"sa","vedic sanskrit":"sa","pali":"pi","pāli":"pi","pli":"pi","koine greek":"grc","biblical hebrew":"he","hebrew":"he","heb":"he","biblical aramaic":"arc","aramaic":"arc"}
+_CODES={"bislama":"bi","bis":"bi","cebuano":"ceb","cebuano visayan":"ceb","avestan":"ae","ave":"ae","old english":"ang","anglo-saxon":"ang","anglo saxon":"ang","egyptian":"egy","ancient egyptian":"egy","middle egyptian":"egy","late egyptian":"egy","ancient greek":"grc","classical greek":"grc","latin":"la","lat":"la","coptic":"cop","sanskrit":"sa","san":"sa","vedic sanskrit":"sa","pali":"pi","pāli":"pi","pli":"pi","koine greek":"grc","biblical hebrew":"he","hebrew":"he","heb":"he","biblical aramaic":"arc","aramaic":"arc"}
 def lookup(language,term,root=ROOT,limit=6):
     code=_CODES.get(key(language),key(language));query=key(term);out=[]
     if code=="sa" and any("\u0900"<=c<="\u097f" for c in term):
@@ -707,6 +729,9 @@ def hint(language,term,root=ROOT,max_chars=1200,category="senses"):
         rows.pop()
     return ""
 def translation_hint(language,text,root=ROOT,max_chars=1000):
+    if _CODES.get(key(language),key(language))=="bi":
+        from .translation_reference_bislama import translation_hint as bilingual_hint
+        return bilingual_hint("bi","en",text,root,max_chars)
     if _CODES.get(key(language),key(language)) not in {"grc","la","sa","cop","he","arc","egy","ang","ae","ceb"}:return ""
     # Include combining signs, which are essential to classical scripts.
     from .classical_lexicon import words

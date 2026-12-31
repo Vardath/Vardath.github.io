@@ -766,6 +766,10 @@
       {
         "pattern": "\\b(?:jioni|asubuhi|mchana|jana|leo)\\s*,?\\s+\\w+\\s+a(?:li|na|ta|me|ka)\\w+\\b",
         "cue": "A capitalized personal participant following a daypart and preceding third-person finite concord should retain its name rather than a dictionary meaning. Respect capitalization and distinguish a name from an ordinary common noun."
+      },
+      {
+        "pattern": "\\b(?:ni|u|a|tu|m|wa)(?:li|ta)(?:i|ki|vi)rudisha\\b",
+        "cue": "Swahili finite verb concord: -li- denotes past and -ta- future; i-/ki- are singular and vi- plural object markers. With rudisha, preserve the specific returned object and the actual tense. Past-narrative kesho yake denotes the following day; avoid substituting an indefinite thing or future promise. Grammar source: University of Georgia Kiswahili and University of Kansas Kiswahili grammar lessons."
       }
     ],
     "ka": [
@@ -1224,7 +1228,8 @@
       "Preserve finite -la as eat; do not turn eating into taking. When dada is an ordinary kinship subject, preserve the female antecedent in the next implicit-subject clause; respect explicit different participants and compound contexts.",
       "Verify quantified objects in each clause, especially ordinary staple foods versus similar prepared foods. When one member of a counted set is consumed and another is transferred, preserve the distinct referents, recipient, and quantity; do not turn the second object into the first. Keep gender and participant roles source-bound.",
       "Preserve explicit dayparts, relative time and transitive plural object agreement across clauses. Third-person concord does not imply natural gender; use neutral reference unless the context specifies sex.",
-      "In a simple named-agent Swahili passage, an overt wake possessive is neutral in English. A bare human-role noun following kutoka kwa does not explicitly specify a possessive or the actor’s gender; use a neutral role phrase and preserve the same subject in a following third-person return clause. Keep explicit sex cues and other grammatical relationships unchanged; do not infer them from names."
+      "In a simple named-agent Swahili passage, an overt wake possessive is neutral in English. A bare human-role noun following kutoka kwa does not explicitly specify a possessive or the actor’s gender; use a neutral role phrase and preserve the same subject in a following third-person return clause. Keep explicit sex cues and other grammatical relationships unchanged; do not infer them from names.",
+      "Resolve neutral third-person possessive concord wake or yake from the source noun class rather than guessing sex. A specific object marker in a finite transitive return verb is not something unspecified; preserve its referent, past/future tense and relative date. Compare aligned clauses independently; never resolve disagreement by general-model vote."
     ],
     "target.georgian": [
       "Check weekdays individually and preserve corrections and negative contrasts. A different day of the week is not equivalent even if an independent reverse looks fluent. Reject malformed target output.",

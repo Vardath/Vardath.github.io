@@ -382,3 +382,39 @@ class EsperantoContextAndNativeStage(unittest.TestCase):
         lines='private text\nCOBBLE_NEURAL_STAGE:model_load\nCOBBLE_NEURAL_STAGE:forward\nprivate trace'
         self.assertEqual(n._safe_failure(lines,3221225501),'Neural native translation failed (exit 3221225501) at forward (native process stopped)')
         self.assertIn('stage unavailable',n._safe_failure('COBBLE_NEURAL_STAGE:private',3221225501))
+
+class SwahiliReturnTerminology(unittest.TestCase):
+    def test_inflected_verb_is_not_indefinite_gloss(self):
+        terms=dict(n.specialist_terminology('Tunu aliazima kalamu kutoka kwa daktari. Aliirudisha kesho yake.','sw','en'))
+        self.assertEqual(terms['aliazima'],'borrowed')
+        self.assertEqual(terms['aliirudisha'],'returned it')
+        self.assertEqual(terms['kesho yake'],'the next day')
+        self.assertEqual(dict(n.specialist_terminology('Atavirudisha kesho.','sw','en'))['atavirudisha'],'will return them')
+
+class NeuralCpuDispatchFallback(unittest.TestCase):
+    def test_exact_illegal_instruction_retry_and_other_failure(self):
+        from contextlib import nullcontext
+        first=Mock(returncode=0xC000001D)
+        first.communicate.return_value=('','COBBLE_NEURAL_STAGE:forward')
+        first.poll.return_value=0xC000001D
+        second=Mock(returncode=0)
+        second.communicate.return_value=('{"draft":"translated"}','')
+        second.poll.return_value=0
+        def context_for(proc):
+            cm=Mock()
+            cm.__enter__=Mock(return_value=proc)
+            cm.__exit__=Mock(return_value=False)
+            return cm
+        with patch('deepthort_local.triad_profiles.runtime_path',return_value='python'),patch('deepthort_local.triad_job.verify_root_cap'),patch('deepthort_local.intelligence_mode_readiness.runtime_read_guard',return_value=nullcontext()),patch.object(n.sys,'platform','win32'),patch.object(n.subprocess,'Popen',side_effect=[context_for(first),context_for(second)]) as popen:
+            receipt=n._call('hymt3','--translate','English','synthetic',lambda:False)
+            self.assertEqual(receipt['cpu_dispatch_fallback'],'windows-illegal-instruction-default-kernel')
+            self.assertEqual(popen.call_count,2)
+            self.assertNotIn('COBBLE_NEURAL_CPU_FALLBACK',popen.call_args_list[0].kwargs['env'])
+            self.assertEqual(popen.call_args_list[1].kwargs['env']['ATEN_CPU_CAPABILITY'],'default')
+            self.assertEqual(popen.call_args_list[1].kwargs['env']['COBBLE_NEURAL_CPU_FALLBACK'],'1')
+            self.assertEqual(second.communicate.call_args.args,first.communicate.call_args.args)
+        first.returncode=1
+        with patch('deepthort_local.triad_profiles.runtime_path',return_value='python'),patch('deepthort_local.triad_job.verify_root_cap'),patch('deepthort_local.intelligence_mode_readiness.runtime_read_guard',return_value=nullcontext()),patch.object(n.sys,'platform','win32'),patch.object(n.subprocess,'Popen',side_effect=[context_for(first)]) as popen:
+            with self.assertRaisesRegex(ValueError,'exit 1'):
+                n._call('hymt3','--translate','English','synthetic',lambda:False)
+            self.assertEqual(popen.call_count,1)

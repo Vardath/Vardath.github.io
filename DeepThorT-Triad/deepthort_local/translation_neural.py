@@ -255,9 +255,17 @@ def specialist_terminology(source,src,dst):
         # Context of the source preposition resolves direction, not the
         # bare root. Avoid supplying a fabricated sentence.
         for m in re.finditer(r'\b((?:ni|u|a|tu|m|wa)(?:li|na|ta|me|ka)azima)\b[^.!?;]{1,90}\bkutoka\s+kwa\b',source,re.I):
-            terms.append((m[1].casefold(),'borrow'))
-        for m in re.finditer(r'\b(?:ni|u|a|tu|m|wa)(?:li|na|ta|me|ka)(?:u|ki|vi|m|wa|i|zi|li|ya|ku|pa)?rudisha\b',source,re.I):
-            terms.append((m[0].casefold(),'return something / give back'))
+            verb=m[1].casefold()
+            terms.append((verb,'borrowed' if re.fullmatch(r'(?:ni|u|a|tu|m|wa)liazima',verb) else 'borrow'))
+        # Inflected return forms encode tense and object concord. A literal
+        # gloss "something" invites the decoder to replace a known object.
+        for m in re.finditer(r'\b(?:ni|u|a|tu|m|wa)(li|na|ta|me|ka)(u|ki|vi|m|wa|i|zi|li|ya|ku|pa)?rudisha\b',source,re.I):
+            tense,object_code=m.groups()
+            verb='returned' if tense.lower()=='li' else 'will return' if tense.lower()=='ta' else 'return'
+            obj=' it' if object_code and object_code.lower() in {'i','ki'} else ' them' if object_code and object_code.lower() in {'vi','zi'} else ''
+            terms.append((m[0].casefold(),verb+obj))
+        if re.search(r'\bkesho\s+yake\b',source,re.I):
+            terms.append(('kesho yake','the next day'))
         for word,gloss in (('mwavuli','umbrella'),('miavuli','umbrellas')):
             if re.search(r'\b'+word+r'\b',source,re.I):terms.append((word,gloss))
         # University of Kansas Kiswahili Lesson 14: concord changes the
@@ -468,6 +476,10 @@ def translate_local(base,pack,language,source,*,source_context=None):
     gender_normalization=None
     _set_stage("model_load")
     import torch
+    # The retry is isolated in a new private subprocess, not a system-wide
+    # setting. Preserve model precision and existing resource limits.
+    if os.environ.get('COBBLE_NEURAL_CPU_FALLBACK')=='1':
+        torch.backends.mkldnn.enabled=False
     with torch.inference_mode():
         if pack=='hymt3':
             from transformers import AutoTokenizer,AutoModelForCausalLM
@@ -528,6 +540,10 @@ def translate_local(base,pack,language,source,*,source_context=None):
 def checked(pack,row,language,source,*,source_context=None):
     base=install_receipt(pack,False);base.pop('downloaded')
     required=set(base)|{'draft','roundtrip','source_sha256','source_language','source_language_candidates','target_language','backend','human_reviewed'}
+    if isinstance(row,dict) and 'cpu_dispatch_fallback' in row:
+        required.add('cpu_dispatch_fallback')
+        if pack!='hymt3' or row['cpu_dispatch_fallback']!='windows-illegal-instruction-default-kernel':
+            raise ValueError('Invalid native CPU fallback receipt')
     if isinstance(row,dict) and 'normalized_source_sha256' in row:
         from deepthort_local.translation_calendar_evidence import normalized_source_identity
         required.add('normalized_source_sha256')
@@ -594,17 +610,38 @@ def _call(pack,operation,language,source,cancelled,*,source_context=None):
     with runtime_read_guard(ROOT):
         packet=json.dumps(dict(language=language,source=source,**({'source_context':source_context} if source_context is not None else {})),ensure_ascii=True)
         env=dict(os.environ,HF_HUB_OFFLINE='1',TRANSFORMERS_OFFLINE='1',HF_HUB_DISABLE_TELEMETRY='1',DO_NOT_TRACK='1',HF_HUB_DISABLE_IMPLICIT_TOKEN='1')
-        with subprocess.Popen([str(runtime_path(ROOT)),'-I',str(Path(__file__).resolve()),pack,operation],cwd=ROOT,env=env,stdin=subprocess.PIPE,stdout=subprocess.PIPE,stderr=subprocess.PIPE,text=True) as p:
-            try:
-                while True:
-                    if cancelled():raise InterruptedError('Local translation cancelled')
-                    try:output,stderr=p.communicate(packet,timeout=.5);break
-                    except subprocess.TimeoutExpired:packet=None
-                if p.returncode:raise ValueError(_safe_failure(stderr,p.returncode))
-            finally:
-                if p.poll() is None:p.kill();p.communicate()
-    if len(output)>50000:raise ValueError('Oversized local translation receipt')
-    return json.loads(output)
+        # Windows STATUS_ILLEGAL_INSTRUCTION may indicate unsupported
+        # optimized CPU kernels. Retry once on the same pinned model with
+        # baseline ATen dispatch and oneDNN disabled in a fresh child.
+        # Do not retry arbitrary failures or bypass cancellation/caps.
+        env.pop('COBBLE_NEURAL_CPU_FALLBACK',None)
+        for attempt in range(2):
+            if cancelled():raise InterruptedError('Local translation cancelled')
+            child_env=dict(env)
+            if attempt:
+                child_env.update(ATEN_CPU_CAPABILITY='default',COBBLE_NEURAL_CPU_FALLBACK='1')
+            with subprocess.Popen([str(runtime_path(ROOT)),'-I',str(Path(__file__).resolve()),pack,operation],cwd=ROOT,env=child_env,stdin=subprocess.PIPE,stdout=subprocess.PIPE,stderr=subprocess.PIPE,text=True) as p:
+                try:
+                    input_packet=packet
+                    while True:
+                        if cancelled():raise InterruptedError('Local translation cancelled')
+                        try:output,stderr=p.communicate(input_packet,timeout=.5);break
+                        except subprocess.TimeoutExpired:input_packet=None
+                    if p.returncode:
+                        if (not attempt and pack=='hymt3' and operation=='--translate'
+                                and (int(p.returncode)&0xffffffff)==0xC000001D
+                                and sys.platform=='win32'):
+                            continue
+                        raise ValueError(_safe_failure(stderr,p.returncode))
+                finally:
+                    if p.poll() is None:p.kill();p.communicate()
+            if len(output)>50000:raise ValueError('Oversized local translation receipt')
+            result=json.loads(output)
+            if attempt:
+                if not isinstance(result,dict):raise ValueError('Invalid native CPU fallback result')
+                result['cpu_dispatch_fallback']='windows-illegal-instruction-default-kernel'
+            return result
+    raise ValueError('Native CPU fallback did not complete')
 def available_for_app(pack,language,source,cancelled=lambda:False,*,source_context=None):
     if not target(pack,language) or not (root_default()/pack).is_dir():return None
     try:

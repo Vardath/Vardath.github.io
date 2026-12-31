@@ -783,3 +783,24 @@ class SwahiliBareRoleReference(unittest.TestCase):
         self.assertEqual(edit(source,draft,'English',r,context='Nuru ni mwanamke.'),draft)
         self.assertEqual(edit(source,draft.replace('teacher','doctor'),'English',r),draft.replace('teacher','doctor'))
         self.assertEqual(edit(source.replace('mwalimu.','mwalimu wake.'),draft,'English',r),good.replace('a teacher','their teacher'))
+
+class SwahiliReturnConcordEvidence(unittest.TestCase):
+    def test_past_singular_object_and_relative_day(self):
+        r={'source_language':'sw'}
+        source='Kito alipokea kalamu. Aliirudisha kesho yake.'
+        good='Kito received a pen. They returned it the next day.'
+        self.assertFalse(lexical_conflicts(source,good,'English',r))
+        for bad in (good.replace('returned it','returned something'),
+                    good.replace('returned it','returned'),
+                    good.replace('returned it','will return it'),
+                    good.replace('next day','tomorrow')):
+            self.assertTrue(lexical_conflicts(source,bad,'English',r),bad)
+        self.assertFalse(lexical_conflicts('Atakirudisha kesho.','They will return it tomorrow.','English',r))
+
+    def test_yake_human_role_possessive(self):
+        from deepthort_local.translation_lexical_evidence import source_licensed_gender_postedit as edit
+        r={'source_language':'sw'}
+        source='Tunu alipokea kalamu kutoka kwa rafiki yake. Aliirudisha asubuhi.'
+        draft='Tunu received a pen from her friend. She returned it in the morning.'
+        self.assertEqual(edit(source,draft,'English',r),
+                         'Tunu received a pen from their friend. They returned it in the morning.')
