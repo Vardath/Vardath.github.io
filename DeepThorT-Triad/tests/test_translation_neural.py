@@ -485,3 +485,29 @@ class NeuralCpuDispatchFallback(unittest.TestCase):
             with self.assertRaisesRegex(ValueError,'exit 1'):
                 n._call('hymt3','--translate','English','synthetic',lambda:False)
             self.assertEqual(popen.call_count,1)
+
+class ParticipantAndAmbiguousReferenceTests(unittest.TestCase):
+    def test_ambiguous_context_is_only_attested_possible_root(self):
+        root=('possible-repeated-root','hugas','wash','Wolff','1972','public domain')
+        others=(('lexical','noun','gloss','source','rev','lic'),('parallel','a','b','source','rev','lic'))
+        with patch.object(n,'contextual_reference_candidates',return_value=(*others,root)):
+            rows=n.initial_contextual_candidates('Gihugas ni Lira ang plato, apan wala niya hugasa ang tasa.','ceb','en',('ceb','hil'))
+            self.assertEqual(rows,(('possible-Cebuano-repeated-root',*root[1:]),))
+            self.assertEqual(n.initial_contextual_candidates('x','ceb','en',('ceb','hil','tl')),())
+            self.assertEqual(n.initial_contextual_candidates('x','ceb','en',('ceb',)),(others[0],root))
+
+    def test_native_retry_cannot_erase_preserved_name(self):
+        import types,sys
+        from contextlib import nullcontext
+        source='Neema alipokea barua. Kisha anaisoma.'
+        initial='Neema received a letter. Then she reads it.'
+        bad='The grace received a letter. Then it reads it.'
+        fake_torch=types.SimpleNamespace(inference_mode=nullcontext,bfloat16=object())
+        model=Mock();model.eval.return_value=model
+        transformers=types.SimpleNamespace(AutoTokenizer=Mock(),AutoModelForCausalLM=Mock())
+        transformers.AutoModelForCausalLM.from_pretrained.return_value=model
+        with patch.dict(sys.modules,{'torch':fake_torch,'transformers':transformers}),patch.object(n,'available',return_value='sw'),patch.object(n,'verify',return_value='local'),patch.object(n,'_runtime'),patch.object(n.broad,'contextual_source_evidence',return_value=(('sw',),None)),patch.object(n,'contextual_reference_candidates',return_value=()),patch.object(n,'_infer_hymt',side_effect=[initial,bad,source]) as infer:
+            receipt=n.translate_local('.', 'hymt3','English',source)
+            self.assertEqual(receipt['draft'],initial)
+            self.assertNotIn('source_evidence_retry',receipt)
+            self.assertEqual(infer.call_count,3)

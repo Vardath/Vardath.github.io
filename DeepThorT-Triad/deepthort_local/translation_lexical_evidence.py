@@ -28,10 +28,14 @@ def _visayan_pronoun_code(receipt):
 _VISAYAN_GENDER=r'\b(?:lalaki|babaye|babayi|babáye|laláki|amahan|inahan|tatay|nanay|bana|asawa|kuya|ate|manong|manang|amay|iloy|tiyo|tiya|lolo|lola)\b'
 def _shared_visayan_neutrality(source,target,context):
     if re.search(r'[“”«»"`]|\b(?:pulong|kahulogan|hubad)\b',source,re.I):return []
-    if re.search(_VISAYAN_GENDER,' '.join((context or '',source)),re.I):return []
-    if re.search(r'\b(?:siya|niya)\b',source,re.I) and re.search(r'\b(?:he|she|him|her|his|hers|himself|herself)\b',target,re.I):
-        return ['Shared Cebuano/Hiligaynon third-person pronouns do not establish natural sex; retain neutral reference.']
-    return []
+    issues=[]
+    for name in re.findall(r'(?<!\w)(?:ni|si)\s+([A-Z][^\W\d_]+)\b',source):
+        if not re.search(r'(?<!\w)'+re.escape(name)+r'(?!\w)',target,re.I):
+            issues.append(f'Shared Cebuano/Hiligaynon personal-name marker identifies {name!r}; preserve the participant.')
+    if not re.search(_VISAYAN_GENDER,' '.join((context or '',source)),re.I):
+        if re.search(r'\b(?:siya|niya)\b',source,re.I) and re.search(r'\b(?:he|she|him|her|his|hers|himself|herself)\b',target,re.I):
+            issues.append('Shared Cebuano/Hiligaynon third-person pronouns do not establish natural sex; retain neutral reference.')
+    return issues
 
 # Reta Vortaro prunti: the bare root can express lending or borrowing.
 # The destination/source argument differentiates the senses, not the root.
@@ -182,6 +186,26 @@ def malagasy_metalinguistic(source):
     if re.search(r'[“”«»"`]|\b(?:dika|dikany)\b',source,re.I):return True
     remaining=re.sub(r"\bteny\s+(?=(?:an|am)-|amin['’])",' ',source,flags=re.I)
     return bool(re.search(r'\bteny\b',remaining,re.I))
+
+
+def retry_retains_source_participants(source,initial,revised,receipt,*,context=None):
+    """A smaller discrepancy list cannot justify discarding a source actor.
+
+    For a possible sentence-initial name, require that the first draft
+    actually preserved the spelling; this is a retry safeguard, not a
+    universal claim that capitalized common nouns are names.
+    """
+    code=_source_code(receipt)
+    if re.search(r'[“”«»"`]',source):return True
+    if code=='sw' and _swahili_named_continuation(source,context):
+        names=re.findall(r'(?<!\w)([A-Z][^\W\d_]+)\s+a(?:li|na|ta|me|ka)\w+\b',source)
+    elif _visayan_pronoun_code(receipt):
+        names=re.findall(r'(?<!\w)(?:ni|si)\s+([A-Z][^\W\d_]+)\b',source)
+    else:return True
+    for name in names:
+        pattern=r'(?<!\w)'+re.escape(name)+r'(?!\w)'
+        if re.search(pattern,initial,re.I) and not re.search(pattern,revised,re.I):return False
+    return True
 
 
 def lexical_conflicts(source,target,language,receipt,*,context=None):
@@ -892,8 +916,8 @@ def source_licensed_gender_postedit(source,draft,language,receipt,*,context=None
     forms, quoted text, more complex clauses and explicit sex untouched.
     """
     code=_source_code(receipt)
-    if code!='ceb' and _visayan_pronoun_code(receipt):
-        return neutral_subject_pronoun(source,draft,language,receipt,context=context)
+    shared_visayan=code!='ceb' and _visayan_pronoun_code(receipt)
+    if shared_visayan:code='ceb'
     if code not in {'ceb','mg','sw'} or language.casefold()!='english':return draft
     if re.search(r'[“”«»"`]',source+' '+(context or '')+' '+draft):return draft
     old=neutral_subject_pronoun(source,draft,language,receipt,context=context)
@@ -918,6 +942,7 @@ def source_licensed_gender_postedit(source,draft,language,receipt,*,context=None
                 candidate=parts[0]+parts[1]+re.sub(r'^(?i:he|she) ', 'they ',parts[2],count=1)
                 after=lexical_conflicts(source,candidate,language,receipt,context=context)
                 if not any(gender(h) for h in after) and not any(h not in issues for h in after):return candidate
+    if shared_visayan:return old
     src_units=re.split(r'[.!?]\s+',source.strip(),maxsplit=1)
     dst_units=re.split(r'([.!?]\s+)',draft.strip(),maxsplit=1)
     if len(src_units)!=2 or len(dst_units)!=3:return draft
@@ -964,7 +989,7 @@ def source_licensed_gender_postedit(source,draft,language,receipt,*,context=None
     if re.search(r'\b(?:he|she|him|her|his|hers|himself|herself)\b',opening,re.I):return draft
     # Invariant past tense forms and modals preserve agreement. Avoid the
     # ambiguous present/auxiliary cases; no choice of gender from names.
-    verbs=r'(?:will|would|did|could|can|should|might|must|may|had|left|carried|brought|took|gave|found|bought|returned|went|came|put|placed|ate|read|wrote|sent|kept|saved|sold|paid|saw|heard|waited|opened|closed|washed|cleaned|made|told|said)'
+    verbs=r'(?:will|would|did|could|can|should|might|must|may|had|left|carried|brought|took|gave|found|bought|returned|went|came|put|placed|ate|read|wrote|sent|kept|saved|sold|paid|saw|heard|waited|opened|closed|washed|cleaned|made|told|said|turned|switched|extinguished|pulled|pushed|lifted|dropped|moved|stopped|started|fixed|repaired|broke|cut|picked|packed|unpacked|finished|began|changed|checked|looked|walked|ran|drove|sat|stood)'
     time_prefix=''
     if code=='sw':
         # A matched explicit temporal adjunct can precede the neutral

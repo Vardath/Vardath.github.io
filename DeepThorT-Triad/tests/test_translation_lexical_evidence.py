@@ -955,3 +955,26 @@ class RepeatedActionAndNeutralConcordEvidence(unittest.TestCase):
         source='Amani alinunua kalamu. Baadaye Mosi aliiuza.'
         draft='Amani bought a pen. Later Mosi sold it.'
         self.assertEqual(source_licensed_comparison_postedit(source,draft,'English',receipt),draft)
+
+class ParticipantRetentionAndSharedContrast(unittest.TestCase):
+    def test_swahili_neutral_past_action_and_name_retention(self):
+        from deepthort_local.translation_lexical_evidence import source_licensed_gender_postedit as edit,retry_retains_source_participants as retains
+        r={'source_language':'sw'}
+        src='Neema alipokea zawadi. Kisha aliisogeza.'
+        raw='Neema received a gift. Then she moved it.'
+        self.assertEqual(edit(src,raw,'English',r),'Neema received a gift. Then they moved it.')
+        self.assertFalse(retains(src,raw,'The grace received a gift. Then it moved it.',r))
+        self.assertTrue(retains(src,raw,'Neema received a gift. Then they moved it.',r))
+        self.assertEqual(edit(src,raw,'English',r,context='Neema ni mwanamke.'),raw)
+        self.assertEqual(edit(src,raw.replace('moved','moves'),'English',r),raw.replace('moved','moves'))
+
+    def test_shared_visayan_named_negative_contrast(self):
+        from deepthort_local.translation_lexical_evidence import source_licensed_gender_postedit as edit
+        r={'source_language':'ceb','source_language_candidates':['ceb','hil']}
+        src='Gihugas ni Lira ang plato, apan wala niya hugasa ang tasa.'
+        raw='Lira washed the plate, but she did not wash the cup.'
+        good='Lira washed the plate, but they did not wash the cup.'
+        self.assertEqual(edit(src,raw,'English',r),good)
+        self.assertTrue(any('preserve the participant' in h for h in lexical_conflicts(src,raw.replace('Lira','The person'),'English',r)))
+        uncertain={'source_language':'ceb','source_language_candidates':['ceb','hil','tl']}
+        self.assertEqual(edit(src,raw,'English',uncertain),raw)
