@@ -786,6 +786,14 @@
       {
         "pattern": "\\b(?:(?:leo|jana|kesho|asubuhi|jioni|mchana)\\s*,?\\s+)?a(?:li|na|ta|me|ka)(?:ki|vi|li|i|zi|ya|u)?(?:peleka|leta|funga|fungua|rudisha)\\b",
         "cue": "UGA Kiswahili grammar: third-person human subject a- is gender-neutral. A preceding daypart or relative-date adjunct does not change the subject. Preserve the established participant, object and tense; use neutral English when sex is unspecified."
+      },
+      {
+        "pattern": "\\b(?:kwa\\s+sababu\\s+ya|kutokana\\s+na)\\b",
+        "cue": "Swahili sababu ya expresses a cause or reason, not the actor. Preserve the explicit subject of the finite verb separately from the reason, and compare subject retention when dedicated translators disagree. Sentence-initial capitalization alone cannot establish a name."
+      },
+      {
+        "pattern": "\\b(?:baadaye|kisha)\\b",
+        "cue": "Swahili baadaye means later; kisha signals subsequent action. Retain the established agent, time sequence, tense and object; third-person a- does not encode natural sex. Source: TUKI and UGA Kiswahili grammar."
       }
     ],
     "ka": [
@@ -970,6 +978,10 @@
       {
         "pattern": "\\b(?:usa|duha|tulo|upat|lima|unom|pito|walo|siyam|napulo)\\s+ka\\s+hab[ou]l\\b",
         "cue": "Cebuano counted habol/habul means blanket or bedding covering, not a bag. Preserve the noun and its quantity together; do not conflate the weaving verb with this noun. Sources: University of Hawaii Press Cebuano for Beginners glossary; Wolff habul."
+      },
+      {
+        "pattern": "\\b(?:apan|pero)\\s+[^.!?]{0,90}\\b(?:niya|siya)\\b",
+        "cue": "Cebuano apan/pero introduces a contrast, and niya/siya is gender-neutral. Preserve the same marked actor where source syntax and context establish it, including in negative clauses; do not guess sex or change polarity. Source: Wolff (1972)."
       }
     ]
   },
@@ -1256,7 +1268,8 @@
       "Resolve neutral third-person possessive concord wake or yake from the source noun class rather than guessing sex. A specific object marker in a finite transitive return verb is not something unspecified; preserve its referent, past/future tense and relative date. Compare aligned clauses independently; never resolve disagreement by general-model vote.",
       "Explicit Swahili morning/evening adjuncts belong in their corresponding English sentence, even if another sentence contains a time. A bare daypart before a named actor and finite verb is a temporal adjunct. Preserve it without inventing a clock, date, or actor; compare aligned sentences, not whole-passage keyword coverage.",
       "For transitive finite verb chains, preserve tense, object concord and direction in each aligned clause. Simple past should not invent an earlier event; preserve locative nouns even when the model proposes a different destination.",
-      "Check opening and closing as distinct finite actions even without object concord because the noun can be explicit. A relative date or daypart at the start of a continuation does not license a gender assumption; use the source-neutral subject while preserving action, object and time. When a model reverses an action, compare the alternative rather than preferring model rank."
+      "Check opening and closing as distinct finite actions even without object concord because the noun can be explicit. A relative date or daypart at the start of a continuation does not license a gender assumption; use the source-neutral subject while preserving action, object and time. When a model reverses an action, compare the alternative rather than preferring model rank.",
+      "Keep the actor distinct from a causal adjunct. Compare the original source clause for an omitted participant when specialists disagree; do not assume capitalization alone resolves a name. Render a single fluent clause rather than repeated auxiliaries or glossary alternatives."
     ],
     "target.georgian": [
       "Check weekdays individually and preserve corrections and negative contrasts. A different day of the week is not equivalent even if an independent reverse looks fluent. Reject malformed target output.",
@@ -1296,7 +1309,8 @@
       "Preserve the whole morning rather than guessing dawn; inspect actual source time modifiers.",
       "For a Cebuano/Hiligaynon ambiguous language identification, use only independently attested shared pronoun grammar; preserve source language uncertainty and avoid inferring sex from a name.",
       "When Cebuano contrasts an affirmative destination with dili sa, preserve the excluded destination as a negative alternative rather than adding a second affirmative location. Check polarity and the destination in the same clause; retain future or prospective action where marked.",
-      "Treat relative day and daypart as separate facts, and preserve specific numbered noun identity; compare independent specialists against source-bound grammar and dictionary rather than relying on the fluent draft."
+      "Treat relative day and daypart as separate facts, and preserve specific numbered noun identity; compare independent specialists against source-bound grammar and dictionary rather than relying on the fluent draft.",
+      "Dictionary alternatives are advisory senses, not literal translation text. Choose a contextually supported sense or mark genuine ambiguity separately; preserve one fluent rendering of each clause and do not invent gender."
     ],
     "modern.eo-english": [
       "Use the full Reta Vortaro senses and grammatical arguments to distinguish lending to from borrowing from; an English before-weekday deadline is stricter than by the weekday. If one specialist crashes, do not accept a contradicted fallback as accurate."

@@ -865,6 +865,22 @@ def source_licensed_gender_postedit(source,draft,language,receipt,*,context=None
     gender=lambda h: pronoun(h) or 'gender-neutral sibling' in h
     if not any(pronoun(i) for i in issues):return draft
     if old!=draft and not any(gender(i) for i in lexical_conflicts(source,old,language,receipt,context=context)):return old
+    # Clause-internal negative contrast: one named Cebuano actor followed
+    # by an overt neutral pronoun. Only repair the aligned subject of the
+    # negative clause with an invariant auxiliary; leave the raw receipt,
+    # verb, object, polarity and unrelated clauses unchanged.
+    if code=='ceb' and not re.search(_VISAYAN_GENDER,source+' '+(context or ''),re.I):
+        names=re.findall(r'(?<!\w)(?:ni|si)\s+([A-Z][^\W\d_]+)\b',source)
+        clauses=re.split(r'\b(?:apan|pero)\b',source.strip(),flags=re.I)
+        if len(names)==1 and len(clauses)==2 and not re.search(r'[.!?]\s+\S',source) and re.search(r'\b(?:niya|siya)\b',clauses[1],re.I):
+            parts=re.split(r'(,?\s+but\s+)',draft,flags=re.I)
+            if (len(parts)==3 and re.search(r'(?<!\w)'+re.escape(names[0])+r'\b',parts[0])
+                    and not re.search(r'[.!?]\s+\S',draft)
+                    and len(re.findall(r'\b(?:he|she|him|her|his|hers|himself|herself)\b',draft,re.I))==1
+                    and re.match(r'(?i:he|she) (?:did|will|would|could|can|should|might|must|may|had) not\b',parts[2])):
+                candidate=parts[0]+parts[1]+re.sub(r'^(?i:he|she) ', 'they ',parts[2],count=1)
+                after=lexical_conflicts(source,candidate,language,receipt,context=context)
+                if not any(gender(h) for h in after) and not any(h not in issues for h in after):return candidate
     src_units=re.split(r'[.!?]\s+',source.strip(),maxsplit=1)
     dst_units=re.split(r'([.!?]\s+)',draft.strip(),maxsplit=1)
     if len(src_units)!=2 or len(dst_units)!=3:return draft
@@ -889,7 +905,7 @@ def source_licensed_gender_postedit(source,draft,language,receipt,*,context=None
         # third-person concord; don't infer a referent from an ambiguous name.
         names=re.findall(r'(?<!\w)([A-Z][^\W\d_]+)\s+a(?:li|na|ta|me|ka)\w+\b',first)
         if len(names)!=1 or not re.search(r'(?<!\w)'+re.escape(names[0])+r'\b',opening):return draft
-        if not re.match(r'^\s*(?:(?:leo|jana|kesho|asubuhi|jioni|mchana)\s*,?\s+)?a(?:li|na|ta|me|ka)(?:vi|ki|li|i|zi|ya|u)?(?:rudisha|peleka|leta|funga|fungua)\b',second,re.I):return draft
+        if not re.match(r'^\s*(?:(?:leo|jana|kesho|asubuhi|jioni|mchana|baadaye|kisha)\s*,?\s+)?a(?:li|na|ta|me|ka)(?:vi|ki|li|i|zi|ya|u)?(?:rudisha|peleka|leta|funga|fungua)\b',second,re.I):return draft
         # An overt neutral class-1/2 possessive identifies the role
         # relative to the actor; a bare human-role noun after kutoka kwa
         # does not explicitly state possession. Don't gender the actor.
@@ -919,13 +935,17 @@ def source_licensed_gender_postedit(source,draft,language,receipt,*,context=None
         dayparts={'leo':r'Today','jana':r'Yesterday','kesho':r'Tomorrow',
                   'asubuhi':r'(?:In the morning|This morning)',
                   'jioni':r'(?:In the evening|This evening)',
-                  'mchana':r'(?:In the afternoon|At midday)'}
-        intro=re.match(r'^\s*(leo|jana|kesho|asubuhi|jioni|mchana)\b',second,re.I)
+                  'mchana':r'(?:In the afternoon|At midday)',
+                  'baadaye':r'(?:Later|Then|Afterwards?)','kisha':r'(?:Then|Next)'}
+        intro=re.match(r'^\s*(leo|jana|kesho|asubuhi|jioni|mchana|baadaye|kisha)\b',second,re.I)
         if intro:
             prefix=re.match(r'(?i:'+dayparts[intro[1].casefold()]+r')\s*,?\s+',tail)
             if prefix:
                 time_prefix=prefix[0]
     rest=tail[len(time_prefix):]
+    contract=re.match(r"(?i:he|she)['’]ll\s+",rest)
+    if contract:
+        rest=re.sub(r"^(?i:he|she)['’]ll\s+", 'he will ',rest,count=1)
     if not re.match(r'(?i:he|she) '+verbs+r'\b',rest):return draft
     if time_prefix:
         modified=time_prefix+re.sub(r'^(?i:he|she) ', 'they ',rest,count=1)

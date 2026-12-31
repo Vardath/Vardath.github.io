@@ -882,3 +882,26 @@ class SwahiliNeutralTemporalAction(unittest.TestCase):
         self.assertEqual(edit(src,raw,'English',sw),'Nuru received a gift. Tomorrow they will take it home.')
         self.assertEqual(edit(src,raw,'English',sw,context='Nuru ni mwanamke.'),raw)
         self.assertEqual(edit(src,raw.replace('Tomorrow','Yesterday'),'English',sw),raw.replace('Tomorrow','Yesterday'))
+
+class NeutralContrastAndTemporalContinuation(unittest.TestCase):
+    def test_cebuano_single_negative_contrast(self):
+        from deepthort_local.translation_lexical_evidence import source_licensed_gender_postedit as edit
+        r={'source_language':'ceb'}
+        src='Gidala ni Lino ang duha ka payong, apan wala niya dad-a ang bag.'
+        raw='Lino brought two umbrellas, but he did not bring the bag.'
+        good='Lino brought two umbrellas, but they did not bring the bag.'
+        self.assertEqual(edit(src,raw,'English',r),good)
+        self.assertEqual(edit(src,raw,'English',r,context='Lino usa ka lalaki.'),raw)
+        self.assertEqual(edit(src.replace('niya','ni Berto'),raw,'English',r),raw)
+        self.assertEqual(edit(src,raw.replace('but','and'),'English',r),raw.replace('but','and'))
+
+    def test_swahili_later_and_future_contraction(self):
+        from deepthort_local.translation_lexical_evidence import source_licensed_gender_postedit as edit
+        r={'source_language':'sw'}
+        src='Juma alifungua mlango. Baadaye alifunga mlango.'
+        raw='Juma opened the door. Then he closed the door.'
+        self.assertEqual(edit(src,raw,'English',r),'Juma opened the door. Then they closed the door.')
+        self.assertEqual(edit(src,raw,'English',r,context='Juma ni mwanamume.'),raw)
+        src='Juma alipokea barua. Kesho ataipeleka ofisini.'
+        raw="Juma received a letter. Tomorrow she'll take it to the office."
+        self.assertEqual(edit(src,raw,'English',r),'Juma received a letter. Tomorrow they will take it to the office.')

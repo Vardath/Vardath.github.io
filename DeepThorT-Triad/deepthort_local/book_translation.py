@@ -1480,6 +1480,47 @@ def _specialist_only_review(client,session,language,source,primary,cancelled,*,s
             except InterruptedError:raise
             except (ImportError,OSError,ValueError,RuntimeError,TypeError,KeyError,AttributeError,MemoryError):continue
             if isinstance(r,dict) and r.get('pair')==pair:yield r
+    participant_disagreement=False
+    def compare_participant_anchors():
+        nonlocal participant_disagreement
+        # Capitalization at sentence start is not proof of a proper name.
+        # But when independent source-language specialists disagree about
+        # retaining a possible overt subject, do not silently prefer the
+        # candidate that loses that participant. Record negative evidence;
+        # the retained-name reading still needs semantic confirmation.
+        if language.casefold()!='english' or re.search(r'[“”«»"`]',source):return
+        first=re.split(r'[.!?]+\s*',source.strip(),maxsplit=1)[0]
+        match=re.match(r'^([A-Z][^\W\d_]+)\s+a(?:li|na|ta|me|ka)\w+\b',first)
+        if not match or not re.search(r'\b(?:kwa\s+sababu\s+ya|kutokana\s+na)\b',first,re.I):return
+        token=match[1]
+        entries=[e for e in clean+flagged if e[0].get('source_language')=='sw']
+        def retained(e):
+            target_first=re.split(r'[.!?]+\s*',e[1].strip(),maxsplit=1)[0]
+            return bool(re.search(r'(?<!\w)'+re.escape(token)+r'(?!\w)',target_first))
+        # Only an independent draft that preserves the overt subject and
+        # expresses a distinct causal noun phrase supports this constraint.
+        # Ordinary sentence-initial common nouns (including a capitalized
+        # translation alternative) must not be preferentially copied.
+        causal=[]
+        for e in entries:
+            if not retained(e):continue
+            first_target=re.split(r'[.!?]+\s*',e[1].strip(),maxsplit=1)[0]
+            reason=re.search(r'\b(?:because of|due to|owing to)\s+((?:(?:the|a|an)\s+)?[^\W\d_]+(?:\s+[^\W\d_]+){0,2})\s*$',first_target,re.I)
+            if reason:
+                causal.append(re.sub(r'^(?:the|a|an)\s+','',reason[1],flags=re.I))
+        if not causal:return
+        issue=f'Swahili overt possible participant {token!r} before finite third-person verb is retained by another specialist; loss or reinterpretation requires source confirmation.'
+        for e in list(entries):
+            if retained(e):continue
+            # Only flag the concrete causal-role disagreement (the cause
+            # has become the acting subject), not every translated noun.
+            if not any(re.match(r'^(?:(?:the|a|an)\s+)?'+re.escape(c)+r'\b',e[1],re.I) for c in causal):continue
+            participant_disagreement=True
+            if issue not in e[2]:e[2].append(issue)
+            if e in clean:
+                clean.remove(e)
+                flagged.append(e)
+
     def exact_reverse(entry):
         reverse=entry[0].get('roundtrip')
         return entry[1]==entry[0].get('draft','').strip() and isinstance(reverse,str) and normalize(reverse)==normalize(source)
@@ -1495,6 +1536,7 @@ def _specialist_only_review(client,session,language,source,primary,cancelled,*,s
     agree=None
     for receipt in supported_pair():
         inspect(receipt)
+        compare_participant_anchors()
         agree=agreement()
         if agree:break
     _check(cancelled)
@@ -1512,8 +1554,12 @@ def _specialist_only_review(client,session,language,source,primary,cancelled,*,s
     all_notes=' | '.join(receipt_note(e) for e in clean+flagged)
     prefix='Dedicated translator-only comparison; no receptionist or general-model linguistic review. Not human-verified. '
     if agree:
+        if participant_disagreement:
+            return 'uncertain',agree[0][1],prefix+'Specialists agree on retaining a possible source participant but its identity remains uncertain. '+all_notes
         return 'draft',agree[0][1],prefix+'Two distinct specialist candidates corroborated by exact output or exact source reverse diagnostics. '+all_notes
     if len(clean)==1:
+        if participant_disagreement:
+            return 'uncertain',clean[0][1],prefix+'Possible source participant retained; capitalization and specialist disagreement require source confirmation. '+all_notes
         candidates=clean[0][0].get('source_language_candidates') or []
         if len(candidates)>1:
             return 'uncertain',clean[0][1],prefix+'Source language remains ambiguous among '+', '.join(candidates)+'; specialist draft retained pending source confirmation. '+all_notes

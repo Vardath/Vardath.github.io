@@ -143,6 +143,26 @@ class SpecialistOnlyReview(unittest.TestCase):
         self.assertEqual(q['draft'],raw)
         self.assertEqual(q['aligned_units'][1]['draft'],'She gave it to Miro.')
 
+
+    def test_possible_swahili_participant_disagreement_stays_uncertain(self):
+        source='Zawadi alifungua mlango kwa sababu ya joto.'
+        good='Zawadi opened the door because of the heat.'
+        bad='The heat opened the door.'
+        p=dict(pair='hymt3',model_sha256='a'*64,source_sha256=hashlib.sha256(source.encode()).hexdigest(),
+               source_language='sw',draft=bad)
+        q=dict(p,pair='multilingual',model_sha256='b'*64,draft=good)
+        with patch.object(b,'_neural_receipt',return_value=None),patch.object(b,'_multilingual_receipt',side_effect=lambda *a,**kw:None if kw.get('indic') else q):
+            result=b._specialist_only_review(Mock(),'s','English',source,p,lambda:False)
+        self.assertEqual(result[:2],('uncertain',good))
+        self.assertIn('possible participant',result[2])
+        # No invented proper name when both specialists translate a common noun.
+        source='Mtoto alifungua mlango.'
+        p.update(source_sha256=hashlib.sha256(source.encode()).hexdigest(),draft='The child opened the door.')
+        q.update(source_sha256=p['source_sha256'],draft=p['draft'])
+        with patch.object(b,'_neural_receipt',return_value=None),patch.object(b,'_multilingual_receipt',side_effect=lambda *a,**kw:None if kw.get('indic') else q):
+            result=b._specialist_only_review(Mock(),'s','English',source,p,lambda:False)
+        self.assertEqual(result[:2],('draft',p['draft']))
+
     def test_cancellation_propagates(self):
         p=self.receipt('hymt3','a',self.valid,self.source)
         with self.assertRaises(InterruptedError):self.compare(p,{},lambda:True)
