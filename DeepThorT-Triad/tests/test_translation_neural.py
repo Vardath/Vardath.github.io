@@ -526,3 +526,11 @@ class CebuanoReadingTerminology(unittest.TestCase):
         from deepthort_local.translation_neural import specialist_terminology
         self.assertIn(('gibasa','read'),specialist_terminology('Gibasa ni Lina ang mantalaan.','ceb','en'))
         self.assertNotIn(('gibasa','read'),specialist_terminology('Gibasa ni Lina ang sinina.','ceb','en'))
+
+class SwahiliPhysicalTerms(unittest.TestCase):
+    def test_literal_source_terms(self):
+        terms=dict(n.specialist_terminology('Tulipika wali jana. Tulinunua ndizi na makapu.','sw','en'))
+        self.assertEqual(terms['tulipika'],'cook / prepare food')
+        self.assertEqual(terms['ndizi'],'banana / plantain')
+        self.assertEqual(terms['makapu'],'baskets')
+        self.assertNotIn('alipika',dict(n.specialist_terminology('Alipika majungu.','sw','en')))

@@ -224,6 +224,30 @@ def swahili_fruit_phrases(source):
         result.append((m[0].casefold(),count,gloss))
     return tuple(dict.fromkeys(result))
 
+def swahili_physical_terms(source):
+    """Contextual lexical anchors (TUKI: kikapu, kapu, ndizi, pika, beba).
+
+    Only ordinary physical actions and explicitly named food/containers.
+    A quoted expression or idiomatic cooking without food is not anchored.
+    The glossary is evidence, not a complete target sentence.
+    """
+    if re.search(r'[“”«»"`]|\b(?:neno|maneno|nukuu|maana|tafsiri|majungu)\b',source,re.I):return ()
+    result=[]
+    finite=r'\b(?:ni|u|a|tu|m|wa)(?:li|na|ta|me|ka)'
+    physical=r'(?:beba|nunua|uza|leta|peleka|weka|chukua|pika|kula|la|vun[a-z]*)'
+    for noun,gloss,pattern in (
+        ('kikapu','basket',r'baskets?'),('vikapu','baskets',r'baskets'),
+        ('kapu','basket',r'baskets?'),('makapu','baskets',r'baskets'),
+        ('ndizi','banana / plantain',r'(?:bananas?|plantains?)'),
+    ):
+        if re.search(finite+physical+r'\b[^.!?;]{0,64}\b'+noun+r'\b',source,re.I):
+            result.append((noun,gloss,pattern))
+    # Literal cooking of named food: do not apply to metaphorical pika.
+    for m in re.finditer(finite+r'pika\b[^.!?;]{0,36}\b(?:ndizi|wali|mchele|ugali|nyama|samaki|viazi|maharagwe|chakula)\b',source,re.I):
+        verb=m[0].split()[0].casefold()
+        result.append((verb,'cook / prepare food',r'(?:cook(?:s|ed|ing)?|boil(?:s|ed|ing)?|fry|fried|frying|bak(?:e|es|ed|ing)|roast(?:s|ed|ing)?|prepar(?:e|es|ed|ing))'))
+    return tuple(dict.fromkeys(result))
+
 def swahili_utterance_conflicts(source,target):
     hits=[]
     def find(pattern,text):return re.search(pattern,text,re.I)
@@ -244,6 +268,15 @@ def swahili_utterance_conflicts(source,target):
         noun_counts={n for _,n,g in phrases if g.removesuffix("s")==noun}
         if observed and not noun_counts.issubset(observed):
             hits.append(f'Swahili counted object {phrase!r} requires quantity {count}; check the noun-number alignment.')
+    # Check named physical objects and actions in the aligned clause,
+    # not just a nearby location or an unrelated sentence.
+    ss=re.split(r'[.!?]+\s*',source.strip().rstrip('.!?'))
+    tt=re.split(r'[.!?]+\s*',target.strip().rstrip('.!?'))
+    units=list(zip(ss,tt)) if len(ss)==len(tt) else [(source,target)]
+    for a,b in units:
+        for form,gloss,pattern in swahili_physical_terms(a):
+            if not find(r'\b'+pattern+r'\b',b):
+                hits.append(f'Swahili source {form!r} has physical sense {gloss!r}; the aligned draft lost this object or action.')
     # Compare the source and target of each native aligned sentence, not
     # merely the presence of one correct plural somewhere in a paragraph.
     # An established plural may be rendered with a plural noun or pronoun;

@@ -1046,3 +1046,19 @@ class CebuanoReadingEvidence(unittest.TestCase):
         self.assertTrue(any('reading' in x for x in lexical_conflicts(src,'Lina wrote the newspaper, but they did not read the page.','English',r)))
         self.assertTrue(any('negation' in x for x in lexical_conflicts(src,'Lina read the newspaper, but they read the page.','English',r)))
         self.assertFalse(lexical_conflicts('Gibasa ni Lina ang sinina.','Lina wet the clothes.','English',r))
+
+class SwahiliPhysicalObjectAndAction(unittest.TestCase):
+    def test_baskets_are_not_location_or_other_objects(self):
+        receipt={'source_language':'sw'}
+        source='Juma alinunua vikapu viwili. Kisha aliviweka jikoni.'
+        self.assertTrue(any('physical sense' in x for x in lexical_conflicts(source,'Juma bought two tables. Then they put them in the kitchen.','English',receipt)))
+        self.assertFalse(lexical_conflicts(source,'Juma bought two baskets. Then they put them in the kitchen.','English',receipt))
+
+    def test_literal_cooking_and_ambiguous_uses(self):
+        receipt={'source_language':'sw'}
+        source='Tulipika wali jana.'
+        self.assertTrue(any('physical sense' in x for x in lexical_conflicts(source,'We gathered rice yesterday.','English',receipt)))
+        self.assertFalse(lexical_conflicts(source,'We cooked rice yesterday.','English',receipt))
+        self.assertFalse(any('physical sense' in x for x in lexical_conflicts('Alipika majungu.','They plotted.','English',receipt)))
+        self.assertTrue(any('physical sense' in x for x in lexical_conflicts('Tulinunua ndizi.','We bought strawberries.','English',receipt)))
+        self.assertFalse(lexical_conflicts('Tulinunua ndizi.','We bought plantains.','English',receipt))

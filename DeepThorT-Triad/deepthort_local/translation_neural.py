@@ -252,6 +252,8 @@ def specialist_terminology(source,src,dst):
                          ('jikoni','kitchen'),
                          ('shuleni','school'),('sokoni','market / marketplace'))
                      if re.search(r'\b'+word+r'\b',source,re.I)]
+        from deepthort_local.translation_lexical_evidence import swahili_physical_terms
+        terms.extend((form,gloss) for form,gloss,_ in swahili_physical_terms(source))
         for word,gloss in (('jioni','evening / dusk'),('asubuhi','morning'),('adhuhuri','noon / midday'),('alfajiri','dawn')):
             if re.search(r'\b'+word+r'\b',source,re.I) and not re.search(r'\bjana\s+'+word+r'\b',source,re.I):
                 terms.append((word,gloss))
