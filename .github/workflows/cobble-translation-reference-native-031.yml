@@ -1,0 +1,143 @@
+name: Cobble native offline reference translation 2434-2436 (fresh diagnostic holdouts)
+on:
+  workflow_dispatch:
+  push:
+    branches: [cobble-fresh-windows]
+    paths: [.github/workflows/cobble-translation-reference-native-031.yml, .github/ci/translation-reference-native-031/**]
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: cobble-reference-native-031
+  cancel-in-progress: false
+env:
+  COBBLE_CI_FAST_MODEL_IO: '1'
+  COBBLE_CI_MODEL_CACHE: '1'
+  COBBLE_BASELINE_SHA: b9802d7417a0a25ff68b607f0220909b6247737d
+  COBBLE_BASELINE_TREE: 0bba9472215aeb915b7efbe9fa296b22b77c59dc
+jobs:
+  native-fresh:
+    strategy:
+      fail-fast: false
+      max-parallel: 3
+      matrix:
+        include:
+        - {label: fresh-cebuano-031, first: 1, last: 1, code: 'ceb'}
+        - {label: fresh-swahili-031, first: 2, last: 2, code: 'sw'}
+        - {label: fresh-malagasy-031, first: 3, last: 3, code: 'mg'}
+    runs-on: windows-2022
+    timeout-minutes: 350
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+    - uses: actions/checkout@v4
+      with:
+        ref: ${{ github.sha }}
+        persist-credentials: false
+        sparse-checkout: .github/ci/translation-reference-native-031
+      env:
+        GIT_CONFIG_COUNT: '1'
+        GIT_CONFIG_KEY_0: core.autocrlf
+        GIT_CONFIG_VALUE_0: 'false'
+    - uses: actions/download-artifact@v4
+      with:
+        name: Cobble-original-test-only-exact-setup-handoff
+        path: ${{ runner.temp }}/cobble-original-setup-files
+        run-id: '52900576679'
+        github-token: ${{ github.token }}
+    - name: Verify exact setup, install and stage fresh acceptance
+      run: |
+        $ErrorActionPreference='Stop'
+        $out=Join-Path $env:RUNNER_TEMP 'cobble-original-setup-files'
+        $setup=Join-Path $out 'Cobble-Setup.exe'
+        $build=Get-Content (Join-Path $out 'Build-receipt.json') -Raw | ConvertFrom-Json
+        if ($build.source_commit -ne $env:COBBLE_BASELINE_SHA -or $build.source_tree -ne $env:COBBLE_BASELINE_TREE -or $build.setup_sha256 -ne 'd651db4312ceed1c5264a4efe4fe1c66ec0301ef37ea1a5db1069e803a46f8eb' -or $build.setup_sha256 -ne (Get-FileHash $setup -Algorithm SHA256).Hash.ToLowerInvariant()) {throw 'Exact setup identity mismatch'}
+        $target=Join-Path $env:RUNNER_TEMP 'cobble neural acceptance'
+        if (Test-Path $target) {throw 'Expected empty runner'}
+        New-Item -ItemType Directory -Path $target | Out-Null
+        $install=Start-Process -FilePath $setup -ArgumentList "/VERYSILENT /SUPPRESSMSGBOXES /NORESTART /NOICONS /DIR=`"$target`"" -PassThru -Wait
+        if ($install.ExitCode -ne 0) {throw 'Install failed'}
+        $python=Join-Path $target 'runtime\desktop-python\python.exe'
+        $harness=(Resolve-Path '.github/ci/translation-reference-native-031').Path
+        & $python -I (Join-Path $harness 'stage_dedicated.py') $target $harness (Join-Path $out 'Build-receipt.json') (Join-Path $out 'Dedicated-staging.json')
+        if ($LASTEXITCODE -ne 0) {throw 'Staging failed'}
+        & $python -I (Join-Path $harness 'stage_reference.py') $target (Join-Path $out 'Dedicated-reference-data.json') ${{ matrix.code }}
+        if ($LASTEXITCODE -ne 0) {throw 'Verified reference staging failed'}
+        "COBBLE_NATIVE_INSTALL=$target" >> $env:GITHUB_ENV
+    - uses: actions/cache/restore@v4
+      id: model-cache
+      with:
+        path: ${{ env.COBBLE_NATIVE_INSTALL }}/models/translation-specialists/hymt3
+        key: cobble-hymt3-3e6f986e-model-data-v1
+    - uses: actions/cache/restore@v4
+      id: madlad-cache
+      with:
+        path: ${{ env.COBBLE_NATIVE_INSTALL }}/models/translation-specialists/multilingual
+        key: cobble-madlad400-ct2-int8-f08b9823a1aa3f4e25161802d472567412ce25756bd6702a5be718a514dddddc
+    - uses: actions/cache/restore@v4
+      id: grammar-cache
+      with:
+        path: ${{ env.COBBLE_NATIVE_INSTALL }}/models/translation-specialists/modern-morphology
+        key: cobble-modern-morphology-data-9c500d62e1c7faab97d08ece8f1974e38cb8628d2a8cd7b24234568d48bbcc57
+    - uses: actions/cache/restore@v4
+      id: lid-cache
+      with:
+        path: ${{ env.COBBLE_NATIVE_INSTALL }}/models/translation-specialists/language-identifier-v4
+        key: cobble-glotlid-v4-8885cf6216d3da75aa684fd9f829737f54dc6f26ad865fd1eca85cdbc1358e3c
+    - name: Provision receptionist only (project workers excluded)
+      run: |
+        $ErrorActionPreference='Stop'
+        $env:COBBLE_ACCEPTANCE_WORKFLOW_SHA=$env:GITHUB_SHA
+        $env:GITHUB_SHA=$env:COBBLE_BASELINE_SHA
+        $env:PYTHONIOENCODING='utf-8'
+        $env:HF_HUB_DISABLE_IMPLICIT_TOKEN='1'
+        $target=$env:COBBLE_NATIVE_INSTALL
+        $python=Join-Path $target 'runtime\desktop-python\python.exe'
+        $out=Join-Path $env:RUNNER_TEMP 'cobble-original-setup-files'
+        & $python -E -X utf8 (Join-Path $target 'ci_translation_repair_provision.py') (Join-Path $out 'Build-receipt.json') (Join-Path $out 'Dedicated-prerequisites.json')
+        if ($LASTEXITCODE -ne 0) {throw 'Native prerequisite verification failed'}
+        $p=Get-Content (Join-Path $out 'Dedicated-prerequisites.json') -Raw | ConvertFrom-Json
+        if ($p.source_commit -ne $env:COBBLE_BASELINE_SHA -or $p.source_tree -ne $env:COBBLE_BASELINE_TREE -or -not $p.original_libraries_verified -or @($p.roles.PSObject.Properties).Count -ne 1 -or -not $p.roles.receptionist.smoke_verified -or $p.whole_release_verified -ne $false) {throw 'Native prerequisite identity mismatch'}
+    - name: Execute fresh native translation cases
+      timeout-minutes: 250
+      run: |
+        $ErrorActionPreference='Stop'
+        $env:COBBLE_ACCEPTANCE_WORKFLOW_SHA=$env:GITHUB_SHA
+        $env:GITHUB_SHA=$env:COBBLE_BASELINE_SHA
+        $env:PYTHONIOENCODING='utf-8'
+        $env:HF_HUB_DISABLE_IMPLICIT_TOKEN='1'
+        $target=$env:COBBLE_NATIVE_INSTALL
+        $python=Join-Path $target 'runtime\desktop-python\python.exe'
+        $out=Join-Path $env:RUNNER_TEMP 'cobble-original-setup-files'
+        & $python -E -X utf8 (Join-Path $target 'ci_native_replacement_modern_translation.py') (Join-Path $out 'Build-receipt.json') (Join-Path $out 'Dedicated-modern-execution.json') --first ${{ matrix.first }} --last ${{ matrix.last }}
+        if ($LASTEXITCODE -ne 0) {throw 'Native execution interrupted; retain partial evidence'}
+        $p=Get-Content (Join-Path $out 'Dedicated-modern-execution.json') -Raw | ConvertFrom-Json
+        if ($p.source_commit -ne $env:COBBLE_BASELINE_SHA -or $p.source_tree -ne $env:COBBLE_BASELINE_TREE -or $p.semantic_cases_verified -ne 0 -or @($p.cases).Count -ne (${{ matrix.last }}-${{ matrix.first }}+1)) {throw 'Native execution evidence mismatch'}
+    - uses: actions/upload-artifact@v4
+      if: always()
+      with:
+        name: ${{ matrix.label }}-native-evidence
+        path: ${{ runner.temp }}/cobble-original-setup-files/Dedicated-*.json
+        if-no-files-found: error
+        retention-days: 7
+    - uses: actions/cache/save@v4
+      if: success() && steps.model-cache.outputs.cache-hit != 'true'
+      with:
+        path: ${{ env.COBBLE_NATIVE_INSTALL }}/models/translation-specialists/hymt3
+        key: cobble-hymt3-3e6f986e-model-data-v1
+    - uses: actions/cache/save@v4
+      if: success() && steps.madlad-cache.outputs.cache-hit != 'true'
+      with:
+        path: ${{ env.COBBLE_NATIVE_INSTALL }}/models/translation-specialists/multilingual
+        key: cobble-madlad400-ct2-int8-f08b9823a1aa3f4e25161802d472567412ce25756bd6702a5be718a514dddddc
+    - uses: actions/cache/save@v4
+      if: success() && steps.grammar-cache.outputs.cache-hit != 'true'
+      with:
+        path: ${{ env.COBBLE_NATIVE_INSTALL }}/models/translation-specialists/modern-morphology
+        key: cobble-modern-morphology-data-9c500d62e1c7faab97d08ece8f1974e38cb8628d2a8cd7b24234568d48bbcc57
+    - uses: actions/cache/save@v4
+      if: success() && steps.lid-cache.outputs.cache-hit != 'true'
+      with:
+        path: ${{ env.COBBLE_NATIVE_INSTALL }}/models/translation-specialists/language-identifier-v4
+        key: cobble-glotlid-v4-8885cf6216d3da75aa684fd9f829737f54dc6f26ad865fd1eca85cdbc1358e3c
