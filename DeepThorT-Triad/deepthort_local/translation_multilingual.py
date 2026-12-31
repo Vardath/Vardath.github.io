@@ -136,6 +136,26 @@ def source_evidence(source):
         try:wide=wide_rank(source)
         except (ImportError,OSError,ValueError,RuntimeError,TypeError):return ()
     else:wide=None
+    # The broad offline identifier actually models Philippine varieties
+    # that the legacy classifier does not. Preserve a high-mass related-
+    # language hypothesis rather than routing through the unrelated legacy
+    # label or back to the general model. This is not identification.
+    philippine=frozenset(('ceb','hil','war','bcl','msb'))
+    if wide and state=='uncertain' and len(wide)>=2:
+        for count in (2,3):
+            if len(wide)<count:break
+            candidates=tuple(ALIASES.get(c,c) for c,_ in wide[:count])
+            if (len(set(candidates))!=count or not set(candidates)<=philippine
+                or not set(candidates)<=SOURCE_CODES or sum(score for _,score in wide[:count])<.90):
+                continue
+            # No confident different sentence, and no unrelated language
+            # classification is suppressed. Source-language ambiguity stays
+            # in the receipt; specialists may attempt a supported hypothesis.
+            parts=(part for part in re.split(r'[.!?。！？।]+\s*|\n+',source)
+                   if sum(c.isalpha() for c in part)>=20)
+            if any((code:=detect_source(part)) and ALIASES.get(code,code) not in candidates for part in parts):
+                continue
+            return candidates
     # A shared script/close vocabulary may make the exact language
     # indeterminate even though translation is possible. Preserve both
     # plausible labels in the receipt instead of inventing certainty.

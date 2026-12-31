@@ -120,6 +120,13 @@ class SpecialistOnlyReview(unittest.TestCase):
         self.assertFalse(b._unanchored_generation_loop('why '*12,'why '*12))
         self.assertFalse(b._unanchored_generation_loop('ordinary source','a b c d e f a b c d e f'))
 
+    def test_ambiguous_source_family_keeps_specialist_draft_uncertain(self):
+        p=self.receipt('multilingual','a',self.valid,self.source,source_language_candidates=['hil','ceb'])
+        result=self.compare(p,{})
+        self.assertEqual(result[:2],('uncertain',self.valid))
+        self.assertIn('hil, ceb',result[2])
+        self.assertIn('pending source confirmation',result[2])
+
     def test_cancellation_propagates(self):
         p=self.receipt('hymt3','a',self.valid,self.source)
         with self.assertRaises(InterruptedError):self.compare(p,{},lambda:True)

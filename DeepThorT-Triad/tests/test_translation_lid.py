@@ -64,3 +64,12 @@ class LanguageIdentifierTests(TestCase):
             self.assertIsNone(specialist.detect_source('Hi!'))
             self.assertIsNone(specialist.detect_source(''))
             rank.assert_not_called()
+
+    def test_philippine_family_uses_wide_candidates_not_legacy(self):
+        source="Ang mga tawo nagpuyo sa daplin sa suba ug nagtrabaho kada adlaw."
+        with patch.object(lid,'rank',return_value=(('hil',.49),('ceb',.45),('war',.02))),patch.object(specialist,'_legacy_confident',return_value='tl'):
+            self.assertEqual(lid.assess(source,specialist._legacy_confident),('uncertain',None))
+            self.assertEqual(broad.source_evidence(source),('hil','ceb'))
+        from types import SimpleNamespace
+        with patch.object(lid,'rank',return_value=(('hil',.49),('en',.45))),patch.object(specialist,'_legacy_confident',return_value='tl'),patch.dict('sys.modules',{'py3langid':SimpleNamespace(rank=lambda _: [('tl',-1.),('en',-40.),('fr',-60.)])}):
+            self.assertEqual(broad.source_evidence(source),())

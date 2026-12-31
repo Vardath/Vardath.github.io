@@ -347,3 +347,11 @@ else:
             self.assertEqual(d.checked_receipt(p,r),r)
             with self.assertRaises(ValueError):d.checked_receipt(p,dict(r,model_sha256='0'*64))
 if __name__=='__main__':unittest.main()
+
+class PhilippineHypothesisTests(unittest.TestCase):
+    def test_candidate_route_is_not_language_identification(self):
+        self.assertEqual(n.supported_candidate_evidence('hymt3',('hil','ceb')),('ceb','hil'))
+        self.assertTrue(n.admitted_evidence('hymt3',('ceb','hil'),'Dili nako kana gusto.'))
+        self.assertFalse(n.admitted_evidence('hymt3',('ceb','en'),'Dili nako kana gusto.'))
+        self.assertFalse(n.admitted_evidence('translategemma',('ceb','hil'),'Dili nako kana gusto.'))
+        self.assertEqual(n.supported_candidate_evidence('hymt3',('hil','bcl')),('hil','bcl'))

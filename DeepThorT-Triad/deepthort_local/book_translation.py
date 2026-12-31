@@ -1484,6 +1484,7 @@ def _specialist_only_review(client,session,language,source,primary,cancelled,*,s
             '; source SHA-256 '+source_hash+'; original draft SHA-256 '+sha256(draft.encode('utf8')).hexdigest()+
             ('; source-licensed neutral pronoun post-edit; unedited draft SHA-256 '+sha256(r['gender_normalization']['original_draft'].encode('utf8')).hexdigest() if r.get('gender_normalization') else '')+
             '; pinned data '+str(r.get('manifest_sha256') or r.get('archive_sha256') or 'unavailable')+
+            ('; source-language hypotheses (not confirmed): '+', '.join(r['source_language_candidates']) if len(r.get('source_language_candidates') or [])>1 else '')+
             ('; direct local dictionary candidates SHA-256 '+r['dictionary_candidates_sha256'] if r.get('dictionary_candidates_sha256') else '')+
             ('; same dedicated model retried from source evidence and reduced detected discrepancies from '+str(len(r['source_evidence_retry']['initial_issues']))+' to '+str(len(r['source_evidence_retry']['revised_issues'])) if r.get('source_evidence_retry') else '')+
             ('; discrepancies: '+'; '.join(issues) if issues else '; no detected local contradiction'))
@@ -1492,6 +1493,9 @@ def _specialist_only_review(client,session,language,source,primary,cancelled,*,s
     if agree:
         return 'draft',agree[0][1],prefix+'Two distinct specialist candidates corroborated by exact output or exact source reverse diagnostics. '+all_notes
     if len(clean)==1:
+        candidates=clean[0][0].get('source_language_candidates') or []
+        if len(candidates)>1:
+            return 'uncertain',clean[0][1],prefix+'Source language remains ambiguous among '+', '.join(candidates)+'; specialist draft retained pending source confirmation. '+all_notes
         return 'draft',clean[0][1],prefix+'Only candidate without detected contradictions; independent semantic confirmation is still required. '+all_notes
     if clean:
         return 'uncertain',clean[0][1],prefix+'Different specialist outputs could not be reconciled using local source evidence; first intact candidate retained. '+all_notes

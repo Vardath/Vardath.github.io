@@ -132,6 +132,18 @@ def acquire(base,pack):
         if (base/pack).exists():raise ValueError('Pack destination appeared during installation')
         staged.rename(base/pack)
     return install_receipt(pack,True)
+def supported_candidate_evidence(pack,evidence):
+    """Use a specialist-covered Philippine hypothesis without identifying it.
+
+    Retain every original candidate, preferring a supported one solely for
+    the model prompt; independent target-only translation still compares it.
+    """
+    family=frozenset(('ceb','hil','war','bcl','msb'))
+    if pack=='hymt3' and 2<=len(evidence)<=3 and set(evidence)<=family:
+        first=next((c for c in evidence if normalize(pack,c) in codes(pack)),None)
+        if first is not None:return (first,*[c for c in evidence if c!=first])
+    return evidence
+
 def admitted_evidence(pack,evidence,source):
     """Accept bounded ambiguity only for families the specialist actually covers.
 
@@ -143,6 +155,8 @@ def admitted_evidence(pack,evidence,source):
     if len(evidence)==1:return evidence[0] in codes(pack) or normalize(pack,evidence[0]) in codes(pack)
     if len(set(evidence))!=len(evidence):return False
     if evidence[0]=='zh' and broad.han_text(source) and 2<=len(evidence)<=3 and set(evidence)<=broad.HAN_LABELS:return True
+    if (pack=='hymt3' and 2<=len(evidence)<=3 and evidence[0] in codes(pack)
+        and set(evidence)<=frozenset(('ceb','hil','war','bcl','msb'))):return True
     return (pack=='hymt3' and len(evidence)==2 and set(evidence)=={'id','ms'} and
             all(c in codes(pack) for c in evidence))
 
@@ -153,6 +167,7 @@ def available(base,pack,language,source,*,source_context=None):
     try:verify(base,pack,full=False);_runtime(base)
     except (ValueError,OSError):return None
     evidence,_=broad.contextual_source_evidence(source,source_context)
+    evidence=supported_candidate_evidence(pack,evidence)
     if not admitted_evidence(pack,evidence,source):return None
     if len(evidence)>1 and dst in evidence:return None
     src=normalize(pack,evidence[0])
@@ -405,6 +420,7 @@ def translate_local(base,pack,language,source,*,source_context=None):
     if not src:raise ValueError('No admitted modern translation route')
     _set_stage("source")
     evidence,context_hash=broad.contextual_source_evidence(source,source_context)
+    evidence=supported_candidate_evidence(pack,evidence)
     dst=target(pack,language);path=verify(base,pack);_runtime(base)
     from deepthort_local.translation_calendar_evidence import normalize_specialist_source,normalized_source_identity
     normalized=normalize_specialist_source(source,src,dst) if len(evidence)==1 else source

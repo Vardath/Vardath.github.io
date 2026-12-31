@@ -1161,7 +1161,8 @@
       "When independently translated drafts contain different concrete objects or quantities, compare each source noun-numeral phrase and action separately, not a bag of numerals. Do not select a semantically wrong draft solely because it uses the preferred specialist model. Preserve disagreement if none is defensible.",
       "When a person washes or puts away physical utensils, distinguish kijiko/vijiko (spoon/spoons) from spoonfuls as quantities of ingredients. In recipes or explicit measures the latter can be appropriate; use the source action and destination to resolve the sense, preserve the quantity and do not interchange utensils.",
       "In ordinary Swahili past-tense statements, juzi distinguishes the day before yesterday from jana (yesterday); preserve the relative date. Baba with singular human subject concord identifies father/dad, not a numeral. Embe/maembe denotes mango(es); verify the fruit lexeme and its count independently, not against superficially fluent alternatives.",
-      "Preserve finite -la as eat; do not turn eating into taking. When dada is an ordinary kinship subject, preserve the female antecedent in the next implicit-subject clause; respect explicit different participants and compound contexts."
+      "Preserve finite -la as eat; do not turn eating into taking. When dada is an ordinary kinship subject, preserve the female antecedent in the next implicit-subject clause; respect explicit different participants and compound contexts.",
+      "Verify quantified objects in each clause, especially ordinary staple foods versus similar prepared foods. When one member of a counted set is consumed and another is transferred, preserve the distinct referents, recipient, and quantity; do not turn the second object into the first. Keep gender and participant roles source-bound."
     ],
     "target.georgian": [
       "Check weekdays individually and preserve corrections and negative contrasts. A different day of the week is not equivalent even if an independent reverse looks fluent. Reject malformed target output.",
@@ -1191,10 +1192,12 @@
     ],
     "modern.mg-english": [
       "Abinal–Malzac 1888 records léna as mouillé/humide (wet/damp), also figuratively drunk; resolve physical versus figurative contexts and reject invented age adjectives. A specialist execution failure requires repairing the actual runtime and must not be treated as a semantic pass.",
-      "Preserve omaly relative date and lena wetness; separate purchase event and negative movement event. Historical OCR and multiple dictionary glosses are quoted advisory evidence, not output text."
+      "Preserve omaly relative date and lena wetness; separate purchase event and negative movement event. Historical OCR and multiple dictionary glosses are quoted advisory evidence, not output text.",
+      "For clauses with an omitted argument or pronoun, identify plausible antecedents from the source syntax and discourse before supplying an English pronoun. Do not automatically make the named human the subject of an adjective describing an object; preserve uncertainty and avoid assigning sex without evidence."
     ],
     "modern.ceb-english": [
-      "Respect personal-name markers si and ni and neutral siya/niya; do not infer sex from names. Cardinal + ka explicitly counts objects. Ang usa may be one of a prior set, not a place name. Source: Wolff Cebuano dictionary and grammar."
+      "Respect personal-name markers si and ni and neutral siya/niya; do not infer sex from names. Cardinal + ka explicitly counts objects. Ang usa may be one of a prior set, not a place name. Source: Wolff Cebuano dictionary and grammar.",
+      "When an offline language identifier splits confidence across related Philippine languages, retain the plausible language hypotheses and use the target-only multilingual specialist plus any suitable dedicated specialist. Do not call the receptionist an independent translator or accept verbatim source as translation. Ask for source-language confirmation if the candidates remain unresolved."
     ]
   }
 }
