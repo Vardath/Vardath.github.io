@@ -1171,3 +1171,34 @@ class SwahiliPhysicalObjectAndAction(unittest.TestCase):
         self.assertFalse(any('physical sense' in x for x in lexical_conflicts('Alipika majungu.','They plotted.','English',receipt)))
         self.assertTrue(any('physical sense' in x for x in lexical_conflicts('Tulinunua ndizi.','We bought strawberries.','English',receipt)))
         self.assertFalse(lexical_conflicts('Tulinunua ndizi.','We bought plantains.','English',receipt))
+
+class TentativeMalagasyParticipantTests(unittest.TestCase):
+    source="Namaky boky i Lova, dia natory izy."
+    receipt={'source_language':'mg','source_language_candidates':['mg','xmv']}
+
+    def test_tentative_name_and_gender_are_advisory(self):
+        issues=lexical_conflicts(self.source,'A book was read, then he slept.','English',self.receipt)
+        self.assertEqual(len(issues),2)
+        self.assertIn('Lova',issues[0])
+        self.assertIn('Possible standard-Malagasy',issues[1])
+        self.assertFalse(lexical_conflicts(self.source,'Lova read a book and then went to sleep.','English',self.receipt))
+
+    def test_tentative_restrictions_and_explicit_gender(self):
+        self.assertFalse(lexical_conflicts(self.source,'A book was read, then he slept.','English',{'source_language':'mg','source_language_candidates':['mg','sw']}))
+        self.assertFalse(lexical_conflicts('Ny lehilahy dia natory izy.','The man slept.','English',self.receipt))
+        self.assertFalse(lexical_conflicts('"Namaky boky i Lova"','A quotation.','English',self.receipt))
+        self.assertFalse(lexical_conflicts(self.source,'A book was read, then he slept.','French',self.receipt))
+
+    def test_retry_cannot_remove_retained_participant(self):
+        from deepthort_local.translation_lexical_evidence import retry_retains_source_participants
+        self.assertFalse(retry_retains_source_participants(self.source,'Lova read a book and then he slept.','A book was read, then someone slept.',self.receipt))
+        self.assertTrue(retry_retains_source_participants(self.source,'Lova read a book and then he slept.','Lova read a book and slept.',self.receipt))
+
+    def test_copied_predicate_requires_source_noun_evidence(self):
+        bad='Namaky a book, and Lova slept.'
+        with patch('deepthort_local.translation_reference_malagasy.indexed_lexical_context',return_value=(('indexed-lexical','boky','noun; book','fixture','1','fixture'),)):
+            hits=lexical_conflicts(self.source,bad,'English',self.receipt)
+            self.assertEqual(len(hits),1)
+            self.assertIn('remains in the draft',hits[0])
+        with patch('deepthort_local.translation_reference_malagasy.indexed_lexical_context',return_value=()):
+            self.assertFalse(lexical_conflicts(self.source,bad,'English',self.receipt))

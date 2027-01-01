@@ -534,3 +534,35 @@ class SwahiliPhysicalTerms(unittest.TestCase):
         self.assertEqual(terms['ndizi'],'banana / plantain')
         self.assertEqual(terms['makapu'],'baskets')
         self.assertNotIn('alipika',dict(n.specialist_terminology('Alipika majungu.','sw','en')))
+
+class TentativeMalagasyRetryTests(unittest.TestCase):
+    def test_native_retry_receipt_remains_tentative(self):
+        import types,sys
+        from contextlib import nullcontext
+        source='Namaky boky i Lova, dia natory izy.'
+        initial='A book was read, then he slept.'
+        corrected='Lova read a book and then slept.'
+        fake_torch=types.SimpleNamespace(inference_mode=nullcontext,bfloat16=object())
+        model=Mock();model.eval.return_value=model
+        fake_transformers=types.SimpleNamespace(AutoTokenizer=Mock(),AutoModelForCausalLM=Mock())
+        fake_transformers.AutoModelForCausalLM.from_pretrained.return_value=model
+        row=('indexed-lexical','boky','book','dictionary','rev','license')
+        parallel=('parallel','source','target','test corpus','1','rev','license')
+        with patch.dict(sys.modules,{'torch':fake_torch,'transformers':fake_transformers}),patch.object(n,'available',return_value='mg'),patch.object(n,'verify',return_value='local'),patch.object(n,'_runtime'),patch.object(n.broad,'contextual_source_evidence',return_value=(('mg','xmv'),None)),patch.object(n,'contextual_reference_candidates',return_value=(row,parallel)),patch.object(n,'_infer_hymt',side_effect=[initial,corrected,source]) as infer:
+            receipt=n.translate_local('.', 'hymt3','English',source)
+            self.assertEqual(receipt['draft'],corrected)
+            self.assertEqual(receipt['source_language_candidates'],['mg','xmv'])
+            self.assertEqual(receipt['source_evidence_retry']['initial_draft'],initial)
+            self.assertEqual(receipt['source_evidence_retry']['revised_issues'],[])
+            self.assertEqual(infer.call_args_list[1].kwargs['contextual'],(('possible-standard-Malagasy-indexed-lexical',*row[1:]),))
+            self.assertNotIn('gender_normalization',receipt)
+            fake_transformers.AutoModelForCausalLM.from_pretrained.assert_called_once()
+            with self.assertRaises(ValueError):
+                n.checked('hymt3',dict(receipt,source_language_candidates=['mg','sw']),'English',source)
+
+    def test_ambiguous_context_omits_unconfirmed_nominal_verb_gloss(self):
+        noun=('possible-tense-headword','Nahita','Possible present-form headword; published senses: noun; sight','fixture','rev','license')
+        verb=('possible-tense-headword','Namaky','Possible present-form headword; published senses: verb; to read','fixture','rev','license')
+        with patch.object(n,'contextual_reference_candidates',return_value=(noun,verb)):
+            rows=n.initial_contextual_candidates('source','mg','en',('mg','xmv'))
+            self.assertEqual(rows,(('possible-standard-Malagasy-possible-tense-headword',*verb[1:]),))

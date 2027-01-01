@@ -541,7 +541,7 @@ def initial_contextual_candidates(source,src,dst,evidence):
         # tentative readings, not a dialect identification or grammar fact.
         return tuple(("possible-standard-Malagasy-"+r[0],*r[1:])
                      for r in contextual_reference_candidates(source,src,dst)
-                     if r[0] in {"indexed-lexical","possible-actor-root","possible-tense-headword"})
+                     if r[0] in {"indexed-lexical","possible-actor-root"} or (r[0]=="possible-tense-headword" and re.search(r"\bverb\s*;",r[2],re.I)))
     if src=="ceb" and dst=="en" and set(evidence)=={"ceb","hil"}:
         return tuple(("possible-Cebuano-repeated-root",*r[1:])
                      for r in contextual_reference_candidates(source,src,dst)
@@ -573,6 +573,11 @@ def _infer_hymt(model,tokenizer,src,dst,text,*,terms=(),dictionary=(),parallel=(
             # Source-derived candidate spellings only. Unlike a forced
             # glossary, this must not turn ordinary nouns into names.
             name_note+=' Possible named subjects from source grammar: '+json.dumps(possible,ensure_ascii=False)+'. If used as personal names, retain these spellings; otherwise translate ordinary nouns in context.'
+    if src=='mg' and dst=='en' and review:
+        from deepthort_local.translation_lexical_evidence import malagasy_possible_names
+        possible=malagasy_possible_names(text)
+        if possible:
+            name_note+=' Possible personal names in standard-Malagasy grammar: '+json.dumps(possible,ensure_ascii=False)+'. Check the actual source use; preserve any personal names and their roles.'
     reference_note=' Preserve source-unspecified gender; repeat an established personal name or use singular they where appropriate. Do not infer sex from a name.' if src in ('ceb','mg','sw') and dst=='en' else ''
     prompt=prefix+f'Translate the following {NAMES.get(src,src)} text into {NAMES.get(dst,dst)}. Preserve every fact, name, relationship, number, negation, and sentence meaning.{name_note}{reference_note} Return only the translation.\n{text}'
     messages=[{'role':'user','content':prompt}]
@@ -617,12 +622,12 @@ def translate_local(base,pack,language,source,*,source_context=None):
             model=AutoModelForCausalLM.from_pretrained(path,local_files_only=True,trust_remote_code=False,use_safetensors=True,dtype=torch.bfloat16,device_map='cpu').eval()
             _set_stage("forward")
             draft=_infer_hymt(model,tokenizer,src,dst,normalized,**({"terms":terms} if terms else {}),**({"dictionary":dictionary} if dictionary else {}),**({"parallel":parallel} if parallel else {}),**({"contextual":initial_context} if initial_context else {}),**({"memory":initial_memory} if initial_memory else {}))
-            if len(evidence)==1:
+            if len(evidence)==1 or (src=='mg' and dst=='en' and broad.malagasy_hypotheses(evidence)):
                 from deepthort_local.translation_lexical_evidence import lexical_conflicts,retry_retains_source_participants
-                source_receipt={'source_language':src}
+                source_receipt={'source_language':src,'source_language_candidates':list(evidence)}
                 initial_issues=lexical_conflicts(source,draft,language,source_receipt,context=source_context)
                 from deepthort_local.translation_lexical_evidence import source_licensed_gender_postedit
-                grammatical=source_licensed_gender_postedit(source,draft,language,source_receipt,context=source_context)
+                grammatical=source_licensed_gender_postedit(source,draft,language,source_receipt,context=source_context) if len(evidence)==1 else draft
                 if grammatical!=draft and not lexical_conflicts(source,grammatical,language,source_receipt,context=source_context):
                     gender_normalization={"original_draft":draft,"method":"neutral-reference-v3"}
                     draft=grammatical
@@ -630,7 +635,7 @@ def translate_local(base,pack,language,source,*,source_context=None):
                     # Reuse the already-loaded specialist. Do not anchor it
                     # on its erroneous output or allow a general model to edit.
                     _set_stage("source_evidence_retry")
-                    contextual=contextual_reference_candidates(source,src,dst)
+                    contextual=contextual_reference_candidates(source,src,dst) if len(evidence)==1 else initial_context
                     revised=_infer_hymt(model,tokenizer,src,dst,normalized,
                         **({"terms":terms} if terms else {}),
                         **({"dictionary":dictionary} if dictionary else {}),
@@ -725,10 +730,13 @@ def checked(pack,row,language,source,*,source_context=None):
         if pack!='hymt3' or not isinstance(repair,dict) or set(repair)!={'initial_draft','initial_issues','revised_issues','contextual_sha256'} or not isinstance(repair['initial_draft'],str) or not 1<=len(repair['initial_draft'])<=2600:
             raise ValueError('Invalid specialist retry receipt')
         from deepthort_local.translation_lexical_evidence import lexical_conflicts,retry_retains_source_participants
-        evidence={'source_language':src}
+        candidates=row.get('source_language_candidates') or []
+        if len(candidates)!=1 and not (src=='mg' and target(pack,language)=='en' and broad.malagasy_hypotheses(candidates)):
+            raise ValueError('Specialist retry requires admitted source candidates')
+        evidence={'source_language':src,'source_language_candidates':candidates}
         original=lexical_conflicts(source,repair['initial_draft'],language,evidence,context=source_context)
         revised=lexical_conflicts(source,row.get('gender_normalization',{}).get('original_draft',row.get('draft','')),language,evidence,context=source_context)
-        contextual=contextual_reference_candidates(source,src,target(pack,language))
+        contextual=contextual_reference_candidates(source,src,target(pack,language)) if len(candidates)==1 else initial_contextual_candidates(source,src,target(pack,language),candidates)
         if not original or not set(revised)<set(original) or not retry_retains_source_participants(source,repair['initial_draft'],row.get('gender_normalization',{}).get('original_draft',row.get('draft','')),evidence,context=source_context) or repair['initial_issues']!=original or repair['revised_issues']!=revised or repair['contextual_sha256']!=dictionary_identity(contextual):
             raise ValueError('Specialist retry evidence mismatch')
     if isinstance(row,dict) and 'source_context_sha256' in row:

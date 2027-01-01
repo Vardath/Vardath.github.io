@@ -314,6 +314,55 @@ def malagasy_metalinguistic(source):
     return bool(re.search(r'\bteny\b',remaining,re.I))
 
 
+def _tentative_malagasy(receipt):
+    if not isinstance(receipt,dict):return False
+    from .translation_multilingual import malagasy_hypotheses
+    candidates=receipt.get('source_language_candidates') or ()
+    return (receipt.get('source_language') in {None,'mg'} and
+            malagasy_hypotheses(candidates))
+
+
+def malagasy_possible_names(source):
+    # Pearson, Malagasy Clause Structure, proper-name determiner i.
+    # A candidate spelling is not a dialect identification.
+    if malagasy_metalinguistic(source):return []
+    return list(dict.fromkeys(re.findall(r"(?<![\w’'])(?:i|an[’']i)\s+([A-Z][^\W\d_]+)\b",source)))
+
+
+def _tentative_malagasy_conflicts(source,target,context=None):
+    # Standard-Malagasy hypotheses only: ask the specialist to verify
+    # against the source, not to enforce these readings on another dialect.
+    if malagasy_metalinguistic(source):return []
+    issues=[]
+    for name in malagasy_possible_names(source):
+        if not re.search(r'(?<!\w)'+re.escape(name)+r'(?!\w)',target,re.I):
+            issues.append(f'Possible standard-Malagasy personal-name marker identifies {name!r}; check whether the source participant was omitted, without assuming dialect.')
+    # A short source predicate and ordinary object copied before a
+    # possible named actor are not translated merely by preserving the name.
+    # Require an attested source noun, and never substitute a dictionary gloss.
+    from .translation_reference_malagasy import indexed_lexical_context
+    clause=re.match(r"^\s*([^\W\d_]{4,})\s+([^\W\d_]{3,})\s+i\s+([A-Z][^\W\d_]+)\b",source)
+    if clause:
+        predicate,noun,actor=clause.groups()
+        rows=indexed_lexical_context(noun,limit=4)
+        for row in rows:
+            if row[0]!='indexed-lexical' or row[1].casefold()!=noun.casefold():continue
+            gloss=re.fullmatch(r'noun;\s*([a-z]{3,32})',row[2],re.I)
+            if not gloss:continue
+            # Only the copied predicate is a coverage signal. A missing
+            # dictionary gloss can be an idiomatic synonym, so its sense
+            # is offered as context, not required verbatim.
+            if re.search(r'(?<!\w)'+re.escape(predicate)+r'(?!\w)',target,re.I):
+                issues.append(f'Possible standard-Malagasy predicate {predicate!r} remains in the draft before the source-marked participant {actor!r}; check the actual action and the attested possible object sense {gloss[1]!r}.')
+            break
+    explicit=r'\b(?:lahy|vavy|lehilahy|vehivavy|reny|ray|rahavavy|rahalahy|zanakalahy|zanakavavy|zazalahy|zazavavy)\b'
+    if (re.search(r'\bizy\b',source,re.I) and
+        re.search(r'\b(?:he|she|him|her|his|hers|himself|herself)\b',target,re.I) and
+        not re.search(explicit,source+' '+(context or ''),re.I)):
+        issues.append('Possible standard-Malagasy izy has neutral third-person reference; verify whether the source actually supports natural sex rather than adding it.')
+    return issues
+
+
 def retry_retains_source_participants(source,initial,revised,receipt,*,context=None):
     """A smaller discrepancy list cannot justify discarding a source actor.
 
@@ -325,6 +374,8 @@ def retry_retains_source_participants(source,initial,revised,receipt,*,context=N
     if re.search(r'[“”«»"`]',source):return True
     if code=='sw' and _swahili_named_continuation(source,context):
         names=re.findall(r'(?<!\w)([A-Z][^\W\d_]+)\s+a(?:li|na|ta|me|ka)\w+\b',source)
+    elif code=='mg' or _tentative_malagasy(receipt):
+        names=malagasy_possible_names(source)
     elif _visayan_pronoun_code(receipt):
         names=re.findall(r'(?<!\w)(?:ni|si)\s+([A-Z][^\W\d_]+)\b',source)
     else:return True
@@ -444,6 +495,8 @@ def lexical_conflicts(source,target,language,receipt,*,context=None):
             hits.append('The draft contains copied glossary instructions, not source text.')
         if code!='ceb' and _visayan_pronoun_code(receipt):
             hits.extend(_shared_visayan_neutrality(source,target,context))
+        if _tentative_malagasy(receipt):
+            hits.extend(_tentative_malagasy_conflicts(source,target,context))
         if code=='eo':
             hits.extend(_esperanto_issues(source,target))
         if code=='id':
