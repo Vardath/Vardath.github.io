@@ -98,3 +98,60 @@ def hint(language,text,root=ROOT,max_chars=1200):
             if item.get("morphology"):row["morphology"]=item["morphology"][:120]
             if len(prefix+json.dumps(rows+[row],ensure_ascii=False))<=max_chars:rows.append(row)
     return prefix+json.dumps(rows,ensure_ascii=False) if rows else ""
+
+# The pinned Malagasy-English TSV is separate from PARGRAM's mostly
+# morphological labels. Query its verified index directly rather than
+# allowing unrelated archive entries to masquerade as exact headwords.
+_DICTIONARY_PACK = "lex-36b7a730eea191d8361daa902ae5248a770f092f"
+def _indexed_glosses(term,root):
+    from .translation_reference_db import lookup as dictionary_lookup
+    for row in dictionary_lookup("mg",term,root,limit=4,only_pack=_DICTIONARY_PACK):
+        body=row.get("data",{})
+        if key(row.get("head",""))!=key(term) or body.get("source_format")!="dictionary-gloss":continue
+        glosses=[g.strip() for g in body.get("glosses",[]) if isinstance(g,str) and g.strip()]
+        if glosses:yield row,glosses
+
+def indexed_lexical_context(text,root=ROOT,limit=4):
+    """Bounded exact dictionary senses and attested actor-voice root hypotheses."""
+    terms=list(dict.fromkeys(re.findall(r"[^\W\d_]+(?:[-'][^\W\d_]+)*",text,re.UNICODE)))[:36]
+    result=[]
+    for i,term in enumerate(terms):
+        if len(term)<3 or (term!=terms[0] and not term.islower()):continue
+        if term.casefold() in {"tsy","ary","izay","ireo","izy","aho","ianao","anareo","isika","izahay","azy","amin","tamin","ny"}:continue
+        token=term.casefold()
+        # Malagasy active mi-/ni-/hi- may reflect present/past/future.
+        # Not every similarly spelled word is a verb: require an indexed
+        # verb sense and report the possible root, never a definite analysis.
+        for row,glosses in _indexed_glosses(token,root):
+            if not any(re.search(r"\b(?:noun|verb|adjective|adverb)\b",g,re.I) for g in glosses):continue
+            detail=" / ".join(glosses)[:230]
+            result.append((1,("indexed-lexical",term,detail,row["source"],row["revision"],row["license"])))
+        if token[:2] in {"mi","ni","hi"} and len(token)>=5:
+            stem=token[2:]
+            for row,glosses in _indexed_glosses(stem,root):
+                if not any(re.search(r"\bverb\s*;",g,re.I) for g in glosses):continue
+                detail=("Possible actor-voice root "+stem+" ("+{"mi":"present","ni":"past","hi":"future"}[token[:2]]+" morphology); dictionary senses: "+" / ".join(glosses))[:260]
+                result.append((0,("possible-actor-root",term,detail,row["source"],row["revision"],row["license"])))
+    result.sort(key=lambda item:item[0])
+    return tuple(dict.fromkeys(row for _,row in result))[:max(0,min(limit,8))]
+
+_NUMERAL = {"iray":1,"roa":2,"telo":3,"efatra":4,"dimy":5,"enina":6,"fito":7,"valo":8,"sivy":9,"folo":10}
+def counted_noun_evidence(text,root=ROOT):
+    """Exact single-sense headwords adjacent to a source cardinal.
+
+    This returns evidence for verification only. A dictionary snapshot is
+    not exhaustive; compounds, alternatives and irregular pluralization
+    must be interpreted rather than blindly replaced.
+    """
+    if re.search(r'[“”«»"`]|\b(?:teny|dikan|dikany|dika)\b',text,re.I):return ()
+    result=[]
+    for m in re.finditer(r"(?<![\w'-])([^\W\d_]+)\s+("+"|".join(_NUMERAL)+r")\b",text,re.I):
+        form=m[1].casefold()
+        if m[1]!=m[1].lower() and m.start()!=0:continue
+        rows=list(_indexed_glosses(form,root))
+        if len(rows)!=1:continue
+        row,glosses=rows[0]
+        if len(glosses)!=1:continue
+        gloss=re.fullmatch(r"noun;\s*([a-z]{3,32})",glosses[0].strip(),re.I)
+        if gloss:result.append((form,_NUMERAL[m[2].casefold()],gloss[1].casefold()))
+    return tuple(result)

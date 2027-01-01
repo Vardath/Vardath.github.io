@@ -254,13 +254,14 @@ def build(pack_id, source=None, root=ROOT, *, upgrade=False):
         if tmp is not None:tmp.unlink(missing_ok=True)
 
 
-def lookup(code, form, root=ROOT, limit=8, *, category=None):
+def lookup(code, form, root=ROOT, limit=8, *, category=None, only_pack=None):
     if not isinstance(code,str) or not isinstance(form,str) or not 0<len(form)<=240:
         return []
     root=Path(root)
     if not root.is_dir() or linked(root) or linked(root.parent):return []
     result=[]
     for pack_id,spec in packs().items():
+        if only_pack is not None and pack_id!=only_pack:continue
         if (category=="morphology")!=(spec["kind"]=="unimorph"):continue
         if not code or (spec.get("code")!=code and key(spec.get("name",""))!=key(code)):continue
         path=root/(pack_id+".sqlite")
@@ -274,7 +275,7 @@ def lookup(code, form, root=ROOT, limit=8, *, category=None):
                     result.append({"head":head,"data":json.loads(body),"source":spec["url"],"revision":spec["revision"],"license":spec["license"]})
         except (sqlite3.Error,ValueError,KeyError,OSError):
             continue
-    if category=="morphology":return result[:limit]
+    if only_pack is not None or category=="morphology":return result[:limit]
     # The full archive covers many more languages and structured
     # categories. It remains separate and is never queried while incomplete.
     from .translation_reference_full import lookup as full_lookup

@@ -811,7 +811,14 @@
         "pattern": "\\b(?:ni|u|a|tu|m|wa)(?:li|na|ta|me|ka)futa\\b",
         "cue": "Compare context of futa: a concrete surface can be wiped, a mark erased. Do not remove the surface itself if the action is wiping; do not generalize this to every meaning of futa. TUKI lexical senses."
       },
-      {"pattern": "\\b(?:ni|tu|wa|u|a|m)(?:li|na|ta|me|ka)[^\\W\\d_]{3,}\\b", "cue": "Check each clause against indexed noun and verb senses. Preserve every action and counted noun. Stem segmentations are alternatives, not fixed glosses. Distinguish causative, reversive and applicative stems using attested derived meanings; do not substitute a marked euphemism for the ordinary sense without context."}
+      {
+        "pattern": "\\b(?:ni|tu|wa|u|a|m)(?:li|na|ta|me|ka)[^\\W\\d_]{3,}\\b",
+        "cue": "Check each clause against indexed noun and verb senses. Preserve every action and counted noun. Stem segmentations are alternatives, not fixed glosses. Distinguish causative, reversive and applicative stems using attested derived meanings; do not substitute a marked euphemism for the ordinary sense without context."
+      },
+      {
+        "pattern": "\\ba(?:li|na|ta|me|ka)[^\\W\\d_]{3,}\\b",
+        "cue": "The animate third-person a- subject concord, including a-li- past predicates, does not by itself specify natural sex. Do not assume he/she; preserve neutral subject reference unless source/context establishes it. Do not leave finite source verbs untranslated or introduce stray punctuation/quotes to avoid checking the sentence."
+      }
     ],
     "ka": [
       {
@@ -949,6 +956,10 @@
       {
         "pattern": "\\blakile\\b",
         "cue": "Malagasy Dictionary and Encyclopedia lists lakile under key; retain the ordinary object sense rather than password unless the source explicitly supplies a different sense. Source: https://malagasyword.org/bins/teny2/key."
+      },
+      {
+        "pattern": "\\b(?:mi|ni|hi)[^\\W\\d_]{3,}\\b",
+        "cue": "Malagasy actor-voice morphology can carry present, past or future time. Verify a possible mi-/ni-/hi- root against an attested verb sense; preserve the actor rather than turning an active purchase, giving or movement into an unrelated passive/recipient. Use exact indexed noun senses and preserve the identity of counted objects; consider competing senses in context. Do not infer gender from a name."
       }
     ],
     "ceb": [

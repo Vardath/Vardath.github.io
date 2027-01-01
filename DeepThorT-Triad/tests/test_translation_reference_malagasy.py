@@ -37,3 +37,24 @@ class MalagasyReference(TestCase):
                 self.assertIn(("lexical","vato","stone"),[r[:3] for r in contextual_reference_candidates("vato tsara","mg","en",root=root)])
                 self.assertEqual(pargram.candidates("tsy",root),())
                 self.assertIn(("lexical","stone","vato"),[r[:3] for r in contextual_reference_candidates("stone", "en", "mg", root=root)])
+
+
+    def test_indexed_lexical_context_and_actor_hypothesis(self):
+        from deepthort_local import translation_reference_db as db
+        from deepthort_local.translation_neural import initial_contextual_candidates
+        def row(head,gloss):
+            return {"head":head,"data":{"source_format":"dictionary-gloss","glosses":[gloss]},
+                    "source":"synthetic source","revision":"fixture","license":"fixture"}
+        data={"vidy":[row("vidy","verb; to buy; ; ; noun; price; value")],
+              "trano":[row("trano","noun; house")],"vato":[row("vato","noun; rock, stone")]}
+        with patch.object(db,"lookup",side_effect=lambda c,t,r,**kw:data.get(t,[])) as retrieve:
+            entries=pargram.indexed_lexical_context("Nividy trano efatra i Rabe.")
+            self.assertEqual(entries[0][0:2],("possible-actor-root","Nividy"))
+            self.assertIn("verb; to buy",entries[0][2])
+            self.assertIn(("indexed-lexical","trano","noun; house"),[x[:3] for x in entries])
+            self.assertEqual(pargram.counted_noun_evidence("Nahita trano efatra aho."),(("trano",4,"house"),))
+            self.assertEqual(pargram.counted_noun_evidence("Nahita vato efatra aho."),())
+            self.assertTrue(all(c.kwargs["only_pack"]==pargram._DICTIONARY_PACK for c in retrieve.call_args_list))
+        with patch("deepthort_local.translation_neural.contextual_reference_candidates",return_value=entries):
+            self.assertEqual(initial_contextual_candidates("Nividy trano efatra i Rabe.","mg","en",("mg",)),entries)
+            self.assertEqual(initial_contextual_candidates("Nividy trano efatra i Rabe.","mg","en",("mg","sw")),())

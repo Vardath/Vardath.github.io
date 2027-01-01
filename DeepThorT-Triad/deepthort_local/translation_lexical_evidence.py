@@ -334,6 +334,13 @@ def retry_retains_source_participants(source,initial,revised,receipt,*,context=N
     return True
 
 
+def _strip_unanchored_terminal_quote(source,target,context=None):
+    """One unmatched generated closing quote cannot hide a lexical error."""
+    if re.search(r'[“”«»"`]',source+" "+(context or "")):return target
+    if len(re.findall(r'[“”«»"`]',target))!=1:return target
+    return re.sub(r'(?<=[.!?])["”]\s*$',"",target)
+
+
 def _swahili_predicate_discrepancies(source,target,context=None):
     """Check copied finite predicates and lost first-person actors.
 
@@ -347,7 +354,7 @@ def _swahili_predicate_discrepancies(source,target,context=None):
     import sqlite3
     from deepthort_local.translation_reference_specialist_morph import swahili_lexical_context
     split=lambda text: re.split(r'[.!?]+\s*',text.strip().rstrip('.!?'))
-    ss,tt=split(source),split(target)
+    ss,tt=split(source),split(_strip_unanchored_terminal_quote(source,target,context))
     if len(ss)!=len(tt):return []
     result=[]
     # A later "we" cannot license an earlier agentless passive. Only split
@@ -364,7 +371,7 @@ def _swahili_predicate_discrepancies(source,target,context=None):
     for src,dst in list(zip(ss,tt))+leading:
         # Identity is conservative: no stemming on the English output.
         # The first-person check accepts active and passive actor renderings.
-        possible=list(re.finditer(r'\b(ni|tu)(?:li|na|ta|me|ka)[^\W\d_]{3,}\b',src,re.I))
+        possible=list(re.finditer(r'\b(ni|tu|a|wa)(?:li|na|ta|me|ka)[^\W\d_]{3,}\b',src,re.I))
         unresolved=[]
         for m in possible:
             form=m[0]
@@ -374,7 +381,7 @@ def _swahili_predicate_discrepancies(source,target,context=None):
                 continue
             copied=re.search(r'(?<!\w)'+re.escape(form)+r'(?!\w)',dst,re.I)
             actor=r"\b(?:I|me|my|mine|myself)\b" if m[1].lower()=='ni' else r'\b(?:we|us|our|ours|ourselves)\b'
-            if copied or not re.search(actor,dst,re.I):
+            if copied or (m[1].lower() in {"ni","tu"} and not re.search(actor,dst,re.I)):
                 unresolved.append((form,bool(copied),m[1].lower()))
         if not unresolved:continue
         try:
@@ -416,6 +423,9 @@ def lexical_conflicts(source,target,language,receipt,*,context=None):
     surrounding=' '.join((context or '',source))
     from .translation_calendar_evidence import clock_relation_conflicts
     hits=clock_relation_conflicts(source,target,language,receipt)
+    if _strip_unanchored_terminal_quote(source,target,context)!=target:
+        hits.append("The draft contains an unmatched terminal quote absent from source/context.")
+        target=_strip_unanchored_terminal_quote(source,target,context)
     def find(pattern,text):
         return re.search(pattern,text,re.I)
     def contradiction(pattern,wrong,explanation,*,except_source=None,except_context=True):
@@ -680,6 +690,22 @@ def lexical_conflicts(source,target,language,receipt,*,context=None):
                           'afternoon is not morning or midnight',
                           except_source=r'နံနက်|မနက်|သန်းခေါင်')
         elif code=='mg':
+            # If a source count attaches to a single attested dictionary
+            # sense, check whether the draft still attaches it to that
+            # object. This is an advisory discrepancy, never a substitution.
+            from .translation_reference_malagasy import counted_noun_evidence
+            counts=counted_noun_evidence(source)
+            numbers=("zero","one","two","three","four","five","six","seven","eight","nine","ten")
+            for form,number,noun in counts:
+                base=re.escape(noun)
+                forms=base+r"(?:s|es)?"
+                if noun.endswith("y"):forms+=r"|"+re.escape(noun[:-1])+r"ies"
+                if noun in {"child","person","man","woman","foot","tooth","mouse","goose","ox"}:continue
+                numeral=r"(?:"+str(number)+"|"+numbers[number]+r")"
+                # Only when a corresponding number is present and the
+                # simple gloss is missing from the entire target.
+                if find(r"\b"+numeral+r"\s+[^\W\d_]+\b",target) and not find(r"\b(?:"+forms+r")\b",target):
+                    hits.append(f"Malagasy counted noun {form!r}: indexed single noun gloss {noun!r}; check the specific object rather than replacing it with a different category.")
             # Abinal–Malzac's LÉNA is wet/damp, not a temperature.
             # For an ordinary predicate, require an actual wetness equivalent.
             if find(r'\b(?:mbola\s+)?lena\b',source) and not malagasy_metalinguistic(source):
@@ -1144,10 +1170,22 @@ def source_licensed_gender_postedit(source,draft,language,receipt,*,context=None
     if re.search(r'[“”«»"`]',source+' '+(context or '')+' '+draft):return draft
     old=neutral_subject_pronoun(source,draft,language,receipt,context=context)
     issues=lexical_conflicts(source,draft,language,receipt,context=context)
-    pronoun=lambda h: any(x in h for x in ('do not establish natural sex','does not establish natural sex','agent/pronoun has no source gender'))
+    pronoun=lambda h: any(x in h for x in ('do not establish natural sex','does not establish natural sex','does not specify natural sex','agent/pronoun has no source gender'))
     gender=lambda h: pronoun(h) or 'gender-neutral sibling' in h
     if not any(pronoun(i) for i in issues):return draft
     if old!=draft and not any(gender(i) for i in lexical_conflicts(source,old,language,receipt,context=context)):return old
+    # Attested leading third-person past concord with no explicit natural sex.
+    # Change only a sole subject pronoun before an invariant past verb;
+    # never change source participants, action, tense or modifiers.
+    if (code=='sw' and any('does not specify natural sex' in h for h in issues)
+            and re.match(r'^\s*ali[^\W\d_]{3,}\b',source,re.I)
+            and not re.search(r'[.!?]\s+\S',source)
+            and not re.search(r'[.!?]\s+\S',draft)
+            and len(re.findall(r'\b(?:he|she|him|her|his|hers|himself|herself)\b',draft,re.I))==1
+            and re.match(r'(?i:he|she) (?:[a-z]{3,}ed|swept|brought|took|gave|bought|went|came|put|ate|read|wrote|sent|kept|sold|paid|saw|heard|made|told|said|broke|cut|ran|drove|sat|stood|did|had|left|found)\b',draft)):
+        candidate=re.sub(r'^(?i:he|she) ', 'They ',draft,count=1)
+        after=lexical_conflicts(source,candidate,language,receipt,context=context)
+        if len(after)<len(issues) and not any(h not in issues for h in after):return candidate
     # Clause-internal negative contrast: one named Cebuano actor followed
     # by an overt neutral pronoun. Only repair the aligned subject of the
     # negative clause with an invariant auxiliary; leave the raw receipt,
@@ -1295,6 +1333,7 @@ def source_licensed_comparison_postedit(source,draft,language,receipt,*,context=
     never choose an unstated time, alter the surrounding action/number/name,
     rewrite a quote, or resolve multi-time ambiguity.
     """
+    draft=_strip_unanchored_terminal_quote(source,draft,context)
     if language.casefold()=='english' and _source_code(receipt)=='sw' and not re.search(r'[“”«»"`]',source+' '+draft):
         # A virtually verbatim source participant shortened by one final
         # letter is a spelling error, not a translated common noun.

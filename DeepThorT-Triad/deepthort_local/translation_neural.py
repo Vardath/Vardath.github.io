@@ -503,7 +503,8 @@ def contextual_reference_candidates(source,src,dst,*,root=None):
                 if articles:break
             if len(rows)>=4:break
     if (src,dst) in {("mg","en"),("en","mg")}:
-        from deepthort_local.translation_reference_malagasy import candidates
+        from deepthort_local.translation_reference_malagasy import candidates, indexed_lexical_context
+        if src=="mg":rows.extend(indexed_lexical_context(source,root))
         rows.extend(candidates(source,root,reverse=src=="en"))
         if src=="mg":
             # Historical bilingual OCR is advisory, not verified English glosses.
@@ -531,7 +532,7 @@ def initial_contextual_candidates(source,src,dst,evidence):
     is a *possible* reading, not a language identification or a fixed
     translation. Never include arbitrary Cebuano lexical/parallel rows.
     """
-    if len(evidence)==1 and (src in {"ceb","sw"} or dst=="mg"):
+    if len(evidence)==1 and (src in {"ceb","sw","mg"} or dst=="mg"):
         return tuple(r for r in contextual_reference_candidates(source,src,dst)
                      if r[0] not in {"parallel","reviewed-grammar"})
     if src=="ceb" and dst=="en" and set(evidence)=={"ceb","hil"}:

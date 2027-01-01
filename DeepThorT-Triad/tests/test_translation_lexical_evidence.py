@@ -104,6 +104,31 @@ class LexicalEvidenceTests(unittest.TestCase):
         retrieve.return_value=()
         self.assertFalse(lexical_conflicts(src,'She sweeps the yard but does not clean the window.','English',sw))
 
+    @patch("deepthort_local.translation_reference_specialist_morph.swahili_lexical_context")
+    def test_swahili_terminal_quote_does_not_hide_gender_or_copied_predicate(self,retrieve):
+        from deepthort_local.translation_lexical_evidence import source_licensed_comparison_postedit
+        sw={'source_language':'sw'}
+        retrieve.return_value=(('possible-finite-stem','Alifagia','fagia (verb): sweep',(),(),()),)
+        src='Alifagia uwanja lakini hakusafisha dirisha.'
+        draft='She swept the yard but did not clean the window."'
+        errors=lexical_conflicts(src,draft,'English',sw)
+        self.assertTrue(any('unmatched terminal quote' in x for x in errors))
+        self.assertTrue(any('natural sex' in x for x in errors))
+        self.assertTrue(any('remains untranslated' in x for x in lexical_conflicts(src,'Alifagia the yard but did not clean the window.','English',sw)))
+        self.assertEqual(source_licensed_comparison_postedit(src,draft,'English',sw),
+                         'They swept the yard but did not clean the window.')
+        self.assertEqual(source_licensed_comparison_postedit(src,draft,'English',sw,context='Mwanamke yule.'),
+                         'She swept the yard but did not clean the window.')
+        quoted='Alifagia alisema "ndiyo".'
+        self.assertEqual(source_licensed_comparison_postedit(quoted,'She said "yes".','English',sw),'She said "yes".')
+
+    @patch("deepthort_local.translation_reference_malagasy.counted_noun_evidence")
+    def test_malagasy_counted_indexed_noun_diagnostic(self,retrieve):
+        retrieve.return_value=(('trano',4,'house'),)
+        mg={'source_language':'mg'}
+        self.assertTrue(any('counted noun' in x for x in lexical_conflicts('Nahita trano efatra aho.','I saw four boats.','English',mg)))
+        self.assertFalse(any('counted noun' in x for x in lexical_conflicts('Nahita trano efatra aho.','I saw four houses.','English',mg)))
+
     def test_swahili_keys_not_functions(self):
         sw={'source_language':'sw'}
         self.assertTrue(lexical_conflicts('Aliweka funguo tatu mezani.',
