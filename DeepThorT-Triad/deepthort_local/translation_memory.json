@@ -1306,7 +1306,8 @@
       "Swahili personal names can look like common lexical words. Capitalization, human-action context and animate subject concord support a possible name; do not replace an established participant with a dictionary gloss. A sentence-initial capital alone does not establish a name; distinguish common animate nouns and preserve uncertainty where evidence is ambiguous.",
       "Short Swahili transitive stems -la and -nywa take object concord instead of support ku-. Preserve action and patient: vi/zi plural, ki/li/i/u singular; wa- animate plural (them or plural you), ni-/tu- me/us, m- animate singular without sex. Resolve pronouns from context, not guesses. Source: Dimitriadis, Object Marking in Swahili.",
       "Identify the verb stem and counted noun in each clause. Consult attested senses if a concrete noun is untranslated or replaced with an unrelated object. A later consumption action must not replace an earlier acquisition action. Compare possible root segmentations in context; do not invent glosses.",
-      "When futa describes wiping a concrete surface, do not substitute removal of the object. Compare the source-bound lexical action in each aligned sentence against both specialists."
+      "When futa describes wiping a concrete surface, do not substitute removal of the object. Compare the source-bound lexical action in each aligned sentence against both specialists.",
+      "Check finite clauses individually, including coordinated actions with a shared subject. Do not let an explicit agent in a later clause excuse dropping the agent in a preceding passive. Past negative concord plus -ku- retains the past and negation; use attested verb stems, including short roots after object concords."
     ],
     "target.georgian": [
       "Check weekdays individually and preserve corrections and negative contrasts. A different day of the week is not equivalent even if an independent reverse looks fluent. Reject malformed target output.",

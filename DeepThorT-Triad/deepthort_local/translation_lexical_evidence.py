@@ -350,7 +350,18 @@ def _swahili_predicate_discrepancies(source,target,context=None):
     ss,tt=split(source),split(target)
     if len(ss)!=len(tt):return []
     result=[]
+    # A later "we" cannot license an earlier agentless passive. Only split
+    # where the source and target have overt comparable clause connectives.
+    # A coordinated English verb may share its subject, so the leading
+    # clause is checked independently; later clauses retain the whole-unit
+    # participant check rather than requiring repeated English pronouns.
+    leading=[]
     for src,dst in zip(ss,tt):
+        sw=re.split(r"[,;]?\s*\b(?:kisha|halafu|lakini)\b\s*",src,maxsplit=1,flags=re.I)
+        en=re.split(r"[,;]?\s*\b(?:and then|and afterwards|and later|then|afterwards|later|but|however|and)\b\s*",dst,maxsplit=1,flags=re.I)
+        if len(sw)==len(en)==2 and all(part.strip() for part in sw+en):
+            leading.append((sw[0],en[0]))
+    for src,dst in list(zip(ss,tt))+leading:
         # Identity is conservative: no stemming on the English output.
         # The first-person check accepts active and passive actor renderings.
         possible=list(re.finditer(r'\b(ni|tu)(?:li|na|ta|me|ka)[^\W\d_]{3,}\b',src,re.I))
@@ -376,7 +387,26 @@ def _swahili_predicate_discrepancies(source,target,context=None):
                 result.append(f'Swahili finite form {form!r} remains untranslated; check the attested stem and its subject/tense/object concord.')
             else:
                 result.append(f'Swahili {form!r} has a possible first-person {"singular" if person=="ni" else "plural"} subject concord; the draft omits any corresponding participant.')
-    return result
+    # The leading animate third-person subject concord does not encode
+    # sex. Check only a leading subject pronoun and only attested stems,
+    # and do not override explicit sex or kinship anywhere in context.
+    # Similarly the negative past concord is not a present-tense negative.
+    for src,dst in zip(ss,tt):
+        checks=[]
+        third=re.match(r'^\s*(a(?:li|na|ta|me|ka)[^\W\d_]{3,})\b',src,re.I)
+        if third and re.match(r'^\s*(?:he|she)\b',dst,re.I) and not re.search(_SW_GENDER_EXPLICIT,source+' '+(context or ''),re.I):
+            checks.append((third[1],f'Swahili finite form {third[1]!r} does not specify natural sex; check source-neutral subject reference.'))
+        neg=re.search(r'\b((?:si|hu|ha|hatu|ham|hawa)ku[^\W\d_]{2,})\b',src,re.I)
+        if neg and re.search(r"\b(?:do not|does not|don't|doesn't)\b",dst,re.I) and not re.search(r"\b(?:did not|didn't|never)\b",dst,re.I):
+            checks.append((neg[1],f'Swahili possible negative past form {neg[1]!r}: do not substitute a present negative.'))
+        if not checks:continue
+        try:
+            attested={row[1].casefold() for row in swahili_lexical_context(src) if row[0]=='possible-finite-stem'}
+        except (OSError,ValueError,sqlite3.Error):
+            continue
+        for form,issue in checks:
+            if form.casefold() in attested:result.append(issue)
+    return list(dict.fromkeys(result))
 
 
 def lexical_conflicts(source,target,language,receipt,*,context=None):

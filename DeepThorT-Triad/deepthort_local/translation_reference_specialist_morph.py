@@ -52,10 +52,12 @@ def contextual_verb_evidence(source, src, dst, *, root=db.ROOT):
         rows.append(("attested-morphology",token,detail,tuple(x[0] for x in provenance),tuple(x[1] for x in provenance),tuple(x[2] for x in provenance)))
     return tuple(rows)
 
-# Swahili finite affirmative morphology: subject + tense/aspect + optional
+# Swahili finite affirmative and past negative morphology: subject + tense/aspect + optional
 # object + verb stem. Segmentation is a hypothesis, never a translation.
 # Source: University of Georgia, Kiswahili grammar; Dimitriadis (1999).
 _SW_FINITE = re.compile(r"^(ni|tu|wa|u|a|m)(li|na|ta|me|ka)([^\W\d_]{3,})$")
+# Negative past: si-/hu-/ha- subject series plus -ku-.
+_SW_NEG_PAST = re.compile(r"^(si|hu|ha|hatu|ham|hawa)ku([^\W\d_]{2,})$")
 _SW_OBJECTS = ("wa","ki","vi","zi","ni","tu","ku","mu","li","ya","m","u","i")
 
 def swahili_lexical_context(source, *, root=db.ROOT):
@@ -105,12 +107,13 @@ def swahili_lexical_context(source, *, root=db.ROOT):
     for token in tokens:
         form=token.casefold()
         finite=_SW_FINITE.fullmatch(form)
+        negative=_SW_NEG_PAST.fullmatch(form)
         choices=[]
-        if finite:
-            rest=finite[3]
+        if finite or negative:
+            rest=negative[2] if negative else finite[3]
             # Keep competing stems, including the unstripped form. A
             # preceding string that resembles concord may be part of a root.
-            stems=list(dict.fromkeys([rest]+[rest[len(obj):] for obj in _SW_OBJECTS if rest.startswith(obj) and len(rest)-len(obj)>=3]))
+            stems=list(dict.fromkeys([rest]+[rest[len(obj):] for obj in _SW_OBJECTS if rest.startswith(obj) and len(rest)-len(obj)>=2]))
             for stem in stems:
                 for variant in (stem,"-"+stem):
                     choices.extend(lookup(variant,("verb",)))
@@ -122,6 +125,7 @@ def swahili_lexical_context(source, *, root=db.ROOT):
         choices=list(dict.fromkeys(choices))
         if not choices or len(choices)>4:continue
         detail=" OR ".join(f"{stem} ({pos}): {gloss}" for stem,pos,gloss,*_ in choices)
+        if negative:detail="Possible past negative predicate; "+detail
         if len(detail)>600:continue
         evidence=tuple(dict.fromkeys(tuple(a[3:]) for a in choices))
         rows.append((kind,token,detail,tuple(x[0] for x in evidence),tuple(x[1] for x in evidence),tuple(x[2] for x in evidence)))

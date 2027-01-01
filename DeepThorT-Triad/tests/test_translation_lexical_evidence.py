@@ -81,10 +81,28 @@ class LexicalEvidenceTests(unittest.TestCase):
         self.assertFalse(lexical_conflicts(source,'A hole was dug by us.','English',sw))
         self.assertFalse(lexical_conflicts('Neno “Tulichimba” lina maana gani?', 'What does “Tulichimba” mean?', 'English',sw))
         self.assertFalse(lexical_conflicts(source,'A hole was dug.','English',{'source_language_candidates':['sw','id']}))
+        retrieve.return_value=(('possible-finite-stem','Tulichimba','chimba (verb): dig',(),(),()),('possible-finite-stem','tulipanda','panda (verb): plant',(),(),()))
+        coordinated='Tulichimba shimo, kisha tulipanda maua.'
+        self.assertTrue(lexical_conflicts(coordinated,'A hole was dug, then we planted flowers.','English',sw))
+        self.assertFalse(lexical_conflicts(coordinated,'We dug a hole and planted flowers.','English',sw))
+        self.assertFalse(lexical_conflicts(coordinated,'A hole was dug by us, then we planted flowers.','English',sw))
         retrieve.return_value=()
         self.assertFalse(lexical_conflicts(source,'A hole was dug.','English',sw))
         retrieve.return_value=(('possible-finite-stem','Nitataka','possible stem',(),(),()),)
         self.assertFalse(lexical_conflicts('Nitataka alichimba shimo.', 'Nitataka dug a hole.', 'English',sw))
+
+    @patch("deepthort_local.translation_reference_specialist_morph.swahili_lexical_context")
+    def test_attested_swahili_gender_and_negative_past(self,retrieve):
+        sw={'source_language':'sw'}
+        retrieve.return_value=(('possible-finite-stem','Alifagia','fagia (verb): sweep',(),(),()),('possible-finite-stem','hakusafisha','Possible past negative predicate; safisha (verb): clean',(),(),()))
+        src='Alifagia uwanja lakini hakusafisha dirisha.'
+        errors=lexical_conflicts(src,'She sweeps the yard but does not clean the window.','English',sw)
+        self.assertTrue(any('natural sex' in x for x in errors))
+        self.assertTrue(any('negative past' in x for x in errors))
+        self.assertFalse(lexical_conflicts(src,'They swept the yard but did not clean the window.','English',sw))
+        self.assertFalse(lexical_conflicts(src,'She swept the yard but did not clean the window.','English',sw,context='Mwanamke yule.'))
+        retrieve.return_value=()
+        self.assertFalse(lexical_conflicts(src,'She sweeps the yard but does not clean the window.','English',sw))
 
     def test_swahili_keys_not_functions(self):
         sw={'source_language':'sw'}

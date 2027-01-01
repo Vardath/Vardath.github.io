@@ -81,4 +81,21 @@ class Morphology(unittest.TestCase):
                 self.assertIn("give birth (euphemistic)",evidence["Nilifungua"])
                 self.assertNotIn("bare inflection",evidence["Nilifungua"])
                 self.assertIn("to close",evidence["Nilifunga"])
+    def test_negative_past_short_object_stem_evidence(self):
+        import json
+        from deepthort_local.translation_reference_specialist_morph import swahili_lexical_context
+        with tempfile.TemporaryDirectory() as p:
+            root=Path(p);source=root/'fixture.source'
+            entries=[{"word":"pa","pos":"verb","senses":[{"glosses":["to give"]}]},
+                     {"word":"wageni","pos":"noun","senses":[{"glosses":["guests"]}]}]
+            source.write_text("".join(json.dumps(dict(row,lang_code="sw"))+"\n" for row in entries),encoding="utf8")
+            b=source.read_bytes()
+            spec=dict(kind="jsonl",code="sw",bytes=len(b),sha256=hashlib.sha256(b).hexdigest(),url="https://example.invalid",revision="fixture",license="fixture")
+            with patch.object(db,"packs",return_value={"fixture":spec}):
+                self.assertEqual(db.build("fixture",source,root),2)
+                rows=swahili_lexical_context("Hakuwapa wageni vitabu.",root=root)
+                evidence={row[1]:row[2] for row in rows}
+                self.assertIn("Possible past negative predicate",evidence["Hakuwapa"])
+                self.assertIn("pa (verb): to give",evidence["Hakuwapa"])
+                self.assertIn("guests",evidence["wageni"])
 if __name__=='__main__':unittest.main()
