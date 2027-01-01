@@ -149,11 +149,15 @@ class LexicalEvidenceTests(unittest.TestCase):
         source="Nividy vary i Mira."
         issues=lexical_conflicts(source,"Nividy rice from Mira.","English",mg)
         self.assertTrue(any("remains untranslated" in x for x in issues))
-        self.assertTrue(any("rendered only as an origin" in x for x in issues))
+        self.assertTrue(any("rendered only as a location or origin" in x for x in issues))
         self.assertFalse(lexical_conflicts(source,"Mira purchased rice.","English",mg))
+        self.assertTrue(any("rendered only as a location or origin" in x for x in lexical_conflicts(
+            source,"Rice was bought in Mira.","English",mg)))
+        self.assertFalse(any("rendered only as a location or origin" in x for x in lexical_conflicts(
+            "Nitondra fanomezana avy amin i Mira.", "A gift was brought from Mira.", "English", mg)))
         self.assertFalse(any("remains untranslated" in x for x in lexical_conflicts(
             'Nividy vary i Mira.', 'Mira bought rice.', 'English', {'source_language_candidates':['mg','skg']})))
-        self.assertFalse(any("rendered only as an origin" in x for x in lexical_conflicts(
+        self.assertFalse(any("rendered only as a location or origin" in x for x in lexical_conflicts(
             'Nitondra fanomezana avy amin i Mira.', 'Brought a present from Mira.', 'English', mg)))
         self.assertFalse(any("remains untranslated" in x for x in lexical_conflicts(
             'Nilaza ny teny "Nividy" i Mira.', 'Mira said the word "Nividy".', 'English', mg)))

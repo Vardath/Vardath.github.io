@@ -762,12 +762,12 @@ def lexical_conflicts(source,target,language,receipt,*,context=None):
                         hits.append(f'Malagasy leading possible actor-voice predicate {predicate!r} remains untranslated; retain its action, not its source spelling.')
                     # One i-marked participant, no separately stated
                     # origin or voice/focus construction; a sole English
-                    # from-name phrase is not an adequate actor reading.
+                    # locative or origin name phrase is not an adequate actor reading.
                     if (len(re.findall(r"(?<![\w’'])i\s+[A-Z][^\W\d_]+\b",source))==1
                             and not find(r'\b(?:avy|no)\b',source)
                             and len(re.findall(r'(?<!\w)'+re.escape(name)+r'(?!\w)',target,re.I))==1
-                            and find(r'\bfrom\s+'+re.escape(name)+r'\b',target)):
-                        hits.append(f'Malagasy possible actor-voice subject {name!r} is rendered only as an origin; check participant roles independently.')
+                            and find(r'\b(?:from|in|at|near)\s+'+re.escape(name)+r'\b',target)):
+                        hits.append(f'Malagasy possible actor-voice subject {name!r} is rendered only as a location or origin; check participant roles independently.')
             # Named actor and coordinated actor-voice predicate: a name
             # alone supplies no sex marker. Restrict to a single named
             # participant and a conjunction before an actor-voice form.

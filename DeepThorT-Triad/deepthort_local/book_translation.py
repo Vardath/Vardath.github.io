@@ -1,5 +1,6 @@
 """Local, passage-aligned translation drafts, separate from book analysis."""
 from contextlib import closing, contextmanager, ExitStack
+from collections import Counter
 from hashlib import sha256
 from html import escape
 import json
@@ -1416,6 +1417,44 @@ def specialist_comparison_candidate(source,receipt,language,*,source_context=Non
     return draft,rows
 
 
+def _strong_source_recovery_preference(source, entries):
+    """Rank intact disputed drafts for display, never semantic certification.
+
+    Compare recovery of the same whitespace-separated source tokens in each
+    model's own independent reverse diagnostic. A reverse is lossy and can
+    reproduce an error; use only a large separation, with several additional
+    distinct source words actually recovered, and retain uncertainty. Do not
+    score edited candidates against a reverse of different target text.
+    """
+    tokens=lambda text:re.findall(r"[^\W_]+",text.casefold(),re.UNICODE)
+    words=tokens(source)
+    if len(words)<6 or any(not w.isascii() and not all(
+            ord(c)<0x250 or 0x1e00<=ord(c)<=0x1eff for c in w) for w in words):
+        return None
+    original=Counter(words)
+    if len(original)<6:return None
+    scored=[]
+    for entry in entries:
+        receipt,draft,_=entry
+        reverse=receipt.get('roundtrip')
+        if (not isinstance(reverse,str) or not reverse.strip()
+                or draft!=receipt.get('draft','').strip()
+                or len(receipt.get('source_language_candidates') or [])>1):
+            return None
+        rendered=Counter(tokens(reverse))
+        recovered=original & rendered
+        score=sum(recovered.values())/max(len(words),sum(rendered.values()),1)
+        scored.append((score,entry,recovered))
+    if len(scored)<2:return None
+    scored.sort(key=lambda r:r[0],reverse=True)
+    best,second=scored[:2]
+    # Do not use this heuristic to break a close or contradictory tie.
+    if (best[0]<.65 or best[0]-second[0]<.25 or
+            len(set(best[2])-set(second[2]))<2):
+        return None
+    return best[1],best[0],second[0]
+
+
 def _specialist_only_review(client,session,language,source,primary,cancelled,*,source_context=None):
     """Evaluate exact native translator outputs without a general-model vote.
 
@@ -1565,6 +1604,17 @@ def _specialist_only_review(client,session,language,source,primary,cancelled,*,s
             return 'uncertain',clean[0][1],prefix+'Source language remains ambiguous among '+', '.join(candidates)+'; specialist draft retained pending source confirmation. '+all_notes
         return 'draft',clean[0][1],prefix+'Only candidate without detected contradictions; independent semantic confirmation is still required. '+all_notes
     if clean:
+        # Enable this diagnostic only for the measured Malagasy→English
+        # disagreement path. Other language pairs need separate evidence;
+        # good source recovery can still hide an unsupported gender, action
+        # or participant, especially in Swahili.
+        preferred=(_strong_source_recovery_preference(source,clean)
+                   if language.casefold()=='english' and all(
+                       e[0].get('source_language')=='mg' for e in clean) else None)
+        if preferred is not None:
+            chosen,score,second=preferred
+            return 'uncertain',chosen[1],prefix+(
+                f'Disputed intact draft with substantially greater source-word recovery in its independent reverse diagnostic ({score:.0%} versus {second:.0%}); provisional preference only, not a verified translation. ')+all_notes
         return 'uncertain',clean[0][1],prefix+'Different specialist outputs could not be reconciled using local source evidence; first intact candidate retained. '+all_notes
     if flagged:
         # Keep the least contradicted raw specialist output for inspection,

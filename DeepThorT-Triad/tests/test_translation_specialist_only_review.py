@@ -48,6 +48,34 @@ class SpecialistOnlyReview(unittest.TestCase):
         self.assertEqual(result[:2],('uncertain',self.valid))
         self.assertIn('could not be reconciled',result[2])
 
+    def test_stronger_source_recovery_ranks_disputed_intact_draft_only(self):
+        source="A musician packed the violin before boarding the ferry."
+        first={"draft":"first", "roundtrip":"The musician sold an instrument at the station."}
+        second={"draft":"second", "roundtrip":"A musician packed the violin before boarding a ferry."}
+        entries=[(first,"first",[]),(second,"second",[])]
+        selected=b._strong_source_recovery_preference(source,entries)
+        self.assertEqual(selected[0][1],"second")
+        self.assertEqual(b._strong_source_recovery_preference(source,entries[::-1])[0][1],"second")
+        self.assertIsNone(b._strong_source_recovery_preference(source,[(first,"edited",[]),entries[1]]))
+        self.assertIsNone(b._strong_source_recovery_preference(source,[(first,"first",[]),(dict(second,roundtrip=first["roundtrip"]),"second",[])]))
+        self.assertIsNone(b._strong_source_recovery_preference(source,[(first,"first",[]),(dict(second,source_language_candidates=["en","fr"]),"second",[])]))
+        self.assertIsNone(b._strong_source_recovery_preference("A short sentence.",entries))
+
+    def test_stronger_reverse_does_not_promote_semantic_status(self):
+        source="Nandeha tany amin'ny tanàna ny mpampianatra omaly."
+        p=dict(pair='hymt3',model_sha256='a'*64,source_sha256=hashlib.sha256(source.encode()).hexdigest(),
+               source_language='mg',draft='The teacher left the village.',roundtrip='Niala tao an-tanàna.')
+        q=dict(p,pair='multilingual',model_sha256='b'*64,draft='The teacher went to town yesterday.',roundtrip=source)
+        with patch.object(b,'_neural_receipt',return_value=None),patch.object(b,'_multilingual_receipt',side_effect=lambda *a,**kw:None if kw.get('indic') else q),patch('deepthort_local.translation_lexical_evidence.lexical_conflicts',return_value=[]),patch('deepthort_local.translation_calendar_evidence.conflict',return_value=False):
+            result=b._specialist_only_review(Mock(),'s','English',source,p,lambda:False)
+        self.assertEqual(result[:2],('uncertain',q['draft']))
+        self.assertIn('provisional preference only',result[2])
+        # No generalisation to other languages without measured evidence.
+        p['source_language']=q['source_language']='sw'
+        with patch.object(b,'_neural_receipt',return_value=None),patch.object(b,'_multilingual_receipt',side_effect=lambda *a,**kw:None if kw.get('indic') else q),patch('deepthort_local.translation_lexical_evidence.lexical_conflicts',return_value=[]),patch('deepthort_local.translation_calendar_evidence.conflict',return_value=False):
+            result=b._specialist_only_review(Mock(),'s','English',source,p,lambda:False)
+        self.assertEqual(result[:2],('uncertain',p['draft']))
+
     def test_roundtrip_contradiction_uses_intact_other_translator(self):
         p=self.receipt('hymt3','a','Veuillez laisser six tasses près de la fenêtre.',
                        'Please leave six cups beside the window.')
