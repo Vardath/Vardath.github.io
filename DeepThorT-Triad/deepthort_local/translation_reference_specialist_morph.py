@@ -51,3 +51,69 @@ def contextual_verb_evidence(source, src, dst, *, root=db.ROOT):
         provenance=tuple(dict.fromkeys(tuple(a[3:]) for a in analyses))
         rows.append(("attested-morphology",token,detail,tuple(x[0] for x in provenance),tuple(x[1] for x in provenance),tuple(x[2] for x in provenance)))
     return tuple(rows)
+
+# Swahili finite affirmative morphology: subject + tense/aspect + optional
+# object + verb stem. Segmentation is a hypothesis, never a translation.
+# Source: University of Georgia, Kiswahili grammar; Dimitriadis (1999).
+_SW_FINITE = re.compile(r"^(ni|tu|wa|u|a|m)(li|na|ta|me|ka)([^\W\d_]{3,})$")
+_SW_OBJECTS = ("wa","ki","vi","zi","ni","tu","ku","mu","li","ya","m","u","i")
+
+def swahili_lexical_context(source, *, root=db.ROOT):
+    """Retrieve actual indexed English lexical senses, including possible
+    finite stem analyses. Never guess a name, replace text, or choose a sense.
+    """
+    if not isinstance(source,str) or not 0<len(source)<=2600:
+        return ()
+    from pathlib import Path
+    if not Path(root).is_dir():return ()
+    tokens=list(dict.fromkeys(_WORD.findall(source)))[:18]
+    cache={}
+    def lookup(form,pos):
+        k=(form,pos)
+        if k in cache:return cache[k]
+        result=[]
+        for row in db.lookup("sw",form,root,limit=8):
+            data=row.get("data",{})
+            if db.key(row.get("head",""))!=db.key(form) or data.get("pos") not in pos:
+                continue
+            if data.get("word") and db.key(data["word"])!=db.key(form):continue
+            senses=[]
+            for sense in data.get("senses",[]):
+                if not isinstance(sense,dict) or sense.get("alt_of"):continue
+                if sense.get("form_of") and not (data.get("pos")=="noun" and "plural" in sense.get("tags",[])):continue
+                for gloss in sense.get("glosses",[]):
+                    if isinstance(gloss,str) and 0<len(gloss)<=180 and db.key(gloss)!=db.key(form) and not any(c in gloss for c in "\n\r<>[]{}"):
+                        senses.append(gloss)
+            senses=list(dict.fromkeys(senses))
+            if not senses or len(senses)>5:continue
+            detail=" OR ".join(senses)
+            if len(detail)>480:continue
+            result.append((form,data["pos"],detail,row["source"],row["revision"],row["license"]))
+        cache[k]=tuple(dict.fromkeys(result))
+        return cache[k]
+    rows=[]
+    for token in tokens:
+        form=token.casefold()
+        finite=_SW_FINITE.fullmatch(form)
+        choices=[]
+        if finite:
+            rest=finite[3]
+            # Keep competing stems, including the unstripped form. A
+            # preceding string that resembles concord may be part of a root.
+            stems=list(dict.fromkeys([rest]+[rest[len(obj):] for obj in _SW_OBJECTS if rest.startswith(obj) and len(rest)-len(obj)>=3]))
+            for stem in stems:
+                for variant in (stem,"-"+stem):
+                    choices.extend(lookup(variant,("verb",)))
+            kind="possible-finite-stem"
+        elif token.islower() and len(form)>=4:
+            choices.extend(lookup(form,("noun","verb","adj","adv")))
+            kind="exact-lexical-senses"
+        else:continue
+        choices=list(dict.fromkeys(choices))
+        if not choices or len(choices)>4:continue
+        detail=" OR ".join(f"{stem} ({pos}): {gloss}" for stem,pos,gloss,*_ in choices)
+        if len(detail)>600:continue
+        evidence=tuple(dict.fromkeys(tuple(a[3:]) for a in choices))
+        rows.append((kind,token,detail,tuple(x[0] for x in evidence),tuple(x[1] for x in evidence),tuple(x[2] for x in evidence)))
+        if len(rows)>=4:break
+    return tuple(rows)

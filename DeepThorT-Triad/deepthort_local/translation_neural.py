@@ -465,8 +465,9 @@ def contextual_reference_candidates(source,src,dst,*,root=None):
     root=reference_root if root is None else root
     rows=[]
     if src=='sw' and dst=='en':
-        from deepthort_local.translation_reference_specialist_morph import contextual_verb_evidence
+        from deepthort_local.translation_reference_specialist_morph import contextual_verb_evidence, swahili_lexical_context
         rows.extend(contextual_verb_evidence(source,src,dst,root=root))
+        rows.extend(swahili_lexical_context(source,root=root))
     if dst=='en' and src=='ceb':
         tokens=list(dict.fromkeys(re.findall(r"[^\W\d_]+(?:[-’'][^\W\d_]+)*",source,re.UNICODE)))
         # Wolff's headword index does not contain every conjugated form.
@@ -521,7 +522,7 @@ def contextual_reference_candidates(source,src,dst,*,root=None):
     rows=notes[-2:]+rows
     for row in examples(src,dst,source,root,limit=2):
         rows.append(('parallel',row['source'],row['target'],row['archive'],str(row.get('unit',row['line'])),row['revision'],row['license']))
-    return tuple(rows[:6])
+    return tuple(rows[:10 if src=="sw" and dst=="en" else 6])
 
 def initial_contextual_candidates(source,src,dst,evidence):
     """Only include source-specific context when language is confirmed.
@@ -624,6 +625,8 @@ def translate_local(base,pack,language,source,*,source_context=None):
                     contextual=contextual_reference_candidates(source,src,dst)
                     revised=_infer_hymt(model,tokenizer,src,dst,normalized,
                         **({"terms":terms} if terms else {}),
+                        **({"dictionary":dictionary} if dictionary else {}),
+                        **({"parallel":parallel} if parallel else {}),
                         **({"contextual":contextual} if contextual else {}),
                         **({"memory":initial_memory} if initial_memory else {}),
                         review=tuple(initial_issues))

@@ -29,4 +29,30 @@ class Morphology(unittest.TestCase):
                 self.assertIn('future',evidence[1][2])
                 self.assertEqual(evidence[0][3:],(('https://example.invalid',),('fixture',),('fixture',)))
                 self.assertEqual(contextual_verb_evidence('alisoma','sw','en',root=root),())
+    def test_swahili_lexical_grounding_keeps_real_senses_and_root_alternatives(self):
+        import json
+        from deepthort_local.translation_reference_specialist_morph import swahili_lexical_context
+        from deepthort_local.translation_neural import contextual_reference_candidates
+        with tempfile.TemporaryDirectory() as p:
+            root=Path(p);source=root/'fixture.source'
+            entries=[{"word":"chora","pos":"verb","senses":[{"glosses":["draw","paint"]}]},
+                     {"word":"chor","pos":"noun","senses":[{"glosses":["unrelated noun"]}]},
+                     {"word":"maua","pos":"noun","senses":[{"glosses":["plural of ua (flowers)"],"tags":["form-of","plural"],"form_of":[{"word":"ua"}]}]},
+                     {"word":"Rehema","pos":"name","senses":[{"glosses":["personal name"]}]},
+                     {"word":"picha","pos":"noun","senses":[{"glosses":["picture","image"]}]}]
+            source.write_text("".join(json.dumps(dict(row,lang_code="sw"))+"\n" for row in entries),encoding="utf8")
+            b=source.read_bytes()
+            spec=dict(kind="jsonl",code="sw",bytes=len(b),sha256=hashlib.sha256(b).hexdigest(),url="https://example.invalid",revision="fixture",license="fixture")
+            with patch.object(db,"packs",return_value={"fixture":spec}):
+                self.assertEqual(db.build("fixture",source,root),5)
+                rows=swahili_lexical_context("Nilichora maua. Rehema aliichora picha.",root=root)
+                self.assertEqual([r[0] for r in rows],["possible-finite-stem","exact-lexical-senses","possible-finite-stem","exact-lexical-senses"])
+                self.assertIn("draw OR paint",rows[0][2]);self.assertIn("flowers",rows[1][2])
+                self.assertIn("chora (verb)",rows[2][2]);self.assertNotIn("unrelated noun",str(rows))
+                self.assertNotIn("personal name",str(rows))
+                self.assertEqual(rows[0][3:],(("https://example.invalid",),("fixture",),("fixture",)))
+                with patch("deepthort_local.translation_reference_parallel.examples",return_value=[]):
+                    candidates=contextual_reference_candidates("Nilichora maua.","sw","en",root=root)
+                self.assertTrue(any(r[0]=="exact-lexical-senses" and r[1]=="maua" for r in candidates))
+                self.assertEqual(swahili_lexical_context("Unknown.",root=root),())
 if __name__=='__main__':unittest.main()

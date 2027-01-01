@@ -810,7 +810,8 @@
       {
         "pattern": "\\b(?:ni|u|a|tu|m|wa)(?:li|na|ta|me|ka)futa\\b",
         "cue": "Compare context of futa: a concrete surface can be wiped, a mark erased. Do not remove the surface itself if the action is wiping; do not generalize this to every meaning of futa. TUKI lexical senses."
-      }
+      },
+      {"pattern": "\\b(?:ni|tu|wa|u|a|m)(?:li|na|ta|me|ka)[^\\W\\d_]{3,}\\b", "cue": "Analyze each finite clause separately. Verify the concrete noun and verb against indexed senses when available; preserve the first action independently of later actions. Possible stem segmentations are alternatives, not a fixed gloss. Retain the counted noun rather than replacing it with a related category or leaving it untranslated."}
     ],
     "ka": [
       {
@@ -1304,6 +1305,7 @@
       "Do not translate a person’s name as a common noun merely to remove unsupported gender. When the initial specialist preserves a plausible source participant and a retry loses that spelling, reject the retry; use neutral reference with source-supported past-tense actions, and retain uncertainty if necessary.",
       "Swahili personal names can look like common lexical words. Capitalization, human-action context and animate subject concord support a possible name; do not replace an established participant with a dictionary gloss. A sentence-initial capital alone does not establish a name; distinguish common animate nouns and preserve uncertainty where evidence is ambiguous.",
       "Short Swahili transitive stems -la and -nywa take object concord instead of support ku-. Preserve action and patient: vi/zi plural, ki/li/i/u singular; wa- animate plural (them or plural you), ni-/tu- me/us, m- animate singular without sex. Resolve pronouns from context, not guesses. Source: Dimitriadis, Object Marking in Swahili.",
+      "Identify the verb stem and counted noun in each clause. Consult attested senses if a concrete noun is untranslated or replaced with an unrelated object. A later consumption action must not replace an earlier acquisition action. Compare possible root segmentations in context; do not invent glosses.",
       "When futa describes wiping a concrete surface, do not substitute removal of the object. Compare the source-bound lexical action in each aligned sentence against both specialists."
     ],
     "target.georgian": [
