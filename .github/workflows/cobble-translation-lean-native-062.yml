@@ -112,6 +112,7 @@ jobs:
         path: |
           ${{ runner.temp }}/cobble-original-setup-files/Dedicated-*.json
           ${{ runner.temp }}/cobble-original-setup-files/Lean-*.json
+          ${{ runner.temp }}/cobble-original-setup-files/Lean-*.log
         if-no-files-found: error
         retention-days: 7
     - uses: actions/cache/save@v4

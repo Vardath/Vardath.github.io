@@ -3,7 +3,7 @@
   "source_tree": "9e59707551938a5e6a6d285ddc8e61889ad66163",
   "setup_sha256": "e298f9ca8aabc656f43c2223ff2ea3dc6bff5b62c758e28da48316cb997ddd17",
   "files": {
-    "ci_native_lean_online.py": "e1061d1bf9733252a37afe31a85953b1a923b372c73a87648212f2f0c1ea8c3d",
+    "ci_native_lean_online.py": "c4fdeebc6de864912fa719adef3bd3c4b92ed524bd0a17487b29705f42462baf",
     "ci_translation_pack_acquisition.py": "498a584f81ca6d46cfe035cd955aa9a74139c7f12b3ccaf852bb00632d6ba025",
     "ci_translation_repair_provision.py": "341e7c843ec5d2536dab17c4d0d3e7b0a0e1038cb8760a6e676db5eefb245898"
   },

@@ -1,5 +1,5 @@
 """Live online-first source-only tests; no expected answers in model inputs."""
-import argparse,json,os,subprocess,sys
+import argparse,json,os,subprocess,sys,traceback,faulthandler
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from unittest.mock import patch
@@ -25,7 +25,7 @@ def execute(record,proof):
     if (ROOT/'models'/'translation-reference').exists():raise ValueError('Unexpected large reference collection')
     engine=None
     results=[]
-    online.PATH.parent.mkdir(exist_ok=True)
+    online.PATH.parent.mkdir(parents=True,exist_ok=True)
     with TemporaryDirectory(dir=os.environ['RUNNER_TEMP']) as temp:
         for case_id,src,tgt,host,source in CASES:
             row={'id':case_id,'source_language':src,'target':tgt,'host':host,'source':source,'status':'execution_failed','remote':[],'local':[],'specialists':[],'general_calls':[]}
@@ -41,11 +41,11 @@ def execute(record,proof):
                 def wrapped(*a,**k):
                     r=fn(*a,**k);dest.append(r);return r
                 return wrapped
-            # Approved public test text and authenticated provider policy, no account or key.
-            online.save({'mode':'internet-first','host':host},approval=True)
-            request=books.inline_request(f'Translate from {src} to {tgt}: {source}')
-            client=LocalModelClient(Path(temp)/(case_id+'.sqlite3'),timeout=None,role='receptionist')
             try:
+                # Approved public test text; no live account or key.
+                online.save({'mode':'internet-first','host':host},approval=True)
+                request=books.inline_request(f'Translate from {src} to {tgt}: {source}')
+                client=LocalModelClient(Path(temp)/(case_id+'.sqlite3'),timeout=None,role='receptionist')
                 if request!=(tgt,source,src):raise ValueError('Source chat route mismatch')
                 with patch('deepthort_local.client.local_opener',return_value=SimpleNamespace(open=transport)),patch.object(online,'internet_only',side_effect=observe(online.internet_only,row['remote'])),patch.object(books,'_translate_fragment_local',side_effect=observe(books._translate_fragment_local,row['local'])),patch.object(specialist,'invoke',side_effect=observe(specialist.invoke,row['specialists'])),patch.object(neural,'invoke',side_effect=observe(neural.invoke,row['specialists'])),patch.object(broad,'invoke',side_effect=observe(broad.invoke,row['specialists'])):
                     row['result']=books.translate_inline(client,case_id,request,lambda:False)
@@ -59,14 +59,33 @@ def execute(record,proof):
 def main():
     p=argparse.ArgumentParser();p.add_argument('build',type=Path);p.add_argument('proof',type=Path);p.add_argument('--capped',action='store_true');p.add_argument('--native',action='store_true');a=p.parse_args()
     record,build,proof=hosted_paths(ROOT,a.build,a.proof,env=os.environ,platform=sys.platform)
-    if a.native:return execute(record,proof)
+    if a.native:
+        with proof.with_suffix('.native-fault.log').open('w',encoding='utf8') as fault:
+            faulthandler.enable(file=fault)
+            try:return execute(record,proof)
+            except BaseException as e:
+                proof.with_suffix('.native-error.json').write_text(json.dumps({'type':type(e).__name__,'error':str(e),'trace':traceback.format_exc()},ensure_ascii=False),encoding='utf8')
+                raise
+            finally:faulthandler.disable()
     if a.capped:
         from deepthort_local.triad_profiles import runtime_path
         from ci_translation_pack_acquisition import installed_acquisition
         acquired=installed_acquisition(['modern-morphology','hymt3','multilingual'])
         with proof.with_suffix('.acquisition.json').open('x',encoding='utf8') as f:json.dump(acquired,f,indent=2)
-        subprocess.run([str(runtime_path(ROOT)),'-I',str(ROOT/'install_translation_specialist.py'),'--verify-language-identifier'],cwd=ROOT,check=True)
-        raise SystemExit(subprocess.run([str(runtime_path(ROOT)),'-I',__file__,str(build),str(proof),'--native'],cwd=ROOT).returncode)
+        # The Windows Job Object intentionally does not inherit console handles.
+        # Capture phase diagnostics to artifacts even if the child dies abruptly.
+        def run_phase(name,command):
+            with proof.with_suffix('.'+name+'.log').open('wb') as log:
+                result=subprocess.run(command,cwd=ROOT,stdout=log,stderr=subprocess.STDOUT)
+            proof.with_suffix('.'+name+'.json').write_text(json.dumps({'phase':name,'returncode':result.returncode}),encoding='utf8')
+            result.check_returncode()
+        try:
+            run_phase('lid',[str(runtime_path(ROOT)),'-I',str(ROOT/'install_translation_specialist.py'),'--verify-language-identifier'])
+            run_phase('native',[str(runtime_path(ROOT)),'-I',__file__,str(build),str(proof),'--native'])
+        except BaseException as e:
+            proof.with_suffix('.capped-error.json').write_text(json.dumps({'type':type(e).__name__,'error':str(e),'trace':traceback.format_exc()},ensure_ascii=False),encoding='utf8')
+            raise
+        return
     from deepthort_local.resource_policy import HIGH_RESERVE
     from deepthort_local.win_cpu_cap import MAX_CPU_PERCENT,MAX_RAM_PERCENT,run_capped
     raise SystemExit(run_capped([sys.executable,'-E',__file__,str(build),str(proof),'--capped'],cwd=ROOT,percent=MAX_CPU_PERCENT,ram_percent=MAX_RAM_PERCENT,free_reserve_percent=HIGH_RESERVE,fixed_ram_ceiling=True,policy_event=lambda m:print(m,flush=True)))
