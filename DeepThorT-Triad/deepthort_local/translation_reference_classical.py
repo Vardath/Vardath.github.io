@@ -62,7 +62,17 @@ def acquire(name,root=ROOT,reserve_bytes=1024**3):
         if spec["format"]=="bislama-spelling":
             from .translation_reference_bislama import SOURCES
             if rel not in SOURCES or info.get("url")!=SOURCES[rel][0]:raise ValueError("Unknown Bislama source URL")
-            url=SOURCES[rel][0]
+            # The publisher occasionally returns a different response at the
+            # same URL. Ship the complete, previously verified GPL-2 source
+            # snapshot and never relax the manifest check or fetch a substitute.
+            bundled=_local(Path(__file__).parent,"reference_source_snapshots/bislama/"+rel)
+            if not _verified(bundled,info):
+                raise ValueError("Missing or modified bundled Bislama source: "+rel)
+            shutil.copyfile(bundled,stage)
+            if not _verified(stage,info):
+                raise ValueError("Bislama snapshot copy hash mismatch: "+rel)
+            os.replace(stage,path)
+            continue
         if spec["format"]=="th-volubilis":
             from .translation_reference_volubilis import URL
             if rel!="mundo.xlsx":raise ValueError("Unknown Volubilis source")

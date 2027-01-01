@@ -49,3 +49,27 @@ class BislamaReferenceTests(unittest.TestCase):
                 (base/"bislama.txt").write_bytes(b"changed")
                 with self.assertRaisesRegex(ValueError,"source mismatch"):
                     classical.verify(b.NAME,root)
+
+
+    def test_bundled_full_source_acquires_without_network_and_rejects_corruption(self):
+        with TemporaryDirectory() as path:
+            root=Path(path)
+            with patch.object(classical.urllib.request, "build_opener") as opener:
+                opener.return_value.open.side_effect=AssertionError("network forbidden")
+                base=classical.acquire(b.NAME,root,0)
+                b.verify_sources(base)
+                self.assertEqual(len(b.audit(base)[0]),6846)
+                self.assertTrue((base/"COPYING.GPL-2.txt").is_file())
+                self.assertTrue((base/"INDEX-LICENSE.txt").is_file())
+                opener.return_value.open.assert_not_called()
+            (base/"BI-EN.pdf").write_bytes(b"corrupt")
+            with self.assertRaisesRegex(ValueError,"Changed classical source"):
+                classical.acquire(b.NAME,root,0)
+
+    def test_wrong_bundled_source_fails_closed(self):
+        with TemporaryDirectory() as path:
+            root=Path(path)
+            with patch.object(classical,"_verified",return_value=False), patch.object(classical.urllib.request,"build_opener") as opener:
+                with self.assertRaisesRegex(ValueError,"Missing or modified bundled Bislama source"):
+                    classical.acquire(b.NAME,root,0)
+                opener.return_value.open.assert_not_called()

@@ -680,6 +680,12 @@ The normal offline reference stage acquires the complete Government of Vanuatu
 Bislama Spelling Dictionary v1.1, published in 2007 and distributed as the
 28 November 2015 bidirectional PDFs and ASCII spelling list
 (https://bislama.org/bislama-dictionary). All three files are pinned by SHA-256.
+The original unmodified GPL-2 files are included in the application source
+snapshot at `deepthort_local/reference_source_snapshots/bislama/`, with the
+GPL-2 licence text in `deepthort_local/translation_reference_bislama_GPL-2.txt`.
+This avoids unreliable publisher responses during installation. The installer
+verifies the bundled bytes and each staged copy; a missing or changed snapshot
+fails closed rather than accepting altered data.
 The index is built from 6,846 dictionary records, independently reconciled
 against the English–Bislama edition and spelling list, with 6,634 distinct
 normalized Bislama keys, 5,852 English keys and 6,846 reverse links. Each result
