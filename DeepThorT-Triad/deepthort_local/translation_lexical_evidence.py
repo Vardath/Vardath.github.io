@@ -739,6 +739,35 @@ def lexical_conflicts(source,target,language,receipt,*,context=None):
                           r'\b(?:he|she|him|her|his|hers)\b',
                           'third-person agent/pronoun has no source gender; preserve a neutral referent or repeat the name',
                           except_source=r'\b(?:lahy|vavy|lehilahy|vehivavy|reny|ray|rahavavy|rahalahy|zanakalahy|zanakavavy|zazalahy|zazavavy)\b')
+            # Predicate-initial Malagasy actor-voice clause with an overt
+            # i-marked personal name. The leading inflected predicate is
+            # not a second name. An unchanged predicate in English is
+            # missing translation coverage, even if every noun is translated.
+            # Pearson, Malagasy Clause Structure; Potsdam, Malagasy sluicing:
+            # https://people.clas.ufl.edu/potsdam/files/NLLT25.pdf
+            if not malagasy_metalinguistic(source) and not find(r'[.!?]\s+\S',source):
+                named_predicate=re.match(
+                    r"^\s*((?i:ma|mi|na|ni|ha|hi)[^\W\d_]{3,})\b[^.!?]*?\bi\s+([A-Z][^\W\d_]+)\b",
+                    source)
+                if named_predicate:
+                    from .translation_reference_malagasy import indexed_lexical_context
+                    predicate,name=named_predicate.groups()
+                    # The morphology is a hypothesis: require an indexed
+                    # source-matched lexical reading before using it.
+                    if not any(row[0] in {'possible-actor-root','possible-tense-headword'}
+                               for row in indexed_lexical_context(predicate,limit=4)):
+                        named_predicate=None
+                if named_predicate:
+                    if predicate.casefold()!=name.casefold() and find(r'(?<!\w)'+re.escape(predicate)+r'(?!\w)',target):
+                        hits.append(f'Malagasy leading possible actor-voice predicate {predicate!r} remains untranslated; retain its action, not its source spelling.')
+                    # One i-marked participant, no separately stated
+                    # origin or voice/focus construction; a sole English
+                    # from-name phrase is not an adequate actor reading.
+                    if (len(re.findall(r"(?<![\w’'])i\s+[A-Z][^\W\d_]+\b",source))==1
+                            and not find(r'\b(?:avy|no)\b',source)
+                            and len(re.findall(r'(?<!\w)'+re.escape(name)+r'(?!\w)',target,re.I))==1
+                            and find(r'\bfrom\s+'+re.escape(name)+r'\b',target)):
+                        hits.append(f'Malagasy possible actor-voice subject {name!r} is rendered only as an origin; check participant roles independently.')
             # Named actor and coordinated actor-voice predicate: a name
             # alone supplies no sex marker. Restrict to a single named
             # participant and a conjunction before an actor-voice form.

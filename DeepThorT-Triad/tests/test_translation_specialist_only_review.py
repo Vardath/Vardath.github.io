@@ -144,6 +144,22 @@ class SpecialistOnlyReview(unittest.TestCase):
         self.assertEqual(q['aligned_units'][1]['draft'],'She gave it to Miro.')
 
 
+    @patch("deepthort_local.translation_reference_malagasy.indexed_lexical_context")
+    def test_malagasy_untranslated_predicate_loses_to_intact_native_draft(self,retrieve):
+        retrieve.return_value=(("possible-tense-headword","Nahandro","published source sense","source","revision","license"),)
+        source="Nahandro vary i Rina."
+        good="Rina cooked rice."
+        p=dict(pair='hymt3',model_sha256='a'*64,source_sha256=hashlib.sha256(source.encode()).hexdigest(),
+               source_language='mg',draft='Nahandro rice from Rina.')
+        q=dict(p,pair='multilingual',model_sha256='b'*64,draft=good)
+        client=Mock()
+        with patch.object(b,'_neural_receipt',return_value=None),patch.object(b,'_multilingual_receipt',side_effect=lambda *a,**kw:None if kw.get('indic') else q):
+            result=b._specialist_only_review(client,'s','English',source,p,lambda:False)
+        self.assertEqual(result[:2],('draft',good))
+        self.assertIn('remains untranslated',result[2])
+        self.assertIn('independent semantic confirmation',result[2])
+        client.chat.assert_not_called()
+
     def test_possible_swahili_participant_disagreement_stays_uncertain(self):
         source='Zawadi alifungua mlango kwa sababu ya joto.'
         good='Zawadi opened the door because of the heat.'

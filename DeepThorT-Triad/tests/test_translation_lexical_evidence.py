@@ -142,6 +142,25 @@ class LexicalEvidenceTests(unittest.TestCase):
         self.assertFalse(any("coordinated named actor" in x for x in lexical_conflicts(source,"Lova went and sang.","English",mg)))
         self.assertFalse(any("coordinated named actor" in x for x in lexical_conflicts(source,"Lova went and he sang.","English",mg,context="Lehilahy i Lova.")))
 
+    @patch("deepthort_local.translation_reference_malagasy.indexed_lexical_context")
+    def test_malagasy_predicate_copy_and_actor_role_discrepancies(self,retrieve):
+        retrieve.return_value=(("possible-tense-headword","Nividy","published source sense","source","revision","license"),)
+        mg={"source_language":"mg"}
+        source="Nividy vary i Mira."
+        issues=lexical_conflicts(source,"Nividy rice from Mira.","English",mg)
+        self.assertTrue(any("remains untranslated" in x for x in issues))
+        self.assertTrue(any("rendered only as an origin" in x for x in issues))
+        self.assertFalse(lexical_conflicts(source,"Mira purchased rice.","English",mg))
+        self.assertFalse(any("remains untranslated" in x for x in lexical_conflicts(
+            'Nividy vary i Mira.', 'Mira bought rice.', 'English', {'source_language_candidates':['mg','skg']})))
+        self.assertFalse(any("rendered only as an origin" in x for x in lexical_conflicts(
+            'Nitondra fanomezana avy amin i Mira.', 'Brought a present from Mira.', 'English', mg)))
+        self.assertFalse(any("remains untranslated" in x for x in lexical_conflicts(
+            'Nilaza ny teny "Nividy" i Mira.', 'Mira said the word "Nividy".', 'English', mg)))
+        retrieve.return_value=()
+        self.assertFalse(any("remains untranslated" in x for x in lexical_conflicts(
+            source,"Nividy rice from Mira.","English",mg)))
+
     @patch("deepthort_local.translation_reference_malagasy.counted_noun_evidence")
     def test_malagasy_counted_indexed_noun_diagnostic(self,retrieve):
         retrieve.return_value=(('trano',4,'house'),)
