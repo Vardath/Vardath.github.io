@@ -168,12 +168,12 @@ def admitted_evidence(pack,evidence,source):
             all(c in codes(pack) for c in evidence))
 
 
-def available(base,pack,language,source,*,source_context=None):
+def available(base,pack,language,source,*,source_context=None,declared_source=None):
     dst=target(pack,language)
     if not dst:return None
     try:verify(base,pack,full=False);_runtime(base)
     except (ValueError,OSError):return None
-    evidence,_=broad.contextual_source_evidence(source,source_context)
+    evidence,_=broad.contextual_source_evidence(source,source_context,declared_source=declared_source)
     evidence=supported_candidate_evidence(pack,evidence)
     if not admitted_evidence(pack,evidence,source):return None
     if len(evidence)>1 and dst in evidence:return None
@@ -590,13 +590,13 @@ def _infer_gemma(pipe,src,dst,text):
     answer=out[0]['generated_text'][-1]['content']
     if not isinstance(answer,str):raise ValueError('Unexpected TranslateGemma output')
     return answer.strip()
-def translate_local(base,pack,language,source,*,source_context=None):
+def translate_local(base,pack,language,source,*,source_context=None,declared_source=None):
     _set_stage("admission")
     private_environment(offline=True)
-    src=available(base,pack,language,source,source_context=source_context)
+    src=available(base,pack,language,source,source_context=source_context,declared_source=declared_source)
     if not src:raise ValueError('No admitted modern translation route')
     _set_stage("source")
-    evidence,context_hash=broad.contextual_source_evidence(source,source_context)
+    evidence,context_hash=broad.contextual_source_evidence(source,source_context,declared_source=declared_source)
     evidence=supported_candidate_evidence(pack,evidence)
     dst=target(pack,language);path=verify(base,pack);_runtime(base)
     from deepthort_local.translation_calendar_evidence import normalize_specialist_source,normalized_source_identity
@@ -670,15 +670,18 @@ def translate_local(base,pack,language,source,*,source_context=None):
     _set_stage('receipt')
     receipt=install_receipt(pack,False);receipt.pop('downloaded')
     receipt.update(draft=draft,roundtrip=back,source_sha256=hashlib.sha256(source.encode()).hexdigest(),
-        **normalization,**({"terminology_sha256":terminology_identity(terms)} if terms else {}),**({"dictionary_candidates_sha256":dictionary_identity(dictionary)} if dictionary else {}),**({"parallel_candidates_sha256":dictionary_identity(parallel)} if parallel else {}),source_language=src,source_language_candidates=[src,*evidence[1:]],**({'source_context_sha256':context_hash} if context_hash else {}),target_language=language,backend=pack+' offline Transformers CPU',human_reviewed=False)
+        **normalization,**({"terminology_sha256":terminology_identity(terms)} if terms else {}),**({"dictionary_candidates_sha256":dictionary_identity(dictionary)} if dictionary else {}),**({"parallel_candidates_sha256":dictionary_identity(parallel)} if parallel else {}),source_language=src,source_language_candidates=[src,*evidence[1:]],**({'source_context_sha256':context_hash} if context_hash else {}),**({'declared_source':declared_source} if declared_source else {}),target_language=language,backend=pack+' offline Transformers CPU',human_reviewed=False)
     if initial_context:receipt["contextual_candidates_sha256"]=dictionary_identity(initial_context)
     if initial_memory:receipt["initial_memory_sha256"]=dictionary_identity(initial_memory)
     if repair is not None:receipt["source_evidence_retry"]=repair
     if gender_normalization is not None:receipt["gender_normalization"]=gender_normalization
-    return checked(pack,receipt,language,source,source_context=source_context)
-def checked(pack,row,language,source,*,source_context=None):
+    return checked(pack,receipt,language,source,source_context=source_context,declared_source=declared_source)
+def checked(pack,row,language,source,*,source_context=None,declared_source=None):
     base=install_receipt(pack,False);base.pop('downloaded')
     required=set(base)|{'draft','roundtrip','source_sha256','source_language','source_language_candidates','target_language','backend','human_reviewed'}
+    if declared_source is not None:
+        required.add('declared_source')
+        if not isinstance(row,dict) or row.get('declared_source')!=declared_source or row.get('source_language')!=normalize(pack,declared_source):raise ValueError('Declared source receipt mismatch')
     if isinstance(row,dict) and 'cpu_dispatch_fallback' in row:
         required.add('cpu_dispatch_fallback')
         if pack!='hymt3' or row['cpu_dispatch_fallback']!='windows-illegal-instruction-default-kernel':
@@ -749,13 +752,13 @@ def checked(pack,row,language,source,*,source_context=None):
         any(not isinstance(row[k],str) or not 1<=len(row[k])<=2600 for k in ('draft','roundtrip'))):
         raise ValueError('Neural translation receipt mismatch')
     return row
-def _call(pack,operation,language,source,cancelled,*,source_context=None):
+def _call(pack,operation,language,source,cancelled,*,source_context=None,declared_source=None):
     from deepthort_local.triad_profiles import runtime_path
     from deepthort_local.triad_job import verify_root_cap
     from deepthort_local.intelligence_mode_readiness import runtime_read_guard
     verify_root_cap(include_cpu=True)
     with runtime_read_guard(ROOT):
-        packet=json.dumps(dict(language=language,source=source,**({'source_context':source_context} if source_context is not None else {})),ensure_ascii=True)
+        packet=json.dumps(dict(language=language,source=source,**({'source_context':source_context} if source_context is not None else {}),**({'declared_source':declared_source} if declared_source is not None else {})),ensure_ascii=True)
         env=dict(os.environ,HF_HUB_OFFLINE='1',TRANSFORMERS_OFFLINE='1',HF_HUB_DISABLE_TELEMETRY='1',DO_NOT_TRACK='1',HF_HUB_DISABLE_IMPLICIT_TOKEN='1')
         # Windows STATUS_ILLEGAL_INSTRUCTION may indicate unsupported
         # optimized CPU kernels. Retry once on the same pinned model with
@@ -789,15 +792,15 @@ def _call(pack,operation,language,source,cancelled,*,source_context=None):
                 result['cpu_dispatch_fallback']='windows-illegal-instruction-default-kernel'
             return result
     raise ValueError('Native CPU fallback did not complete')
-def available_for_app(pack,language,source,cancelled=lambda:False,*,source_context=None):
+def available_for_app(pack,language,source,cancelled=lambda:False,*,source_context=None,declared_source=None):
     if not target(pack,language) or not (root_default()/pack).is_dir():return None
     try:
-        result=_call(pack,'--available',language,source,cancelled,**({'source_context':source_context} if source_context is not None else {}))
+        result=_call(pack,'--available',language,source,cancelled,**({'source_context':source_context} if source_context is not None else {}),**({'declared_source':declared_source} if declared_source is not None else {}))
         return result if isinstance(result,str) and result in codes(pack) else None
     except InterruptedError:raise
     except (ValueError,OSError,RuntimeError,subprocess.SubprocessError):return None
-def invoke(pack,language,source,cancelled=lambda:False,*,source_context=None):
-    return checked(pack,_call(pack,'--translate',language,source,cancelled,**({'source_context':source_context} if source_context is not None else {})),language,source,source_context=source_context)
+def invoke(pack,language,source,cancelled=lambda:False,*,source_context=None,declared_source=None):
+    return checked(pack,_call(pack,'--translate',language,source,cancelled,**({'source_context':source_context} if source_context is not None else {}),**({'declared_source':declared_source} if declared_source is not None else {})),language,source,source_context=source_context,declared_source=declared_source)
 if __name__=='__main__':
     try:
         private_environment()
@@ -806,9 +809,9 @@ if __name__=='__main__':
         verify_root_cap(include_cpu=True)
         if len(sys.argv)!=3 or sys.argv[1] not in PACKS or sys.argv[2] not in ('--available','--translate'):raise SystemExit('Invalid local translation request')
         packet=json.load(sys.stdin)
-        if set(packet) not in ({'language','source'},{'language','source','source_context'}):raise ValueError('Invalid request fields')
+        if not {'language','source'}<=set(packet)<={'language','source','source_context','declared_source'}:raise ValueError('Invalid request fields')
         fn=available if sys.argv[2]=='--available' else translate_local
-        print(json.dumps(fn(root_default(),sys.argv[1],packet['language'],packet['source'],source_context=packet.get('source_context')),ensure_ascii=True),flush=True)
+        print(json.dumps(fn(root_default(),sys.argv[1],packet['language'],packet['source'],source_context=packet.get('source_context'),declared_source=packet.get('declared_source')),ensure_ascii=True),flush=True)
     except Exception as error:
         print(_error_marker(error),file=sys.stderr,flush=True)
         raise SystemExit(1) from None

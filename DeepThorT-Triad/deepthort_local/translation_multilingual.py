@@ -217,9 +217,20 @@ def source_evidence(source):
         else:return candidates
     return ()
 
-def contextual_source_evidence(source,context=None):
+def contextual_source_evidence(source,context=None,*,declared_source=None):
     """Source-only evidence wins; same-document context may admit a tentative
     candidate for a short slot. Never inject context into translated bytes."""
+    if declared_source is not None:
+        if (declared_source not in SOURCE_CODES or not isinstance(source,str)
+            or not 1<=len(source)<=420 or GAP.search(source) or ANCIENT.search(source)
+            or sum(c.isalpha() for c in source)<5):return (),None
+        from deepthort_local.translation_specialist import language_assessment
+        state,code=language_assessment(source)
+        if state in ('mixed','invalid') or (state=='identified' and ALIASES.get(code,code)!=declared_source):
+            return (),None
+        # The owner explicitly identified the source. This is a supplied
+        # premise, not an independent classifier confirmation.
+        return (declared_source,),None
     evidence=source_evidence(source)
     if evidence:return evidence,None
     if (not isinstance(source,str) or not isinstance(context,str) or not 1<=len(source)<=120
@@ -255,16 +266,16 @@ def source_code(source):
     evidence=source_evidence(source)
     return evidence[0] if evidence else None
 
-def available(base,language,source,*,source_context=None):
+def available(base,language,source,*,source_context=None,declared_source=None):
     if language not in CODES:return None
     try:verify(base,full=False)
     except (ValueError,RuntimeError,OSError):return None
-    evidence,_=contextual_source_evidence(source,source_context)
+    evidence,_=contextual_source_evidence(source,source_context,declared_source=declared_source)
     return evidence[0] if evidence and CODES[language] not in evidence else None
 
-def translate_local(base,language,source,*,source_context=None):
-    if not (code:=available(base,language,source,source_context=source_context)):raise ValueError('No admitted modern source / target translation')
-    evidence,context_hash=contextual_source_evidence(source,source_context)
+def translate_local(base,language,source,*,source_context=None,declared_source=None):
+    if not (code:=available(base,language,source,source_context=source_context,declared_source=declared_source)):raise ValueError('No admitted modern source / target translation')
+    evidence,context_hash=contextual_source_evidence(source,source_context,declared_source=declared_source)
     path=verify(base)
     import ctranslate2,sentencepiece
     from deepthort_local.book_translation import _aligned_sentences
@@ -321,7 +332,7 @@ def translate_local(base,language,source,*,source_context=None):
     return dict(pair=PACK,draft=draft,source_sha256=hashlib.sha256(source.encode()).hexdigest(),
         manifest_sha256=MANIFEST_SHA256,model_sha256=FILES['model.bin'][1],license=LICENSE,
         source_language=code,source_language_candidates=list(evidence),target_language=language,backend='MADLAD-400 CTranslate2 CPU int8',
-        roundtrip=' '.join(backs),**({'source_evidence_beam_retry':repair} if repair else {}),**normalization,**({'source_context_sha256':context_hash} if context_hash else {}),aligned_units=[dict(source=s,draft=d,roundtrip=r) for s,d,r in zip(segments,drafts,backs,strict=True)],human_reviewed=False)
+        roundtrip=' '.join(backs),**({'source_evidence_beam_retry':repair} if repair else {}),**normalization,**({'source_context_sha256':context_hash} if context_hash else {}),**({'declared_source':declared_source} if declared_source else {}),aligned_units=[dict(source=s,draft=d,roundtrip=r) for s,d,r in zip(segments,drafts,backs,strict=True)],human_reviewed=False)
 
 def _native_failure(returncode, stderr):
     """Expose only a bounded diagnostic category, never translated text or paths."""
@@ -356,7 +367,7 @@ def _native_failure(returncode, stderr):
     return f'Multilingual native translation failed (exit {int(returncode)}; {kind})'
 
 
-def _call(operation,language,source,cancelled=lambda:False,*,source_context=None):
+def _call(operation,language,source,cancelled=lambda:False,*,source_context=None,declared_source=None):
     import subprocess
     from deepthort_local.triad_profiles import runtime_path
     from deepthort_local.triad_job import verify_root_cap
@@ -364,7 +375,7 @@ def _call(operation,language,source,cancelled=lambda:False,*,source_context=None
     root=Path(__file__).resolve().parent.parent
     verify_root_cap(include_cpu=True)
     with runtime_read_guard(root):
-        packet=json.dumps(dict(language=language,source=source,**({'source_context':source_context} if source_context is not None else {})),ensure_ascii=True)
+        packet=json.dumps(dict(language=language,source=source,**({'source_context':source_context} if source_context is not None else {}),**({'declared_source':declared_source} if declared_source is not None else {})),ensure_ascii=True)
         with subprocess.Popen([str(runtime_path(root)),'-I',str(Path(__file__).resolve()),operation],cwd=root,
                 stdin=subprocess.PIPE,stdout=subprocess.PIPE,stderr=subprocess.PIPE,text=True) as p:
             try:
@@ -382,16 +393,16 @@ def _call(operation,language,source,cancelled=lambda:False,*,source_context=None
     if len(output)>50000:raise ValueError('Oversized local translation receipt')
     return json.loads(output)
 
-def available_for_app(language,source,cancelled=lambda:False,*,source_context=None):
+def available_for_app(language,source,cancelled=lambda:False,*,source_context=None,declared_source=None):
     if language not in CODES or not (root_default()/PACK).is_dir():return None
     import subprocess
     try:
-        value=_call('--available',language,source,cancelled,**({'source_context':source_context} if source_context is not None else {}))
+        value=_call('--available',language,source,cancelled,**({'source_context':source_context} if source_context is not None else {}),**({'declared_source':declared_source} if declared_source is not None else {}))
         return value if isinstance(value,str) and value in SOURCE_CODES else None
     except InterruptedError:raise
     except (subprocess.SubprocessError,ValueError,RuntimeError,OSError,TypeError):return None
 
-def checked(receipt,language,source,*,source_context=None):
+def checked(receipt,language,source,*,source_context=None,declared_source=None):
     if (not isinstance(receipt,dict) or receipt.get('pair')!=PACK or receipt.get('manifest_sha256')!=MANIFEST_SHA256
         or receipt.get('model_sha256')!=FILES['model.bin'][1] or receipt.get('source_sha256')!=hashlib.sha256(source.encode()).hexdigest()
         or receipt.get('source_language') not in SOURCE_CODES or receipt.get('target_language')!=language
@@ -402,6 +413,7 @@ def checked(receipt,language,source,*,source_context=None):
         or not isinstance(receipt.get('draft'),str) or not 1<=len(receipt['draft'])<=2600
         or not isinstance(receipt.get('roundtrip'),str) or not 1<=len(receipt['roundtrip'])<=2600):
         raise ValueError('Multilingual translation receipt mismatch')
+    if receipt.get('declared_source')!=declared_source or (declared_source is not None and receipt['source_language']!=declared_source):raise ValueError('Declared source receipt mismatch')
     if 'normalized_source_sha256' in receipt:
         from .translation_calendar_evidence import normalized_source_identity
         if len(receipt['source_language_candidates'])!=1 or normalized_source_identity(source,receipt['source_language'],CODES.get(language))!={'normalized_source_sha256':receipt['normalized_source_sha256']}:
@@ -427,15 +439,15 @@ def checked(receipt,language,source,*,source_context=None):
                 raise ValueError('Specialist beam retry evidence mismatch')
     return receipt
 
-def invoke(language,source,cancelled=lambda:False,*,source_context=None):
-    return checked(_call('--translate',language,source,cancelled,**({'source_context':source_context} if source_context is not None else {})),language,source,source_context=source_context)
+def invoke(language,source,cancelled=lambda:False,*,source_context=None,declared_source=None):
+    return checked(_call('--translate',language,source,cancelled,**({'source_context':source_context} if source_context is not None else {}),**({'declared_source':declared_source} if declared_source is not None else {})),language,source,source_context=source_context,declared_source=declared_source)
 
 if __name__=='__main__':
     from deepthort_local.triad_job import verify_root_cap
     verify_root_cap(include_cpu=True)
     if len(sys.argv)!=2 or sys.argv[1] not in ('--available','--translate'):raise SystemExit('Invalid local translation request')
     packet=json.load(sys.stdin)
-    if set(packet) not in ({'language','source'},{'language','source','source_context'}):raise ValueError('Invalid request fields')
+    if not {'language','source'}<=set(packet)<={'language','source','source_context','declared_source'}:raise ValueError('Invalid request fields')
     fn=available if sys.argv[1]=='--available' else translate_local
-    print(json.dumps(fn(root_default(),packet['language'],packet['source'],source_context=packet.get('source_context')),ensure_ascii=True),flush=True)
+    print(json.dumps(fn(root_default(),packet['language'],packet['source'],source_context=packet.get('source_context'),declared_source=packet.get('declared_source')),ensure_ascii=True),flush=True)
 

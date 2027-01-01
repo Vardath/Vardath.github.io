@@ -61,6 +61,7 @@ class InternetFirst(unittest.TestCase):
         def translate(*a,**kw):
             order.append('local')
             self.assertEqual(a[4],self.request[1])
+            self.assertEqual(kw['explicit_source'],'French')
             return local
         with patch.object(online,'current',return_value=self.policy),patch.object(online,'internet_only',side_effect=fetch),patch.object(books,'_translate_fragment_local',side_effect=translate):
             self.assertEqual(books.inline_request('Translate from French to English: Bonjour, quatre livres.'),self.request)
@@ -91,5 +92,33 @@ class InternetFirst(unittest.TestCase):
     def test_cancel_no_local_after_remote_stop(self):
         with patch.object(online,'current',return_value=self.policy),patch.object(online,'internet_only',side_effect=InterruptedError),patch.object(books,'_translate_fragment_local',side_effect=AssertionError('Started local after cancellation')):
             with self.assertRaises(InterruptedError):books.translate_inline(None,'test',self.request,lambda:False)
+
+    def test_declared_source_reaches_specialists_without_general_review(self):
+        source='Namaky gazety roa izahay tamin’ny alatsinainy.'
+        with patch.object(online,'current',return_value=online.DEFAULT):
+            self.assertEqual(books.inline_request('Translate from Malagasy to English: '+source),('English',source,'Malagasy'))
+        def neural(*a,**kw):
+            self.assertEqual(kw['declared_source'],'mg')
+            return 'draft','We read two newspapers on Monday.','source declaration'
+        with patch.object(books,'_neural_receipt',side_effect=neural),patch.object(books,'_specialist_receipt',side_effect=AssertionError('Wrong auto route')):
+            r=books._translate_fragment_local(None,'test','English','chat',source,lambda:False,explicit_source='Malagasy')
+        self.assertEqual(r[0],'draft')
+
+    def test_declared_source_no_general_fallback_or_untranslated_echo(self):
+        source='Namaky gazety roa izahay tamin’ny alatsinainy.'
+        with patch.object(books,'_neural_receipt',return_value=None),patch.object(books,'_multilingual_receipt',return_value=None),patch.object(books,'_protected_names',side_effect=AssertionError('General review')):
+            r=books._translate_fragment_local(None,'test','English','chat',source,lambda:False,explicit_source='Malagasy')
+        self.assertEqual(r[0],'untranslated')
+        with patch.object(online,'internet_only',return_value=('draft',source,'provider echoed source')),patch.object(books,'_translate_fragment_local',return_value=('draft',source,'local echoed source')):
+            result=books.translate_inline(None,'test',('English',source,'Malagasy'),lambda:False,online_policy=self.policy)
+        self.assertIn('no translation produced',result)
+
+    def test_declared_source_admission_cannot_override_confident_conflict(self):
+        from deepthort_local import translation_multilingual as broad
+        source='Namaky gazety roa izahay tamin’ny alatsinainy.'
+        for state,code,expected in [('uncertain',None,('mg',)),('identified','mg',('mg',)),('identified','en',()),('mixed',None,()),('invalid',None,())]:
+            with self.subTest(state=state,code=code),patch.object(specialist,'language_assessment',return_value=(state,code)):
+                self.assertEqual(broad.contextual_source_evidence(source,declared_source='mg')[0],expected)
+        self.assertEqual(broad.contextual_source_evidence(source,declared_source='not-a-code')[0],())
 
 if __name__=='__main__':unittest.main()

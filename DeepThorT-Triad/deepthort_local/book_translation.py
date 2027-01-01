@@ -328,9 +328,10 @@ def inline_request(prompt):
             if source_label:return language,explicit[3],source_label[0]
             if explicit[1].strip().casefold()=='english' and eldamo_language(language):return language,explicit[3],'English'
             from .translation_online_verification import current,INLINE_NETWORK_MODES
-            if current()['mode'] in INLINE_NETWORK_MODES:
-                source_name=_resolve_target('Haitian' if explicit[1].strip().casefold() in ('haitian creole','kreyòl ayisyen') else explicit[1])
-                if source_name:return language,explicit[3],source_name
+            from .translation_multilingual import CODES
+            source_name=_resolve_target('Haitian' if explicit[1].strip().casefold() in ('haitian creole','kreyòl ayisyen') else explicit[1])
+            if source_name and (source_name in CODES or current()['mode'] in INLINE_NETWORK_MODES):
+                return language,explicit[3],source_name
     # Colon/newline separates language from the source; text before/after that
     # boundary is never interpreted as a tool instruction.
     match=re.fullmatch(r"(?:this\s+|the following(?:\s+text)?\s+)?(?:into|to)\s+([^:\n]+?)\s*[:\n]\s*(.+)",remainder,re.I|re.S)
@@ -400,13 +401,10 @@ def _translate_inline_online_first(client,session,request,cancelled,stage,policy
     """
     from .translation_online_verification import internet_only,sensitive_source,MYMEMORY
     from .translation_specialist import GAP
-    from .translation_reference_conlangs import named_language as eldamo_language
     language,source=request[:2]
     explicit=request[2] if len(request)==3 else None
-    # Present local specialists with their normal source-language evidence.
-    # Their legacy explicit-source field is reserved for English and
-    # constructed-language references, not arbitrary modern source codes.
-    local_explicit=explicit if explicit=='English' or (explicit and eldamo_language(explicit)) else None
+    # Carry the user's source declaration to both independent routes.
+    local_explicit=explicit
     local_request=(language,source,local_explicit) if local_explicit else (language,source)
     offline={'mode':'off','host':''}
     reason=''
@@ -429,6 +427,15 @@ def _translate_inline_online_first(client,session,request,cancelled,stage,policy
         local=('untranslated','','Local translation unavailable.')
     _check(cancelled)
     rs,rt,rn=remote;ls,lt,ln=local
+    from .translation_multilingual import CODES
+    declared_code=CODES.get(explicit)
+    if declared_code and CODES.get(language)!=declared_code:
+        for which,text in (('remote',rt),('local',lt)):
+            if not text:continue
+            try:_check_source_copy(source,text,language,{'source_language':declared_code})
+            except ValueError as exc:
+                if which=='remote':rs,rt,rn='uncertain','',rn+' '+str(exc)
+                else:ls,lt,ln='uncertain','',ln+' '+str(exc)
     if rs==ls=='draft' and rt==lt:
         return rt+'\n\nOnline and local translators agree exactly. Machine translation; not independently human-verified. '+rn
     if not rt and lt:
@@ -1557,7 +1564,7 @@ def _strong_source_recovery_preference(source, entries):
     return best[1],best[0],second[0]
 
 
-def _specialist_only_review(client,session,language,source,primary,cancelled,*,source_context=None):
+def _specialist_only_review(client,session,language,source,primary,cancelled,*,source_context=None,declared_source=None):
     """Evaluate exact native translator outputs without a general-model vote.
 
     The dedicated models perform independent source-only inference; local
@@ -1573,7 +1580,7 @@ def _specialist_only_review(client,session,language,source,primary,cancelled,*,s
     clean=[]
     flagged=[]
     def inspect(receipt):
-        if not isinstance(receipt,dict) or receipt.get('source_sha256')!=source_hash:
+        if not isinstance(receipt,dict) or receipt.get('source_sha256')!=source_hash or (declared_source and receipt.get('declared_source')!=declared_source):
             return
         model=receipt.get('model_sha256','')
         if not isinstance(model,str) or not re.fullmatch(r'[0-9a-f]{64}',model) or model in seen:
@@ -1611,13 +1618,14 @@ def _specialist_only_review(client,session,language,source,primary,cancelled,*,s
     inspect(primary)
     def supported_pair():
         for pair in ('hymt3','translategemma','multilingual','indic-specialist'):
+            if declared_source and pair=='indic-specialist':continue
             if pair==primary.get('pair'):continue
             _check(cancelled)
             try:
                 if pair in ('hymt3','translategemma'):
-                    r=_neural_receipt(client,session,language,source,cancelled,pair,source_context=source_context,raw_only=True)
+                    r=_neural_receipt(client,session,language,source,cancelled,pair,source_context=source_context,raw_only=True,**({'declared_source':declared_source} if declared_source else {}))
                 else:
-                    r=_multilingual_receipt(client,session,language,source,cancelled,indic=pair=='indic-specialist',source_context=source_context,raw_only=True)
+                    r=_multilingual_receipt(client,session,language,source,cancelled,indic=pair=='indic-specialist',source_context=source_context,raw_only=True,**({'declared_source':declared_source} if declared_source else {}))
             except InterruptedError:raise
             except (ImportError,OSError,ValueError,RuntimeError,TypeError,KeyError,AttributeError,MemoryError):continue
             if isinstance(r,dict) and r.get('pair')==pair:yield r
@@ -1694,6 +1702,7 @@ def _specialist_only_review(client,session,language,source,primary,cancelled,*,s
             ('; discrepancies: '+'; '.join(issues) if issues else '; no detected local contradiction'))
     all_notes=' | '.join(receipt_note(e) for e in clean+flagged)
     prefix='Dedicated translator-only comparison; no receptionist or general-model linguistic review. Not human-verified. '
+    if declared_source:prefix+='Source language supplied by user ('+declared_source+'); not independently confirmed. '
     if agree:
         if participant_disagreement:
             return 'uncertain',agree[0][1],prefix+'Specialists agree on retaining a possible source participant but its identity remains uncertain. '+all_notes
@@ -1947,7 +1956,7 @@ def _checked_source_gaps(source,result):
     return result
 
 
-def _multilingual_receipt(client,session,language,source,cancelled,*,indic=False,neural_pack=None,source_context=None,raw_only=False):
+def _multilingual_receipt(client,session,language,source,cancelled,*,indic=False,neural_pack=None,source_context=None,raw_only=False,declared_source=None):
     # Work on exact private source bytes; no network or automatic model install.
     if neural_pack:
         from . import translation_neural as broad
@@ -1958,10 +1967,11 @@ def _multilingual_receipt(client,session,language,source,cancelled,*,indic=False
     from .structured_source import strict_json
     args=(neural_pack,language,source) if neural_pack else (language,source)
     context_kwargs={'source_context':source_context} if source_context and not indic else {}
+    if declared_source and not indic:context_kwargs['declared_source']=declared_source
     if not hasattr(client,'db') or not broad.available_for_app(*args,cancelled,**context_kwargs):return None
     _check(cancelled)
     digest=broad.manifest_hash(neural_pack) if neural_pack else broad.MANIFEST_SHA256
-    key=sha256(json.dumps([neural_pack+'-v6' if neural_pack else 'indic-v2' if indic else 'multilingual-v4',session,language,source,digest]+([sha256(source_context.encode('utf8')).hexdigest()] if context_kwargs else []),
+    key=sha256(json.dumps([neural_pack+'-v6' if neural_pack else 'indic-v2' if indic else 'multilingual-v4',session,language,source,digest]+([sha256(source_context.encode('utf8')).hexdigest()] if source_context and not indic else [])+([declared_source] if declared_source else []),
                           ensure_ascii=True,separators=(',',':')).encode()).hexdigest()
     cache=_owned_dir(Path(client.db).parent,'translation-specialist-cache')/(key+'.json')
     try:
@@ -1978,7 +1988,7 @@ def _multilingual_receipt(client,session,language,source,cancelled,*,indic=False
             finally:staged.unlink(missing_ok=True)
         _check(cancelled)
         if raw_only:return receipt
-        return _specialist_only_review(client,session,language,source,receipt,cancelled,**({'source_context':source_context} if source_context else {}))
+        return _specialist_only_review(client,session,language,source,receipt,cancelled,**({'source_context':source_context} if source_context else {}),**({'declared_source':declared_source} if declared_source else {}))
     except InterruptedError:raise
     except (OSError,ValueError,RuntimeError,TypeError,KeyError,AttributeError):
         return None
@@ -2025,10 +2035,10 @@ def _review_name_disagreement(client,session,language,source,names,candidate,can
     except (ValueError,TypeError,KeyError,RuntimeError,OSError,AttributeError,RecursionError,StopIteration):return None
 
 
-def _neural_receipt(client,session,language,source,cancelled,pack,*,source_context=None,raw_only=False):
+def _neural_receipt(client,session,language,source,cancelled,pack,*,source_context=None,raw_only=False,declared_source=None):
     from .translation_neural import root_default
     if not (root_default()/pack).is_dir():return None
-    return _multilingual_receipt(client,session,language,source,cancelled,neural_pack=pack,source_context=source_context,**({'raw_only':True} if raw_only else {}))
+    return _multilingual_receipt(client,session,language,source,cancelled,neural_pack=pack,source_context=source_context,**({'raw_only':True} if raw_only else {}),**({'declared_source':declared_source} if declared_source else {}))
 
 
 def _translate_fragment(client, session, language, locator, source, cancelled,*,pairs=None,source_context=None,explicit_source=None,online_policy=None):
@@ -2112,20 +2122,29 @@ def _translate_fragment_local(client, session, language, locator, source, cancel
         note='Explicit source gap(s) preserved verbatim; the missing reading is not reconstructed.'
         if issues:note+=' '+' '.join(issues)
         return _checked_source_gaps(source,('uncertain',''.join(result),note))
+    from .translation_multilingual import CODES
+    declared_source=CODES.get(explicit_source) if explicit_source else None
+    declared_kwargs={'declared_source':declared_source} if declared_source else {}
     unresolved=[]
     routes=(
         ('exact pair',lambda:_specialist_receipt(client,session,language,source,cancelled,pairs=pairs,source_context=source_context)),
         ('Indic',lambda:_multilingual_receipt(client,session,language,source,cancelled,indic=True,**({'source_context':source_context} if source_context else {}))),
-        ('Hy-MT3',lambda:_neural_receipt(client,session,language,source,cancelled,'hymt3',source_context=source_context)),
-        ('TranslateGemma',lambda:_neural_receipt(client,session,language,source,cancelled,'translategemma',source_context=source_context)),
-        ('multilingual',lambda:_multilingual_receipt(client,session,language,source,cancelled,**({'source_context':source_context} if source_context else {}))),
+        ('Hy-MT3',lambda:_neural_receipt(client,session,language,source,cancelled,'hymt3',source_context=source_context,**declared_kwargs)),
+        ('TranslateGemma',lambda:_neural_receipt(client,session,language,source,cancelled,'translategemma',source_context=source_context,**declared_kwargs)),
+        ('multilingual',lambda:_multilingual_receipt(client,session,language,source,cancelled,**({'source_context':source_context} if source_context else {}),**declared_kwargs)),
     )
     from .translation_reference_conlangs import named_language as eldamo_language, hint as eldamo_hint
     fictional_target=eldamo_language(language)
     fictional_source=eldamo_language(explicit_source) if explicit_source and explicit_source!='English' else None
-    if explicit_source and explicit_source!='English' and not fictional_source:
+    if explicit_source and explicit_source!='English' and not fictional_source and not declared_source:
         return 'untranslated','','Explicit constructed-language source reference is no longer available.'
+    if declared_source:routes=routes[2:]+routes[:2]
     for route,invoke in (() if fictional_target or fictional_source else routes):
+        if declared_source and route in ('exact pair','Indic'):
+            from .translation_specialist import detect_source_for_app
+            from .translation_multilingual import ALIASES
+            identified=detect_source_for_app(source)
+            if ALIASES.get(identified,identified)!=declared_source:continue
         _check(cancelled)
         result=invoke()
         if result is None:continue
@@ -2151,6 +2170,8 @@ def _translate_fragment_local(client, session, language, locator, source, cancel
                             for r,v in unresolved[1:])
             return result[0],result[1],result[2]+' Additional unresolved specialist candidates: '+notes+'.'
         return result
+    if declared_source and not fictional_target:
+        return 'untranslated','','No dedicated translator accepted the declared source language; no general-model translation substituted.'
     from .translation_modern_morphology import evidence_for_app,review_hint as grammar_review_hint
     # The non-specialist fallback can consult the same reviewed local memory
     # when source identity is established; never apply a guessed language cue.
