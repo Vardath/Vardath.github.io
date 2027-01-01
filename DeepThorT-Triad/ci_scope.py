@@ -200,7 +200,7 @@ RUNTIME_INSTALL_TESTS=frozenset({'test_triad_runtime_python.py','test_intelligen
 MODEL_SMOKE_TESTS=RUNTIME_INSTALL_TESTS|frozenset({'test_triad_install_quality.py','test_triad_native_memory.py','test_triad_resident.py'})
 SMOKE_GENERATION_PATH=ROOT+'deepthort_local/triad_profiles.py'
 SMOKE_GENERATION_TESTS=MODEL_SMOKE_TESTS|frozenset({'test_memory_instance_probe.py','test_intelligence_mode_readiness.py','test_intelligence_mode_receipts.py'})
-INSTALL_PLAN_TESTS=frozenset({'test_multimedia_install.py','test_memory_core_v35.py','test_triad_resident.py'})
+INSTALL_PLAN_TESTS=frozenset({'test_multimedia_install.py','test_memory_core_v35.py','test_triad_resident.py','test_translation_reference_storage_selection.py'})
 
 def function_signature(source,names):
     tree=ast.parse(source)
@@ -914,9 +914,9 @@ BOOK_TESTS=frozenset({'test_book_library.py','test_document_build_chat.py','test
 for module in ('book_formats','book_library','pdf_knowledge_worker','pdf_knowledge','media_tools'):
     path=ROOT+'deepthort_local/'+module+'.py'
     MAPPING[path]=MAPPING.get(path,frozenset())|BOOK_TESTS
-for module in ('book_library','book_translation'):
+for module in ('book_library','book_translation','translation_online_verification'):
     path=ROOT+'deepthort_local/'+module+'.py'
-    MAPPING[path]=MAPPING.get(path,frozenset())|BOOK_TESTS|{'test_book_translation.py','test_book_translation_evidence.py'}
+    MAPPING[path]=MAPPING.get(path,frozenset())|BOOK_TESTS|{'test_book_translation.py','test_book_translation_evidence.py','test_translation_internet_only.py','test_translation_internet_first.py'}
 for module in ('assistant_library','assistant_library_build','assistant_library_update','assistant_gallery'):
     MAPPING[ROOT+'deepthort_local/'+module+'.py']=frozenset({'test_assistant_library.py','test_assistant_library_build.py','test_assistant_library_update.py','test_assistant_gallery.py','test_chat_action_router.py','test_character_animation_ability.py'})
 MAPPING[ROOT+'deepthort_local/gemma_inscription.py']=frozenset({'test_gemma_inscription.py','test_chat_action_router.py','test_creative_core_v34.py'})

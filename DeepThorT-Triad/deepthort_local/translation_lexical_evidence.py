@@ -457,6 +457,23 @@ def _swahili_predicate_discrepancies(source,target,context=None):
         # fabricating a subject for non-finite or differently voiced text.
         if third and re.match(r'^\s*ali',third[1],re.I) and re.match(r'^\s*(?:[A-Z][a-z]{2,}ed|Shut|Put|Took|Bought|Gave|Saw|Found|Broke|Went|Came|Left|Made|Sent|Read|Wrote|Had|Did)\s+(?:the|a|an|some|his|her|their|it|them)\b',dst):
             checks.append((third[1],f'Swahili finite past form {third[1]!r} has a subject concord; check the subjectless English draft.'))
+        # An active finite subject may be lost by impersonal English passive
+        # wording. Only flag an attested, non-passive stem; a passive or
+        # inchoative source analysis is not evidence of an omitted actor.
+        # Do not rewrite the passive; compare another specialist's rendering.
+        if (third and re.match(r'^\s*ali',third[1],re.I)
+                and not third[1].casefold().endswith('wa')
+                and re.match(r"^\s*(?!(?:he|she|they|it|I|we|you)\b)[^.!?;,:]{1,100}?"
+                             r"\b(?:was|were)\s+(?:[a-z]{3,}ed|put|brought|taken|given|made|read|written|sent|kept|sold|seen|heard|found|broken|cut|left)\b",dst,re.I)
+                and not re.search(r'\bby\s+\S+',dst,re.I)):
+            try:
+                entries=[row for row in swahili_lexical_context(src) if row[0]=='possible-finite-stem' and row[1].casefold()==third[1].casefold()]
+            except (OSError,ValueError,sqlite3.Error):
+                entries=[]
+            # Every returned gloss must be compatible with an active
+            # analysis; avoid treating passive/stative evidence as active.
+            if entries and all(not re.search(r'\b(?:passive|stative|inchoative|to be|to become|to get)\b',row[2],re.I) for row in entries):
+                result.append(f'Swahili active finite form {third[1]!r} has a subject concord; agentless English passive may omit the source participant.')
         if third and re.match(r'^\s*(?:he|she)\b',dst,re.I) and not re.search(_SW_GENDER_EXPLICIT,source+' '+(context or ''),re.I):
             checks.append((third[1],f'Swahili finite form {third[1]!r} does not specify natural sex; check source-neutral subject reference.'))
         neg=re.search(r'\b((?:si|hu|ha|hatu|ham|hawa)ku[^\W\d_]{2,})\b',src,re.I)

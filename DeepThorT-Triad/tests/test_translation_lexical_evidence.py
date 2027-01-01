@@ -135,6 +135,21 @@ class LexicalEvidenceTests(unittest.TestCase):
         retrieve.return_value=()
         self.assertFalse(any("subjectless" in x for x in lexical_conflicts(source,"Closed the window.","English",sw)))
 
+    @patch("deepthort_local.translation_reference_specialist_morph.swahili_lexical_context")
+    def test_swahili_active_actor_retained_not_agentless_passive(self,retrieve):
+        from deepthort_local.translation_lexical_evidence import source_licensed_comparison_postedit
+        r={"source_language":"sw","source_language_candidates":["sw"]}
+        src="Alibeba mizigo."
+        retrieve.return_value=(("possible-finite-stem","Alibeba","beba (verb): to carry",(),(),()),)
+        self.assertTrue(any("agentless English passive" in h for h in lexical_conflicts(src,"The loads were carried.","English",r)))
+        self.assertFalse(any("agentless English passive" in h for h in lexical_conflicts(src,"The loads were carried by them.","English",r)))
+        self.assertEqual(source_licensed_comparison_postedit(src,"She carried the loads.","English",r),"They carried the loads.")
+        self.assertFalse(lexical_conflicts(src,"They carried the loads.","English",r))
+        retrieve.return_value=(("possible-finite-stem","Alibebwa","bebwa (verb): to be carried",(),(),()),)
+        self.assertFalse(any("agentless English passive" in h for h in lexical_conflicts("Alibebwa.","The person was carried.","English",r)))
+        retrieve.return_value=()
+        self.assertFalse(any("agentless English passive" in h for h in lexical_conflicts(src,"The loads were carried.","English",r)))
+
     def test_malagasy_named_coordinated_subject_has_no_gender(self):
         mg={"source_language":"mg"}
         source="Nandeha i Lova ary nihira."
@@ -177,9 +192,9 @@ class LexicalEvidenceTests(unittest.TestCase):
         self.assertTrue(lexical_conflicts('Aliweka funguo tatu mezani.',
             'She put three functions on the table.','English',sw))
         self.assertFalse(lexical_conflicts('Aliweka funguo tatu mezani.',
-            'She put three keys on the table.','English',sw))
+            'They put three keys on the table.','English',sw))
         self.assertFalse(lexical_conflicts('Aliweka funguo na vitabu mezani.',
-            'She put the keys and books on the table.','English',sw))
+            'They put the keys and books on the table.','English',sw))
 
     def test_swahili_daypart_and_named_recipient_checks(self):
         sw={'source_language':'sw'}

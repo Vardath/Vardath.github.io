@@ -103,10 +103,12 @@ class ReferenceDatabase(TestCase):
         self.assertEqual([p[1] for p in plan],[("--pair",ref.PACK),("--pair",full.PACK)])
         self.assertTrue(all(p[0]=="install_translation_specialist.py" for p in plan))
 
-    def test_normal_ai_setup_includes_reference_plan(self):
+    def test_normal_ai_setup_excludes_large_references(self):
         from deepthort_local.multimedia_profile import install_plan
-        plan=install_plan(self.root,role_ok=lambda _:True,runtime_ok=True,media_ok=True,creative_ok=True,memory_ok=True,intelligence_ok=True,receptionist_ok=True)
-        self.assertEqual(plan,ref.setup_components(self.root))
+        plan=install_plan(self.root,role_ok=lambda _:True,runtime_ok=True,media_ok=True,creative_ok=True,memory_ok=True,intelligence_ok=True,receptionist_ok=True,translator_ok=lambda _:True)
+        self.assertEqual(plan,[])
+        explicit=install_plan(self.root,role_ok=lambda _:True,runtime_ok=True,media_ok=True,creative_ok=True,memory_ok=True,intelligence_ok=True,receptionist_ok=True,translator_ok=lambda _:True,include_large_references=True)
+        self.assertEqual(explicit,ref.setup_components(self.root))
 
     def test_index_connection_closed_before_atomic_publish(self):
         # Windows forbids renaming an open SQLite DB. Check this explicitly

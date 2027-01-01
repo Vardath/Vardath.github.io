@@ -151,7 +151,7 @@ class InteractiveChatTests(unittest.TestCase):
         from deepthort_local.triad_profiles import ALL_PROFILES, model_path, PROFILES
         from deepthort_local.lattice_ui import operative_rows
         from triad_server import Pool, MODEL_ID, command, validate
-        steps=install_plan(reference_ok=True,role_ok=lambda _:True,runtime_ok=True,media_ok=True,creative_ok=True,
+        steps=install_plan(reference_ok=True,translator_ok=lambda _:True,role_ok=lambda _:True,runtime_ok=True,media_ok=True,creative_ok=True,
                            memory_ok=True,intelligence_ok=True,receptionist_ok=False)
         self.assertEqual([item[:2] for item in steps],[('download_model.py',('--role','receptionist'))])
         self.assertNotEqual(model_path('receptionist'),model_path('memory'))

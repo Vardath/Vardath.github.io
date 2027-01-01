@@ -75,6 +75,13 @@ class BroadTests(unittest.TestCase):
             self.assertEqual(b.checked(receipt,"English",text),receipt)
             with self.assertRaises(ValueError):
                 b.checked(dict(receipt,source_language_candidates=["mg","tdx","sw","xmv"]),"English",text)
+            # The independent classifier has a strong Malagasy-family
+            # result even if the standard label has only a plurality.
+            rank.return_value=(("mg",.39),("tdx",.28),("skg",.18),("xmv",.13),("sw",.02))
+            self.assertEqual(b.source_evidence(text),("mg","tdx","skg","xmv"))
+            rank.return_value=(("mg",.34),("tdx",.25),("skg",.18),("xmv",.12),("sw",.11))
+            self.assertEqual(b.source_evidence(text),())
+            rank.return_value=wide
             legacy.return_value="fr"
             self.assertEqual(b.source_evidence(text),())
             legacy.return_value="mg";rank.return_value=(("mg",.55),("sw",.25),("tdx",.15),("xmv",.05))

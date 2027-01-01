@@ -36,7 +36,25 @@ and retain attribution and applicable share-alike obligations. See
 
 ## Installation and operation
 
-The normal **Install AI** setup installs both offline reference data stages: the complete structured dictionary archives and the broader grammar, lexical, phonology, historical-script, geographical-name and parallel-text collections. The storage and download requirements are visible in the setup approval. Both stages must verify before setup is marked complete. To retry the broad reference stage separately, request **Install translation reference library** from ordinary Cobble chat; to retry the full structured archives, request **Install full translation reference library**. The approved install uses the existing resource-capped child process.
+**Current installation policy (2 January 2027):** normal **Install AI** setup
+does not install either large offline reference stage. It installs the
+three ungated dedicated local translators, their language identifier and
+required runtimes, reusing verified existing components. TranslateGemma is
+a separate optional gated model. Internet-first translation is opt-in
+because online providers receive the source text. Local specialists and
+translation safety memory remain available without the internet.
+
+Large source catalogs remain documented below as historical development
+and provenance, not as default product holdings. No dictionary, corpus or
+other database is justified solely by coverage or successful indexing:
+retain a compact resource in the normal product only when matched,
+independently evaluated unfamiliar translations establish meaningful
+accuracy improvement at reasonable storage and runtime cost. No large
+reference packages are installed by default. The original archives and
+research evidence are not deleted. Existing user files are untouched.
+The explicit legacy reference install commands are separate, require
+owner approval, and do not indicate a recommendation to install them.
+
 No extra model stays resident. It downloads fixed public source packs, checks
 the exact source byte length and immutable Git blob identity or SHA-256, then
 builds separate local SQLite indexes. It retains verified source downloads and
@@ -694,3 +712,21 @@ files, GPL version 2 license and credits remain with the searchable derived
 data. Bislama (bi/bis) is not Tok Pisin, Solomon Islands Pijin or another
 related contact language; hints do not mix these varieties. Candidate senses
 are lexical evidence only, not proof of sentence-level translation accuracy.
+
+
+### Online translation policy (2 January 2027)
+
+**Internet-first** is the lean option for short public-text chat
+translations: request an online candidate first, then obtain an
+independent specialist draft of the same source without providing the
+online answer to the local model. Agreement is not a quality certificate;
+disagreement remains explicit, with both drafts retained. When a provider
+is unavailable, use the local route. Unknown source scripts, sensitive
+text, long passages and document/book fragment workflows remain local in
+this mode rather than silently transmitting contents or splitting context.
+Internet-only and internet-compare are separate explicit modes; neither
+guarantees accuracy. Before changing a network mode, the owner is informed
+that source text goes to the selected provider. A fresh installation keeps
+network translation off until the owner enables it.
+
+Other online modes: lexical queries, configured provider comparison, internet-only or internet-compare. These require explicit provider selection and consent. Source text is never sent to an unapproved host.

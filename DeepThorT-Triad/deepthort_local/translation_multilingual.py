@@ -164,7 +164,10 @@ def source_evidence(source):
             if any((code:=detect_source(part)) and ALIASES.get(code,code) not in candidates for part in parts):
                 continue
             return candidates
-    if wide and state=='uncertain' and wide[0][0]=='mg' and wide[0][1]>=.50:
+    if wide and state=='uncertain' and wide[0][0]=='mg':
+        # The family mass, not an arbitrary absolute plurality threshold,
+        # supports a tentative common-language route. Related regional labels
+        # split probability; require legacy agreement and >95% family mass.
         from deepthort_local.translation_specialist import _legacy_confident
         if _legacy_confident(source)=='mg':
             for count in (2,3,4):

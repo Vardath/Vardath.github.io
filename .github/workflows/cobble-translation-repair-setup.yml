@@ -33,140 +33,137 @@ jobs:
           ${{ runner.temp }}/cobble-desktop-python.tar.gz
 
           '
-        key: cobble-public-desktop-deps-v1-7e10570ab4d0c7b21560f86ddf8b2214f4192a9ec4428c57b8250adab68755cd-${{
-          hashFiles('DeepThorT-Triad/requirements-mobile-windows.txt') }}
+        key: cobble-public-desktop-deps-v1-7e10570ab4d0c7b21560f86ddf8b2214f4192a9ec4428c57b8250adab68755cd-${{ hashFiles('DeepThorT-Triad/requirements-mobile-windows.txt')
+          }}
     - name: Provision pinned installer builder and Windows desktop runtime
-      run: "$ErrorActionPreference = 'Stop'\n$ProgressPreference = 'SilentlyContinue'\n\
-        python -m pip --isolated install --only-binary=:all: --require-hashes --no-deps --no-input --index-url https://pypi.org/simple -r requirements-translation-thai-win312.txt\nif ($LASTEXITCODE -ne 0) { throw 'Pinned reference dependency failed' }\npython -m unittest tests.test_desktop_runtime_payload tests.test_translation_specialist\
-        \ tests.test_translation_lid tests.test_translation_specialist_dialog tests.test_translation_specialist_expansion\
-        \ tests.test_translation_specialist_only_review tests.test_translation_independent_review tests.test_translation_source_copy tests.test_translation_modern_morphology tests.test_translation_lexical_evidence tests.test_translation_memory tests.test_translation_conservative_review tests.test_translation_native_alignment tests.test_translation_calendar_evidence tests.test_translation_fact_review tests.test_book_translation_postedit tests.test_book_translation_evidence tests.test_classical_reference tests.test_translation_contextual_evidence\
-        \ tests.test_chat_capabilities tests.test_translation_expansion tests.test_translation_multilingual\
-        \ tests.test_translation_reference_alignment tests.test_translation_reference_syntax tests.test_translation_reference_parallel tests.test_translation_reference_sadilar_morph tests.test_translation_reference_phonology tests.test_translation_reference_editions tests.test_translation_reference_tatoeba tests.test_translation_reference_geonames tests.test_translation_reference_lexemes tests.test_translation_reference_grambank tests.test_translation_reference_cldf tests.test_translation_reference_abinal tests.test_translation_reference_naija_ud tests.test_translation_reference_malagasy tests.test_translation_reference_classical tests.test_translation_reference_bislama tests.test_translation_reference_dbnary tests.test_translation_reference_freedict tests.test_translation_reference_cldr tests.test_translation_reference_apertium tests.test_translation_reference_giella tests.test_translation_reference_conceptnet tests.test_translation_reference_inventory tests.test_translation_reference_wikipron tests.test_translation_reference_dictionaria tests.test_translation_reference_etymdb tests.test_translation_reference_glottolog tests.test_translation_indic tests.test_translation_neural tests.test_translation_reference_specialist_morph tests.test_translation_reference_eldamo tests.test_translation_reference_klingon tests.test_translation_reference_linku_lojban tests.test_translation_reference_ido tests.test_translation_reference_volapuk_history tests.test_translation_reference_revo tests.test_translation_reference_navi tests.test_translation_reference_wiki_appendix\
-        \ tests.test_cuneiform_reference tests.test_document_translation tests.test_classical_lexicon tests.test_classical_local_review tests.test_classical_occurrence_alignment tests.test_translation_gender_review tests.test_translation_restrictive_scope tests.test_classical_source_echo tests.test_delegation_v39.DelegationTests.test_translation_lane_does_not_reserve_project_worker tests.test_delegation_v39.DelegationTests.test_inline_translation_uses_specialists_beside_project_work -v\nif ($LASTEXITCODE -ne 0) { throw 'Focused\
-        \ translation or installer runtime contracts failed' }\n$builder = Join-Path\
-        \ $env:RUNNER_TEMP 'innosetup-6.5.3.exe'\nInvoke-WebRequest 'https://github.com/jrsoftware/issrc/releases/download/is-6_5_3/innosetup-6.5.3.exe'\
-        \ -OutFile $builder\nif ((Get-FileHash -LiteralPath $builder -Algorithm SHA256).Hash.ToLowerInvariant()\
-        \ -ne '9345ee029faa0b7aed0818c3d5b227699ef9a496cce79e20c19eb9d6ef2e2c2d')\
-        \ { throw 'Unexpected installer builder digest' }\n$p = Start-Process -FilePath\
-        \ $builder -ArgumentList '/VERYSILENT /SUPPRESSMSGBOXES /NORESTART /ALLUSERS'\
-        \ -Wait -PassThru\nif ($p.ExitCode -ne 0) { throw \"Inno Setup provisioning\
-        \ failed: $($p.ExitCode)\" }\n$runtime = Join-Path $env:RUNNER_TEMP 'cobble-desktop-python.tar.gz'\n\
-        $url = (python -c \"from deepthort_local.desktop_runtime_payload import RUNTIME_ASSET;\
-        \ print(RUNTIME_ASSET)\").Trim()\nif (!(Test-Path -LiteralPath $runtime -PathType\
-        \ Leaf) -or (Get-FileHash -LiteralPath $runtime -Algorithm SHA256).Hash.ToLowerInvariant()\
-        \ -ne '7e10570ab4d0c7b21560f86ddf8b2214f4192a9ec4428c57b8250adab68755cd')\
-        \ {\n  Invoke-WebRequest $url -OutFile $runtime\n} else { Write-Host 'Reusing\
-        \ verified pinned desktop-Python archive' }\nif ((Get-FileHash -LiteralPath\
-        \ $runtime -Algorithm SHA256).Hash.ToLowerInvariant() -ne '7e10570ab4d0c7b21560f86ddf8b2214f4192a9ec4428c57b8250adab68755cd')\
-        \ { throw 'Unexpected desktop runtime digest' }\npython -I -m pip --isolated\
-        \ download --no-deps --only-binary=:all: --require-hashes --index-url https://pypi.org/simple\
-        \ -r requirements-mobile-windows.txt -d (Join-Path $env:RUNNER_TEMP 'mobile-wheels')\n\
-        if ($LASTEXITCODE -ne 0 -and '${{ steps.mobile_wheel_cache.outputs.cache-hit\
-        \ }}' -eq 'true') {\n  # Corrupt cache cannot suppress the original locked\
-        \ fresh download.\n  Remove-Item -LiteralPath (Join-Path $env:RUNNER_TEMP\
-        \ 'mobile-wheels') -Recurse -Force\n  python -I -m pip --isolated download\
-        \ --no-deps --only-binary=:all: --require-hashes --index-url https://pypi.org/simple\
-        \ -r requirements-mobile-windows.txt -d (Join-Path $env:RUNNER_TEMP 'mobile-wheels')\n\
-        }\nif ($LASTEXITCODE -ne 0) { throw 'Pinned mobile wheel download failed'\
-        \ }\n"
+      run: "$ErrorActionPreference = 'Stop'\n$ProgressPreference = 'SilentlyContinue'\npython -m pip --isolated install --only-binary=:all:\
+        \ --require-hashes --no-deps --no-input --index-url https://pypi.org/simple -r requirements-translation-thai-win312.txt\n\
+        if ($LASTEXITCODE -ne 0) { throw 'Pinned reference dependency failed' }\npython -m unittest tests.test_translation_internet_only\
+        \ tests.test_translation_internet_first tests.test_translation_reference_storage_selection tests.test_multimedia_install\
+        \ tests.test_desktop_runtime_payload tests.test_translation_specialist tests.test_translation_lid tests.test_translation_specialist_dialog\
+        \ tests.test_translation_specialist_expansion tests.test_translation_specialist_only_review tests.test_translation_independent_review\
+        \ tests.test_translation_source_copy tests.test_translation_modern_morphology tests.test_translation_lexical_evidence\
+        \ tests.test_translation_memory tests.test_translation_conservative_review tests.test_translation_native_alignment\
+        \ tests.test_translation_calendar_evidence tests.test_translation_fact_review tests.test_book_translation_postedit\
+        \ tests.test_book_translation_evidence tests.test_classical_reference tests.test_translation_contextual_evidence tests.test_chat_capabilities\
+        \ tests.test_translation_expansion tests.test_translation_multilingual tests.test_translation_reference_alignment\
+        \ tests.test_translation_reference_syntax tests.test_translation_reference_parallel tests.test_translation_reference_sadilar_morph\
+        \ tests.test_translation_reference_phonology tests.test_translation_reference_editions tests.test_translation_reference_tatoeba\
+        \ tests.test_translation_reference_geonames tests.test_translation_reference_lexemes tests.test_translation_reference_grambank\
+        \ tests.test_translation_reference_cldf tests.test_translation_reference_abinal tests.test_translation_reference_naija_ud\
+        \ tests.test_translation_reference_malagasy tests.test_translation_reference_classical tests.test_translation_reference_bislama\
+        \ tests.test_translation_reference_dbnary tests.test_translation_reference_freedict tests.test_translation_reference_cldr\
+        \ tests.test_translation_reference_apertium tests.test_translation_reference_giella tests.test_translation_reference_conceptnet\
+        \ tests.test_translation_reference_inventory tests.test_translation_reference_wikipron tests.test_translation_reference_dictionaria\
+        \ tests.test_translation_reference_etymdb tests.test_translation_reference_glottolog tests.test_translation_indic\
+        \ tests.test_translation_neural tests.test_translation_reference_specialist_morph tests.test_translation_reference_eldamo\
+        \ tests.test_translation_reference_klingon tests.test_translation_reference_linku_lojban tests.test_translation_reference_ido\
+        \ tests.test_translation_reference_volapuk_history tests.test_translation_reference_revo tests.test_translation_reference_navi\
+        \ tests.test_translation_reference_wiki_appendix tests.test_cuneiform_reference tests.test_document_translation tests.test_classical_lexicon\
+        \ tests.test_classical_local_review tests.test_classical_occurrence_alignment tests.test_translation_gender_review\
+        \ tests.test_translation_restrictive_scope tests.test_classical_source_echo tests.test_delegation_v39.DelegationTests.test_translation_lane_does_not_reserve_project_worker\
+        \ tests.test_delegation_v39.DelegationTests.test_inline_translation_uses_specialists_beside_project_work -v\nif ($LASTEXITCODE\
+        \ -ne 0) { throw 'Focused translation or installer runtime contracts failed' }\n$builder = Join-Path $env:RUNNER_TEMP\
+        \ 'innosetup-6.5.3.exe'\nInvoke-WebRequest 'https://github.com/jrsoftware/issrc/releases/download/is-6_5_3/innosetup-6.5.3.exe'\
+        \ -OutFile $builder\nif ((Get-FileHash -LiteralPath $builder -Algorithm SHA256).Hash.ToLowerInvariant() -ne '9345ee029faa0b7aed0818c3d5b227699ef9a496cce79e20c19eb9d6ef2e2c2d')\
+        \ { throw 'Unexpected installer builder digest' }\n$p = Start-Process -FilePath $builder -ArgumentList '/VERYSILENT\
+        \ /SUPPRESSMSGBOXES /NORESTART /ALLUSERS' -Wait -PassThru\nif ($p.ExitCode -ne 0) { throw \"Inno Setup provisioning\
+        \ failed: $($p.ExitCode)\" }\n$runtime = Join-Path $env:RUNNER_TEMP 'cobble-desktop-python.tar.gz'\n$url = (python\
+        \ -c \"from deepthort_local.desktop_runtime_payload import RUNTIME_ASSET; print(RUNTIME_ASSET)\").Trim()\nif (!(Test-Path\
+        \ -LiteralPath $runtime -PathType Leaf) -or (Get-FileHash -LiteralPath $runtime -Algorithm SHA256).Hash.ToLowerInvariant()\
+        \ -ne '7e10570ab4d0c7b21560f86ddf8b2214f4192a9ec4428c57b8250adab68755cd') {\n  Invoke-WebRequest $url -OutFile $runtime\n\
+        } else { Write-Host 'Reusing verified pinned desktop-Python archive' }\nif ((Get-FileHash -LiteralPath $runtime -Algorithm\
+        \ SHA256).Hash.ToLowerInvariant() -ne '7e10570ab4d0c7b21560f86ddf8b2214f4192a9ec4428c57b8250adab68755cd') { throw\
+        \ 'Unexpected desktop runtime digest' }\npython -I -m pip --isolated download --no-deps --only-binary=:all: --require-hashes\
+        \ --index-url https://pypi.org/simple -r requirements-mobile-windows.txt -d (Join-Path $env:RUNNER_TEMP 'mobile-wheels')\n\
+        if ($LASTEXITCODE -ne 0 -and '${{ steps.mobile_wheel_cache.outputs.cache-hit }}' -eq 'true') {\n  # Corrupt cache\
+        \ cannot suppress the original locked fresh download.\n  Remove-Item -LiteralPath (Join-Path $env:RUNNER_TEMP 'mobile-wheels')\
+        \ -Recurse -Force\n  python -I -m pip --isolated download --no-deps --only-binary=:all: --require-hashes --index-url\
+        \ https://pypi.org/simple -r requirements-mobile-windows.txt -d (Join-Path $env:RUNNER_TEMP 'mobile-wheels')\n}\n\
+        if ($LASTEXITCODE -ne 0) { throw 'Pinned mobile wheel download failed' }\n"
     - name: Build installer from the exact checked-out original engine
       run: '$ErrorActionPreference = ''Stop''
 
-        if ((git rev-parse HEAD) -ne $env:GITHUB_SHA) { throw ''Wrong original source
-        commit'' }
+        if ((git rev-parse HEAD) -ne $env:GITHUB_SHA) { throw ''Wrong original source commit'' }
 
         $out = Join-Path $env:RUNNER_TEMP ''cobble-original-setup-files''
 
         $published = Join-Path $env:RUNNER_TEMP ''cobble-webview-published''
 
-        dotnet publish ./ci_webview2/CobbleWebViewSmoke.csproj --configuration Release
-        --runtime win-x64 --self-contained false --output $published --source https://api.nuget.org/v3/index.json
+        dotnet publish ./ci_webview2/CobbleWebViewSmoke.csproj --configuration Release --runtime win-x64 --self-contained
+        false --output $published --source https://api.nuget.org/v3/index.json
 
-        if ($LASTEXITCODE -ne 0) { throw ''Embedded browser host did not publish''
-        }
+        if ($LASTEXITCODE -ne 0) { throw ''Embedded browser host did not publish'' }
 
-        python -E ci_build_windows_package.py $out --desktop-runtime (Join-Path $env:RUNNER_TEMP
-        ''cobble-desktop-python.tar.gz'') --webview-publish $published --mobile-wheels
-        (Join-Path $env:RUNNER_TEMP ''mobile-wheels'')
+        python -E ci_build_windows_package.py $out --desktop-runtime (Join-Path $env:RUNNER_TEMP ''cobble-desktop-python.tar.gz'')
+        --webview-publish $published --mobile-wheels (Join-Path $env:RUNNER_TEMP ''mobile-wheels'')
 
         if ($LASTEXITCODE -ne 0) { throw ''Fresh installer construction failed'' }
 
         $setup = Join-Path $out ''Cobble-Setup.exe''
 
-        $build = Get-Content -LiteralPath (Join-Path $out ''Build-receipt.json'')
-        -Raw | ConvertFrom-Json
+        $build = Get-Content -LiteralPath (Join-Path $out ''Build-receipt.json'') -Raw | ConvertFrom-Json
 
-        if ($build.source_commit -ne $env:GITHUB_SHA -or $build.setup_sha256 -ne (Get-FileHash
-        -LiteralPath $setup -Algorithm SHA256).Hash.ToLowerInvariant()) { throw ''Setup
-        and original source receipt differ'' }
+        if ($build.source_commit -ne $env:GITHUB_SHA -or $build.setup_sha256 -ne (Get-FileHash -LiteralPath $setup -Algorithm
+        SHA256).Hash.ToLowerInvariant()) { throw ''Setup and original source receipt differ'' }
 
-        if ($build.desktop_runtime.mobile_wheels.runtime_crypto_verified -ne $true
-        -or $build.source_origin_sha256 -notmatch ''^[0-9a-f]{64}$'' -or @($build.webview_sha256.PSObject.Properties).Count
-        -ne 7) { throw ''Combined setup mobile, source or WebView receipt missing''
-        }
+        if ($build.desktop_runtime.mobile_wheels.runtime_crypto_verified -ne $true -or $build.source_origin_sha256 -notmatch
+        ''^[0-9a-f]{64}$'' -or @($build.webview_sha256.PSObject.Properties).Count -ne 7) { throw ''Combined setup mobile,
+        source or WebView receipt missing'' }
 
         '
     - name: Exercise empty-folder install and the exact installed native application
       env:
         COBBLE_CI_GITHUB_READ_TOKEN: ${{ github.token }}
-      run: "$ErrorActionPreference = 'Stop'\n$sourceReadToken=$env:COBBLE_CI_GITHUB_READ_TOKEN\n\
-        Remove-Item Env:COBBLE_CI_GITHUB_READ_TOKEN -ErrorAction SilentlyContinue\n\
-        $env:PYTHONIOENCODING = 'utf-8'\n$env:HF_HUB_DISABLE_IMPLICIT_TOKEN = '1'\n\
-        $out = Join-Path $env:RUNNER_TEMP 'cobble-original-setup-files'\n$setup =\
-        \ Join-Path $out 'Cobble-Setup.exe'\n$receipt = Get-Content -LiteralPath (Join-Path\
-        \ $out 'Build-receipt.json') -Raw | ConvertFrom-Json\n$target = Join-Path\
-        \ $env:RUNNER_TEMP ('cobble owned desktop ' + [Guid]::NewGuid().ToString('N'))\n\
-        $blocked = Join-Path $env:RUNNER_TEMP ('cobble occupied ' + [Guid]::NewGuid().ToString('N'))\n\
-        New-Item -ItemType Directory -Path $target,$blocked | Out-Null\n$existing\
-        \ = Join-Path $blocked 'keep.txt'\nSet-Content -LiteralPath $existing -Value\
-        \ 'keep exact content'\n$originalHash = (Get-FileHash -LiteralPath $existing\
-        \ -Algorithm SHA256).Hash\n$reject = Start-Process -FilePath $setup -ArgumentList\
-        \ \"/VERYSILENT /SUPPRESSMSGBOXES /NORESTART /NOICONS /DIR=`\"$blocked`\"\"\
-        \ -PassThru -Wait\nif ($reject.ExitCode -eq 0 -or (Get-ChildItem -LiteralPath\
-        \ $blocked -Force).Count -ne 1 -or (Get-FileHash -LiteralPath $existing -Algorithm\
-        \ SHA256).Hash -ne $originalHash) { throw 'Fresh setup changed a nonempty\
-        \ destination' }\n$install = Start-Process -FilePath $setup -ArgumentList\
-        \ \"/VERYSILENT /SUPPRESSMSGBOXES /NORESTART /NOICONS /DIR=`\"$target`\"\"\
-        \ -PassThru -Wait\nif ($install.ExitCode -ne 0) { throw \"Fresh empty-folder\
-        \ install exited $($install.ExitCode)\" }\n$python = Join-Path $target 'runtime\\\
-        desktop-python\\python.exe'\n& $python -I -c \"import struct,tkinter; assert\
-        \ struct.calcsize('P') == 8; w=tkinter.Tk(); w.destroy()\"\nif ($LASTEXITCODE\
-        \ -ne 0) { throw 'Installed desktop runtime cannot launch native Tk' }\nPush-Location\
-        \ $target\ntry {\n  $env:DEEPTHORT_UNCAPPED_TEST = '1'\n  $env:PYTHONPATH\
-        \ = 'tests'\n  & $python -m pip --isolated install --only-binary=:all: --require-hashes --no-deps --no-input --index-url https://pypi.org/simple -r requirements-translation-thai-win312.txt\n  if ($LASTEXITCODE -ne 0) { throw 'Installed Thai reference dependency failed' }\n  & $python -c \"from deepthort_local.translation_reference_thai_runtime import verify; verify(); from deepthort_local.translation_reference_dbnary import verify_runtime; verify_runtime()\"\n  if ($LASTEXITCODE -ne 0) { throw 'Installed reference runtime verification failed' }\n  & $python -c \"import tempfile,pathlib; from deepthort_local import translation_reference_classical as c, translation_reference_dbnary as d; n='dbnary-ga-'+d.DATE; tmp=tempfile.TemporaryDirectory(); root=pathlib.Path(tmp.name); c.acquire(n,root); result=c.build(n,root); assert c.verify(n,root)==result and 'summary' in d.translation_hint('ga','en','achoimre',root); print('DBNARY_REAL_IRISH_EDITION_VERIFIED',result['entries'],result['forms'],flush=True); tmp.cleanup()\"\n  if ($LASTEXITCODE -ne 0) { throw 'Installed real DBnary source validation failed' }\n  & $python -c \"import tempfile,pathlib; from deepthort_local import translation_reference_classical as c, translation_reference_bislama as b; tmp=tempfile.TemporaryDirectory(); root=pathlib.Path(tmp.name); c.acquire(b.NAME,root); result=c.build(b.NAME,root); assert c.verify(b.NAME,root)==result and result['entries']==6846 and result['reverse_links']==6846 and result['bislama_keys']==6634 and result['english_keys']==5852; assert any(r['english']=='grandparent' for r in b.index_lookup('bi','bubu',root)) and {r['bislama'] for r in b.index_lookup('en','grandparent',root)}=={'abu','bubu'}; assert 'grandparent' in b.translation_hint('bis','en','bubu',root); print('BISLAMA_FULL_REFERENCE_VERIFIED',result,flush=True); tmp.cleanup()\"\n  if ($LASTEXITCODE -ne 0) { throw 'Installed complete Bislama source validation failed' }\n  & $python -c \"import tempfile,pathlib; from deepthort_local import translation_reference_syntax as s, translation_reference_naija_ud as n; tmp=tempfile.TemporaryDirectory(); root=pathlib.Path(tmp.name); [s.acquire(k,root) for k in n.PACKS]; counts=n.build(root); assert counts==n.verify(root) and sum(counts.values())==9240; print('NAIJA_UD_COMPLETE_ALIGNED_VERIFIED',sum(counts.values()),flush=True); tmp.cleanup()\"\n  if ($LASTEXITCODE -ne 0) { throw 'Installed real Naija source validation failed' }\n  & $python -c \"import unittest,sys,json,pathlib; suite=unittest.defaultTestLoader.loadTestsFromNames(['test_book_translation','test_translation_specialist','test_translation_lid','test_translation_specialist_dialog','test_translation_specialist_expansion','test_translation_specialist_only_review','test_translation_independent_review','test_translation_source_copy','test_translation_modern_morphology','test_translation_lexical_evidence','test_translation_memory','test_translation_conservative_review','test_translation_native_alignment','test_translation_calendar_evidence','test_translation_fact_review','test_book_translation_postedit','test_classical_reference','test_translation_contextual_evidence','test_chat_capabilities','test_translation_expansion','test_translation_multilingual','test_translation_reference_alignment','test_translation_reference_db','test_translation_reference_full','test_translation_reference_grammar','test_translation_reference_scripts','test_translation_reference_phonology','test_translation_reference_editions','test_translation_reference_tatoeba','test_translation_reference_geonames','test_translation_reference_lexemes','test_translation_reference_grambank','test_translation_reference_cldf','test_translation_reference_abinal','test_translation_reference_naija_ud','test_translation_reference_malagasy','test_translation_reference_classical','test_translation_reference_bislama','test_translation_reference_dbnary','test_translation_reference_freedict','test_translation_reference_cldr','test_translation_reference_apertium','test_translation_reference_giella','test_translation_reference_conceptnet','test_translation_reference_inventory','test_translation_reference_wikipron','test_translation_reference_dictionaria','test_translation_reference_etymdb','test_translation_reference_glottolog','test_translation_neural','test_translation_reference_eldamo','test_translation_reference_klingon','test_translation_reference_linku_lojban','test_translation_reference_ido','test_translation_reference_volapuk_history','test_translation_reference_revo','test_translation_reference_navi','test_translation_reference_wiki_appendix','test_translation_reference_thesaurus','test_translation_reference_syntax','test_translation_reference_parallel','test_translation_reference_sadilar_morph','test_document_translation','test_classical_lexicon','test_classical_local_review','test_classical_occurrence_alignment','test_translation_gender_review','test_translation_restrictive_scope','test_classical_source_echo','test_gemma_inscription','test_delegation_v39.DelegationTests.test_translation_lane_does_not_reserve_project_worker','test_delegation_v39.DelegationTests.test_inline_translation_uses_specialists_beside_project_work']);\
-        \ expected=suite.countTestCases(); r=unittest.TextTestRunner(verbosity=2).run(suite); pathlib.Path('translation-focused-count.json').write_text(json.dumps(dict(total=r.testsRun,passed=r.testsRun-len(r.skipped)-len(r.errors)-len(r.failures),skipped=len(r.skipped)))); sys.exit(0 if expected>=202 and r.testsRun==expected\
-        \ and r.wasSuccessful() and all('test_pdf_simple_layout_and_graphics_refusal' in str(x[0]) for x in r.skipped) and not r.expectedFailures and not\
-        \ r.unexpectedSuccesses else 1)\"\n  if ($LASTEXITCODE -ne 0) { throw 'Installed\
-        \ translation-focused contracts failed' }\n} finally {\n  Pop-Location\n \
-        \ Remove-Item Env:DEEPTHORT_UNCAPPED_TEST -ErrorAction SilentlyContinue\n\
-        \  Remove-Item Env:PYTHONPATH -ErrorAction SilentlyContinue\n}\n$translationCounts = Get-Content -LiteralPath (Join-Path $target 'translation-focused-count.json') | ConvertFrom-Json\nRemove-Item -LiteralPath (Join-Path $target 'translation-focused-count.json')\n$application\
-        \ = Start-Process -FilePath (Join-Path $target 'Cobble.exe') -WorkingDirectory\
-        \ $target -PassThru\n$heartbeat = Join-Path $target 'state\\desktop-heartbeat.json'\n\
-        try {\n  $deadline = (Get-Date).AddSeconds(50)\n  while (!(Test-Path -LiteralPath\
-        \ $heartbeat) -and !$application.HasExited -and (Get-Date) -lt $deadline)\
-        \ { Start-Sleep -Milliseconds 250 }\n  if ($application.HasExited -or !(Test-Path\
-        \ -LiteralPath $heartbeat)) { throw 'Fresh installed launcher did not stay\
-        \ running and report a heartbeat' }\n} finally {\n  if (!$application.HasExited)\
-        \ { & taskkill.exe /PID $application.Id /T /F | Out-Null }\n}\n$sourceProof\
-        \ = Join-Path $out 'Installed-source-rebuild-proof.json'\n$env:COBBLE_CI_GITHUB_READ_TOKEN=$sourceReadToken\n\
-        & $python -I (Join-Path $target 'ci_installed_source_rebuild.py') (Join-Path\
-        \ $out 'Build-receipt.json') | Tee-Object -FilePath $sourceProof\n$sourceExit=$LASTEXITCODE\n\
-        Remove-Item Env:COBBLE_CI_GITHUB_READ_TOKEN -ErrorAction SilentlyContinue\n\
-        $sourceReadToken=$null\nif ($sourceExit -ne 0) { throw 'Installed exact source\
-        \ checkout failed' }\n$origin = Get-Content -LiteralPath $sourceProof -Raw\
-        \ | ConvertFrom-Json\nif ($origin.source_commit -ne $receipt.source_commit\
-        \ -or $origin.source_tree -ne $receipt.source_tree -or\n    $origin.source_files\
-        \ -lt 1000 -or -not $origin.exact_source_bytes -or -not $origin.original_unchanged\
-        \ -or\n    -not $origin.source_only_workspace -or $origin.whole_app_self_upgrade_verified\
-        \ -ne $false) { throw 'Installed exact source checkout proof mismatch' }\n\
-        [ordered]@{\n  platform='win32'; source_commit=$env:GITHUB_SHA; source_tree=$receipt.source_tree;\
-        \ setup_sha256=$receipt.setup_sha256\n  installed_into_empty_folder=$true;\
-        \ guarded_nonempty_folder=$true; bundled_tk_launched=$true\n  simplified_original_controller_native_probe=$true;\
-        \ installed_launcher_heartbeat=$true; translation_focused_regression_tests=$translationCounts.passed; translation_focused_regression_attempted=$translationCounts.total;\
-        \ installed_source_checkout_verified=$true\n  actual_models_verified=$false;\
-        \ original_library_suite_verified=$false; whole_release_verified=$false\n\
-        } | ConvertTo-Json | Tee-Object -FilePath (Join-Path $out 'Installed-boot-proof.json')\n\
-        \"COBBLE_NATIVE_INSTALL=$target\" >> $env:GITHUB_ENV\n"
+      run: "$ErrorActionPreference = 'Stop'\n$sourceReadToken=$env:COBBLE_CI_GITHUB_READ_TOKEN\nRemove-Item Env:COBBLE_CI_GITHUB_READ_TOKEN\
+        \ -ErrorAction SilentlyContinue\n$env:PYTHONIOENCODING = 'utf-8'\n$env:HF_HUB_DISABLE_IMPLICIT_TOKEN = '1'\n$out =\
+        \ Join-Path $env:RUNNER_TEMP 'cobble-original-setup-files'\n$setup = Join-Path $out 'Cobble-Setup.exe'\n$receipt =\
+        \ Get-Content -LiteralPath (Join-Path $out 'Build-receipt.json') -Raw | ConvertFrom-Json\n$target = Join-Path $env:RUNNER_TEMP\
+        \ ('cobble owned desktop ' + [Guid]::NewGuid().ToString('N'))\n$blocked = Join-Path $env:RUNNER_TEMP ('cobble occupied\
+        \ ' + [Guid]::NewGuid().ToString('N'))\nNew-Item -ItemType Directory -Path $target,$blocked | Out-Null\n$existing\
+        \ = Join-Path $blocked 'keep.txt'\nSet-Content -LiteralPath $existing -Value 'keep exact content'\n$originalHash =\
+        \ (Get-FileHash -LiteralPath $existing -Algorithm SHA256).Hash\n$reject = Start-Process -FilePath $setup -ArgumentList\
+        \ \"/VERYSILENT /SUPPRESSMSGBOXES /NORESTART /NOICONS /DIR=`\"$blocked`\"\" -PassThru -Wait\nif ($reject.ExitCode\
+        \ -eq 0 -or (Get-ChildItem -LiteralPath $blocked -Force).Count -ne 1 -or (Get-FileHash -LiteralPath $existing -Algorithm\
+        \ SHA256).Hash -ne $originalHash) { throw 'Fresh setup changed a nonempty destination' }\n$install = Start-Process\
+        \ -FilePath $setup -ArgumentList \"/VERYSILENT /SUPPRESSMSGBOXES /NORESTART /NOICONS /DIR=`\"$target`\"\" -PassThru\
+        \ -Wait\nif ($install.ExitCode -ne 0) { throw \"Fresh empty-folder install exited $($install.ExitCode)\" }\n$python\
+        \ = Join-Path $target 'runtime\\desktop-python\\python.exe'\n& $python -I -c \"import struct,tkinter; assert struct.calcsize('P')\
+        \ == 8; w=tkinter.Tk(); w.destroy()\"\nif ($LASTEXITCODE -ne 0) { throw 'Installed desktop runtime cannot launch native\
+        \ Tk' }\nPush-Location $target\ntry {\n  $env:DEEPTHORT_UNCAPPED_TEST = '1'\n  $env:PYTHONPATH = 'tests'\n  & $python\
+        \ -c \"from pathlib import Path; p=Path('models')/'translation-reference'; assert not p.exists() or not any(p.rglob('*')),\
+        \ 'Unexpected local reference collection in lean installer'\"\n  if ($LASTEXITCODE -ne 0) { throw 'Lean installer\
+        \ contains reference data' }\n  & $python -m pip --isolated install --only-binary=:all: --require-hashes --no-deps\
+        \ --no-input --index-url https://pypi.org/simple -r requirements-translation-thai-win312.txt\n  if ($LASTEXITCODE\
+        \ -ne 0) { throw 'Installed Thai reference dependency failed' }\n  & $python -c \"from deepthort_local.translation_reference_thai_runtime\
+        \ import verify; verify(); from deepthort_local.translation_reference_dbnary import verify_runtime; verify_runtime()\"\
+        \n  if ($LASTEXITCODE -ne 0) { throw 'Installed reference runtime verification failed' }\n  & $python -c \"import\
+        \ unittest,sys,json,pathlib; suite=unittest.defaultTestLoader.loadTestsFromNames(['test_translation_internet_only','test_translation_internet_first','test_translation_reference_storage_selection','test_multimedia_install','test_book_translation','test_translation_specialist','test_translation_lid','test_translation_specialist_dialog','test_translation_specialist_expansion','test_translation_specialist_only_review','test_translation_independent_review','test_translation_source_copy','test_translation_modern_morphology','test_translation_lexical_evidence','test_translation_memory','test_translation_conservative_review','test_translation_native_alignment','test_translation_calendar_evidence','test_translation_fact_review','test_book_translation_postedit','test_classical_reference','test_translation_contextual_evidence','test_chat_capabilities','test_translation_expansion','test_translation_multilingual','test_translation_reference_alignment','test_translation_reference_db','test_translation_reference_full','test_translation_reference_grammar','test_translation_reference_scripts','test_translation_reference_phonology','test_translation_reference_editions','test_translation_reference_tatoeba','test_translation_reference_geonames','test_translation_reference_lexemes','test_translation_reference_grambank','test_translation_reference_cldf','test_translation_reference_abinal','test_translation_reference_naija_ud','test_translation_reference_malagasy','test_translation_reference_classical','test_translation_reference_bislama','test_translation_reference_dbnary','test_translation_reference_freedict','test_translation_reference_cldr','test_translation_reference_apertium','test_translation_reference_giella','test_translation_reference_conceptnet','test_translation_reference_inventory','test_translation_reference_wikipron','test_translation_reference_dictionaria','test_translation_reference_etymdb','test_translation_reference_glottolog','test_translation_neural','test_translation_reference_eldamo','test_translation_reference_klingon','test_translation_reference_linku_lojban','test_translation_reference_ido','test_translation_reference_volapuk_history','test_translation_reference_revo','test_translation_reference_navi','test_translation_reference_wiki_appendix','test_translation_reference_thesaurus','test_translation_reference_syntax','test_translation_reference_parallel','test_translation_reference_sadilar_morph','test_document_translation','test_classical_lexicon','test_classical_local_review','test_classical_occurrence_alignment','test_translation_gender_review','test_translation_restrictive_scope','test_classical_source_echo','test_gemma_inscription','test_delegation_v39.DelegationTests.test_translation_lane_does_not_reserve_project_worker','test_delegation_v39.DelegationTests.test_inline_translation_uses_specialists_beside_project_work']);\
+        \ expected=suite.countTestCases(); r=unittest.TextTestRunner(verbosity=2).run(suite); pathlib.Path('translation-focused-count.json').write_text(json.dumps(dict(total=r.testsRun,passed=r.testsRun-len(r.skipped)-len(r.errors)-len(r.failures),skipped=len(r.skipped))));\
+        \ sys.exit(0 if expected>=202 and r.testsRun==expected and r.wasSuccessful() and all('test_pdf_simple_layout_and_graphics_refusal'\
+        \ in str(x[0]) for x in r.skipped) and not r.expectedFailures and not r.unexpectedSuccesses else 1)\"\n  if ($LASTEXITCODE\
+        \ -ne 0) { throw 'Installed translation-focused contracts failed' }\n} finally {\n  Pop-Location\n  Remove-Item Env:DEEPTHORT_UNCAPPED_TEST\
+        \ -ErrorAction SilentlyContinue\n  Remove-Item Env:PYTHONPATH -ErrorAction SilentlyContinue\n}\n$translationCounts\
+        \ = Get-Content -LiteralPath (Join-Path $target 'translation-focused-count.json') | ConvertFrom-Json\nRemove-Item\
+        \ -LiteralPath (Join-Path $target 'translation-focused-count.json')\n$application = Start-Process -FilePath (Join-Path\
+        \ $target 'Cobble.exe') -WorkingDirectory $target -PassThru\n$heartbeat = Join-Path $target 'state\\desktop-heartbeat.json'\n\
+        try {\n  $deadline = (Get-Date).AddSeconds(50)\n  while (!(Test-Path -LiteralPath $heartbeat) -and !$application.HasExited\
+        \ -and (Get-Date) -lt $deadline) { Start-Sleep -Milliseconds 250 }\n  if ($application.HasExited -or !(Test-Path -LiteralPath\
+        \ $heartbeat)) { throw 'Fresh installed launcher did not stay running and report a heartbeat' }\n} finally {\n  if\
+        \ (!$application.HasExited) { & taskkill.exe /PID $application.Id /T /F | Out-Null }\n}\n$sourceProof = Join-Path\
+        \ $out 'Installed-source-rebuild-proof.json'\n$env:COBBLE_CI_GITHUB_READ_TOKEN=$sourceReadToken\n& $python -I (Join-Path\
+        \ $target 'ci_installed_source_rebuild.py') (Join-Path $out 'Build-receipt.json') | Tee-Object -FilePath $sourceProof\n\
+        $sourceExit=$LASTEXITCODE\nRemove-Item Env:COBBLE_CI_GITHUB_READ_TOKEN -ErrorAction SilentlyContinue\n$sourceReadToken=$null\n\
+        if ($sourceExit -ne 0) { throw 'Installed exact source checkout failed' }\n$origin = Get-Content -LiteralPath $sourceProof\
+        \ -Raw | ConvertFrom-Json\nif ($origin.source_commit -ne $receipt.source_commit -or $origin.source_tree -ne $receipt.source_tree\
+        \ -or\n    $origin.source_files -lt 1000 -or -not $origin.exact_source_bytes -or -not $origin.original_unchanged -or\n\
+        \    -not $origin.source_only_workspace -or $origin.whole_app_self_upgrade_verified -ne $false) { throw 'Installed\
+        \ exact source checkout proof mismatch' }\n[ordered]@{\n  platform='win32'; source_commit=$env:GITHUB_SHA; source_tree=$receipt.source_tree;\
+        \ setup_sha256=$receipt.setup_sha256\n  installed_into_empty_folder=$true; guarded_nonempty_folder=$true; bundled_tk_launched=$true\n\
+        \  simplified_original_controller_native_probe=$true; installed_launcher_heartbeat=$true; translation_focused_regression_tests=$translationCounts.passed;\
+        \ translation_focused_regression_attempted=$translationCounts.total; installed_source_checkout_verified=$true\n  lean_reference_data_absent=$true;\
+        \ actual_models_verified=$false; original_library_suite_verified=$false; whole_release_verified=$false\n} | ConvertTo-Json\
+        \ | Tee-Object -FilePath (Join-Path $out 'Installed-boot-proof.json')\n\"COBBLE_NATIVE_INSTALL=$target\" >> $env:GITHUB_ENV\n"
     - uses: actions/upload-artifact@v4
       with:
         name: Cobble-original-test-only-exact-setup-handoff
@@ -191,10 +188,13 @@ jobs:
       if: success() && steps.mobile_wheel_cache.outputs.cache-hit != 'true'
       uses: actions/cache/save@v4
       with:
-        path: |
-          ${{ runner.temp }}/mobile-wheels
+        path: '${{ runner.temp }}/mobile-wheels
+
           ${{ runner.temp }}/cobble-desktop-python.tar.gz
-        key: cobble-public-desktop-deps-v1-7e10570ab4d0c7b21560f86ddf8b2214f4192a9ec4428c57b8250adab68755cd-${{ hashFiles('DeepThorT-Triad/requirements-mobile-windows.txt') }}
+
+          '
+        key: cobble-public-desktop-deps-v1-7e10570ab4d0c7b21560f86ddf8b2214f4192a9ec4428c57b8250adab68755cd-${{ hashFiles('DeepThorT-Triad/requirements-mobile-windows.txt')
+          }}
 'on':
   push:
     branches:
@@ -202,8 +202,8 @@ jobs:
     paths:
     - .github/workflows/cobble-translation-repair-setup.yml
     - DeepThorT-Triad/deepthort_local/translation_specialist_manifest.json
-    - "DeepThorT-Triad/deepthort_local/translation_reference_*"
-    - "DeepThorT-Triad/tests/test_translation_reference_*"
+    - DeepThorT-Triad/deepthort_local/translation_reference_*
+    - DeepThorT-Triad/tests/test_translation_reference_*
     - DeepThorT-Triad/deepthort_local/classical_reference.py
     - DeepThorT-Triad/deepthort_local/book_translation.py
     - DeepThorT-Triad/deepthort_local/translation_specialist.py
@@ -244,4 +244,10 @@ jobs:
     - DeepThorT-Triad/install_translation_specialist.py
     - DeepThorT-Triad/tests/test_book_translation_postedit.py
     - DeepThorT-Triad/tests/test_book_translation_evidence.py
+    - DeepThorT-Triad/deepthort_local/translation_online_verification.py
+    - DeepThorT-Triad/deepthort_local/multimedia_profile.py
+    - DeepThorT-Triad/desktop_app.py
+    - DeepThorT-Triad/tests/test_translation_internet_first.py
+    - DeepThorT-Triad/tests/test_translation_internet_only.py
+    - DeepThorT-Triad/tests/test_multimedia_install.py
   workflow_dispatch: null

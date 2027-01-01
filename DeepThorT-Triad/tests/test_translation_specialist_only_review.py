@@ -139,6 +139,25 @@ class SpecialistOnlyReview(unittest.TestCase):
             self.assertIn('Only candidate',result[2])
             client.chat.assert_not_called()
 
+    @patch("deepthort_local.translation_reference_specialist_morph.swahili_lexical_context")
+    def test_active_neutral_candidate_preferred_over_agentless_passive(self,retrieve):
+        source="Alibeba mizigo kuelekea nyumbani."
+        retrieve.return_value=(("possible-finite-stem","Alibeba","beba (verb): to carry",(),(),()),)
+        p=dict(pair='hymt3',model_sha256='a'*64,
+               source_sha256=hashlib.sha256(source.encode()).hexdigest(),
+               source_language='sw',source_language_candidates=['sw'],
+               draft='The loads were carried towards home.')
+        q=dict(p,pair='multilingual',model_sha256='b'*64,draft='She carried the loads towards home.')
+        client=Mock()
+        client.chat.side_effect=AssertionError('Receptionist must not review')
+        with patch.object(b,'_neural_receipt',return_value=None),patch.object(b,'_multilingual_receipt',side_effect=lambda *a,**kw:None if kw.get('indic') else q):
+            result=b._specialist_only_review(client,'s','English',source,p,lambda:False)
+        self.assertEqual(result[:2],('draft','They carried the loads towards home.'))
+        self.assertIn('agentless English passive',result[2])
+        self.assertIn('independent semantic confirmation',result[2])
+        self.assertEqual(q['draft'],'She carried the loads towards home.')
+        client.chat.assert_not_called()
+
     def test_generation_loop_in_reverse_is_not_clean_evidence(self):
         p=self.receipt('hymt3','a',self.valid,' '.join(['word']*20))
         q=self.receipt('multilingual','b',self.alternate,self.source)

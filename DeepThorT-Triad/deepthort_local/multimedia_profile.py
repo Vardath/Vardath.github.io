@@ -73,7 +73,52 @@ def installed(root=ROOT):
         return False
 
 
-def install_plan(root=ROOT, *, role_ok=None, runtime_ok=None, media_ok=None, creative_ok=None, memory_ok=None, intelligence_ok=None, receptionist_ok=None, reference_ok=None):
+def reference_setup_selection(components, selection):
+    """Defer only the two large reference data stages, without touching files.
+
+    The full plan is legacy opt-in; deferred omits its reference stages.
+    Local models, runtime, safety memory and general capability libraries
+    are never removed from the plan. Existing data are not deleted.
+    """
+    if selection not in ('full','deferred'):
+        raise ValueError('Unknown translation reference installation selection')
+    if selection=='full':
+        return list(components)
+    from .translation_reference_db import PACK as broad_pack
+    from .translation_reference_full import PACK as full_pack
+    return [item for item in components if not (
+        item[0]=='install_translation_specialist.py' and
+        tuple(item[1]) in (('--pair',broad_pack),('--pair',full_pack)))]
+
+def translator_setup_components(root=ROOT, *, translator_ok=None):
+    """Schedule the three ungated pinned local specialists, not huge corpora."""
+    from . import translation_multilingual as broad, translation_indic as indic, translation_neural as neural, translation_lid as lid
+    base=Path(root)/'models'/'translation-specialists'
+    if translator_ok is None:
+        def translator_ok(pack):
+            try:
+                lid.verify(base,full=False)
+                if not lid.runtime_ready():return False
+                if pack==broad.PACK:broad.verify(base,full=False)
+                elif pack==indic.PACK:
+                    if not indic.ready(base):return False
+                    for direction in indic.MANIFEST:indic.verified(base,direction,full=False)
+                else:
+                    neural.verify(base,pack,full=False)
+                    # The supervised installer verifies the exact isolated
+                    # runtime before reuse. Avoid changing desktop sys.path.
+                    runtime=base/neural.RUNTIME
+                    if not runtime.is_dir() or runtime.is_symlink():return False
+                return True
+            except (OSError,ValueError,RuntimeError,TypeError,KeyError,ImportError):return False
+    packs=((broad.PACK,'MADLAD multilingual local translator (~2.96 GB model data)'),
+           ('hymt3','Hy-MT3 local translator (~3.59 GB model data)'),
+           (indic.PACK,'IndicTrans2 local translator pair (~0.45 GB model data)'))
+    return [('install_translation_specialist.py',('--pair',pack),label)
+            for pack,label in packs if not translator_ok(pack)]
+
+
+def install_plan(root=ROOT, *, role_ok=None, runtime_ok=None, media_ok=None, creative_ok=None, memory_ok=None, intelligence_ok=None, receptionist_ok=None, reference_ok=None, translator_ok=None, include_large_references=False):
     """Return exact missing components without disturbing valid model weights."""
     if role_ok is None:
         def role_ok(role):
@@ -119,7 +164,10 @@ def install_plan(root=ROOT, *, role_ok=None, runtime_ok=None, media_ok=None, cre
     if not receptionist_ok:
         commands.append(('download_model.py',('--role','receptionist'),
                          'Receptionist AI: Qwen3-4B INT4 (~2.26 GB of model weights)'))
-    if reference_ok is not True:
+    commands.extend(translator_setup_components(root,translator_ok=translator_ok))
+    # Full reference downloads require a separate explicit request after
+    # evidence of benefit; the ordinary installation excludes them.
+    if include_large_references and reference_ok is not True:
         from .translation_reference_db import setup_components
         commands.extend(setup_components(root))
     return commands

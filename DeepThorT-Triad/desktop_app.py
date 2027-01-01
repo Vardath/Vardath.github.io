@@ -671,7 +671,7 @@ class DeepThorTDesktop(tk.Tk):
                 ('Work queue',lambda:self.tabs.select(1)),('Project queues…',self._show_queued_prompts),
                 ('Computer & Tools',lambda:self.tabs.select(6))]),
             ('Permissions & integrations',[
-                ('Network permissions…',self._network_permissions_dialog),('Local MCP…',self._local_mcp_dialog),
+                ('Network permissions…',self._network_permissions_dialog),('Online translation verification…',self._online_translation_verification_dialog),('Local MCP…',self._local_mcp_dialog),
                 ('Connect GitHub account…',self._show_github_oauth),('GitHub account',self._show_github_account),
                 ('Drive storage',self._show_drive_storage),('Gmail read',self._show_gmail_read),
                 ('OpenAI gateway',self._show_openai_gateway),('GPT watchdog',self._show_gpt_watchdog),('Webhook receiver',self._show_webhook_receiver),
@@ -8118,6 +8118,34 @@ class DeepThorTDesktop(tk.Tk):
         except (OSError,ValueError,PermissionError) as exc:
             messagebox.showerror('Network restriction unavailable',str(exc)[:500],parent=self)
 
+    def _online_translation_verification_dialog(self):
+        from tkinter import simpledialog
+        from deepthort_local import translation_online_verification as online
+        try:
+            current=online.current()
+            mode=simpledialog.askstring('Online translation verification',
+                'Choose off, lexical (free public dictionary lookups), provider (dictionary plus your configured LibreTranslate-compatible service), internet-only (experimental, bypass local translation), internet-compare (two direct Catalan-pair services; show differences), or internet-first (online draft followed by independent local comparison).\n'
+                'When enabled, checks run automatically during translations. Internet-first keeps longer/private sources and books local, and uses local fallback if offline. Select off to resume local-only translation.',
+                initialvalue=current['mode'],parent=self)
+            if mode is None:return
+            mode=mode.strip().lower();host=''
+            if mode in ('provider','internet-only','internet-first'):
+                host=simpledialog.askstring('Translation service','Enter exact HTTPS hostname of your authorized translation service. It may charge. No default paid provider is used.',initialvalue=current['host'] or ('api.mymemory.translated.net' if mode in ('internet-only','internet-first') else ''),parent=self)
+                if host is None:return
+                host=host.strip().lower()
+            policy=online.validate({'mode':mode,'host':host})
+            detail={'off':'Disable online translation checks.',
+                'lexical':'Allow selected source vocabulary to be sent to English Wiktionary. Avoid enabling this for confidential translations.',
+                'provider':'Allow selected source vocabulary to be sent to English Wiktionary and complete translated source fragments to '+host+'. Your service terms and charges apply.',
+                'internet-compare':'Send explicit, non-confidential chat source text to BOTH Apertium (apertium.org) and Softcatalà (api.softcatala.org). Supports direct Catalan pairs with English, French, Italian, Occitan and Portuguese. Disagreements are shown, never accepted automatically. No local fallback.',
+                'internet-first':'Allow short non-confidential chat source text to be sent to '+host+' first. Independent local translation checks the result; conflicting drafts remain uncertain. Books, long passages and potentially sensitive text remain local. MyMemory free quota is 5000 characters/day. Never use public services for confidential text.',
+                'internet-only':'Send source text to '+host+' for translation; do not use it for confidential text. MyMemory has a free 5000-character daily quota and 500-byte request limit. Short chat text only; no local fallback in this experimental mode.'}[mode]
+            if not messagebox.askyesno('Save translation verification preference',detail,parent=self):return
+            online.save(policy,approval=True)
+            self._log('Online translation verification: '+mode)
+        except (OSError,ValueError,PermissionError) as exc:
+            messagebox.showerror('Translation verification unavailable',str(exc)[:500],parent=self)
+
     def _website_monitor_dialog(self):
         from deepthort_local.website_monitor_dialog import show
         show(self)
@@ -12509,7 +12537,7 @@ class DeepThorTDesktop(tk.Tk):
             from deepthort_local.multimedia_profile import install_plan
             components=install_plan(ROOT)
         if not components:
-            messagebox.showinfo('AI installed','All six intelligent checkpoints, including Receptionist, the diffusion tool and native runtime are present. Run latest test to check actual operation.',parent=self);return
+            messagebox.showinfo('AI installed','Core AI checkpoints, including Receptionist, the diffusion tool, ungated local translators and native runtime are present. Run latest test to check actual operation.',parent=self);return
         commands=[([sys.executable,str(ROOT/script),*args],label)
                   for script,args,label in components]
         download_description='Missing components:\n'+'\n'.join('• '+label for _,label in commands)
@@ -12522,7 +12550,7 @@ class DeepThorTDesktop(tk.Tk):
              'Qwen2.5-1.5B INT4 (~936 MB, Apache-2.0) is the fifth memory AI. '
              'Qwen3-4B INT4 (~2.26 GB of model weights) is the separate Receptionist AI. '
              'Stable Diffusion (~2.3 GB, CreativeML OpenRAIL-M) is a separate image-production tool. '
-             'Inference remains offline.\n\nApprove installation?',parent=self):return
+             'Local specialist inference remains offline. Large translation reference databases are not part of normal setup. TranslateGemma is separately gated and remains optional.\n\nApprove installation?',parent=self):return
         dependency_cancel=threading.Event() if dependencies_only else None
         self._dependency_install_cancel=dependency_cancel
         self.installing=True;self.model_status.set('Dependencies: installing…' if dependencies_only else 'AI: installing…');self.tabs.select(4)

@@ -28,7 +28,7 @@ LANGUAGES = {name.casefold(): name for name in (
 # Canonical targets remain an allowlisted language, never subsequent instructions.
 LANGUAGES.update({'greek':'Modern Greek','brazilian portuguese':'Portuguese (Brazil)',
                   'european portuguese':'Portuguese (Portugal)','bokmål':'Norwegian (Bokmål)',
-                  'norwegian bokmål':'Norwegian (Bokmål)'})
+                  'norwegian bokmål':'Norwegian (Bokmål)','māori':'Maori'})
 from .translation_language_registry import TARGETS
 for _name in TARGETS:
     LANGUAGES.setdefault(' '.join(_name.casefold().split()), _name)
@@ -327,6 +327,10 @@ def inline_request(prompt):
         if language and explicit[3].strip():
             if source_label:return language,explicit[3],source_label[0]
             if explicit[1].strip().casefold()=='english' and eldamo_language(language):return language,explicit[3],'English'
+            from .translation_online_verification import current,INLINE_NETWORK_MODES
+            if current()['mode'] in INLINE_NETWORK_MODES:
+                source_name=_resolve_target('Haitian' if explicit[1].strip().casefold() in ('haitian creole','kreyòl ayisyen') else explicit[1])
+                if source_name:return language,explicit[3],source_name
     # Colon/newline separates language from the source; text before/after that
     # boundary is never interpreted as a tool instruction.
     match=re.fullmatch(r"(?:this\s+|the following(?:\s+text)?\s+)?(?:into|to)\s+([^:\n]+?)\s*[:\n]\s*(.+)",remainder,re.I|re.S)
@@ -350,24 +354,92 @@ def inline_request(prompt):
     return None
 
 
-def translate_inline(client,session,request,cancelled,stage=lambda _:None):
+def translate_inline(client,session,request,cancelled,stage=lambda _:None,*,online_policy=None):
     """Use the same specialist/reference path as documents, without project files."""
     language,source=request[:2]
     explicit_source=request[2] if len(request)==3 else None
     from .translation_specialist import available_for_app
-    pairs=available_for_app(language)
+    from .translation_online_verification import current,sensitive_source,MYMEMORY,INTERNET_MODES
+    policy=current() if online_policy is None else online_policy
+    if policy['mode']=='internet-first':
+        return _translate_inline_online_first(client,session,request,cancelled,stage,policy)
+    if policy['mode'] in INTERNET_MODES and sensitive_source(source):
+        return 'Translation incomplete or uncertain: potentially sensitive source; no fragments sent.'
+    pairs=None if policy['mode'] in INTERNET_MODES else available_for_app(language)
     results=[]
-    for start,end,text in _fragments(source):
+    chunks=(_internet_fragments(source,500) if policy['mode']=='internet-only' and policy['host']==MYMEMORY else _fragments(source))
+    for start,end,text in chunks:
         _check(cancelled)
         stage(f'Translating chat text: characters {start+1}–{end}')
         results.append(_translate_fragment(client,f'{session}-{start}',language,
-            f'Chat source characters {start+1}–{end}',text,cancelled,pairs=pairs,**({'explicit_source':explicit_source} if explicit_source else {})))
+            f'Chat source characters {start+1}–{end}',text,cancelled,pairs=pairs,**({'explicit_source':explicit_source} if explicit_source else {}),
+            online_policy=policy))
+        # Do not continue sending text after the service refused a request.
+        # The remainder is explicitly left untranslated; no quota bypass or
+        # automatic fallback to a different host.
+        if policy['mode'] in INTERNET_MODES and results[-1][0]=='uncertain' and not results[-1][1]:
+            if end<len(source):
+                results.append(('untranslated','','Remaining source not sent after the previous fragment was refused or unavailable.'))
+            break
     _check(cancelled)
-    draft=' '.join(text if text else '⟨untranslated fragment⟩' for _,text,_ in results)
+    joiner='\n\n' if policy['mode']=='internet-compare' else ' '
+    draft=joiner.join(text if text else '⟨untranslated fragment⟩' for _,text,_ in results)
     if all(status=='draft' for status,_,_ in results):
-        return draft+'\n\nLocal machine translation; not independently human-verified.'
+        online_notes='\n'.join(note.split('Online translation evidence: ',1)[1] for _,_,note in results if 'Online translation evidence: ' in note)
+        return draft+'\n\nMachine translation; not independently human-verified.'+('\nOnline translation evidence: '+online_notes if online_notes else '')
     notes='\n'.join(f'Fragment {index+1}: {note}' for index,(status,_,note) in enumerate(results) if status!='draft')
     return 'Translation incomplete or uncertain:\n'+draft+'\n\n'+notes
+
+
+def _translate_inline_online_first(client,session,request,cancelled,stage,policy):
+    """Online draft first; independent local evidence, never a silent vote.
+
+    A single bounded public chat source may be sent. Large passages, gaps,
+    potentially sensitive text and documents remain local. Online candidates
+    are not injected into the local translator prompt.
+    """
+    from .translation_online_verification import internet_only,sensitive_source,MYMEMORY
+    from .translation_specialist import GAP
+    from .translation_reference_conlangs import named_language as eldamo_language
+    language,source=request[:2]
+    explicit=request[2] if len(request)==3 else None
+    # Present local specialists with their normal source-language evidence.
+    # Their legacy explicit-source field is reserved for English and
+    # constructed-language references, not arbitrary modern source codes.
+    local_explicit=explicit if explicit=='English' or (explicit and eldamo_language(explicit)) else None
+    local_request=(language,source,local_explicit) if local_explicit else (language,source)
+    offline={'mode':'off','host':''}
+    reason=''
+    if sensitive_source(source) or GAP.search(source):
+        reason='Potentially sensitive text or unresolved readings; no online request.'
+    elif len(source)>FRAGMENT_CHARS or (policy['host']==MYMEMORY and len(source.encode('utf8'))>500):
+        reason='Passage exceeds the bounded online chat size; kept local.'
+    if reason:
+        return translate_inline(client,session+'-local',local_request,cancelled,stage,online_policy=offline)+'\n\n'+reason
+    _check(cancelled)
+    stage('Requesting online translation draft')
+    remote=internet_only(source,language,cancelled,explicit_source=explicit,
+                        policy={'mode':'internet-only','host':policy['host']})
+    _check(cancelled)
+    stage('Checking independent local translation')
+    try:
+        local=_translate_fragment_local(client,session+'-local',language,'Chat source',source,cancelled,explicit_source=local_explicit)
+    except InterruptedError:raise
+    except (OSError,ValueError,RuntimeError,TypeError,KeyError,AttributeError,ImportError):
+        local=('untranslated','','Local translation unavailable.')
+    _check(cancelled)
+    rs,rt,rn=remote;ls,lt,ln=local
+    if rs==ls=='draft' and rt==lt:
+        return rt+'\n\nOnline and local translators agree exactly. Machine translation; not independently human-verified. '+rn
+    if not rt and lt:
+        return (('Translation incomplete or uncertain:\n' if ls!='draft' else '')+lt+
+                '\n\nLocal fallback (online translation unavailable or unsupported). Machine translation; not independently human-verified. '+ln+' '+rn)
+    if rt and not lt:
+        return 'Translation uncertain (online draft; local evidence unavailable):\n'+rt+'\n\n'+rn+' '+ln
+    if rt and lt:
+        return ('Translation uncertain: online and local evidence disagree or remain unresolved. No automatic winner selected.'
+                +'\n\nOnline ('+rs+'): '+rt+'\n\nLocal ('+ls+'): '+lt+'\n\n'+rn+' '+ln)
+    return 'Translation incomplete or uncertain: no translation produced. '+rn+' '+ln
 
 
 def _check(cancelled):
@@ -392,6 +464,36 @@ def _fragments(body):
                 if boundary!=-1:end=boundary+1
         yield start, end, body[start:end]
         start = end
+
+
+
+def _internet_fragments(body,byte_limit):
+    """Split Unicode text for a provider's byte bound, retaining source offsets.
+
+    Use sentence/line boundaries (including CJK punctuation) first, then word
+    boundaries. Do not alter characters or inflate a provider's daily quota.
+    """
+    if byte_limit<4:
+        raise ValueError('Byte limit must fit a Unicode character')
+    start=0
+    while start<len(body):
+        end=start
+        used=0
+        while end<min(start+FRAGMENT_CHARS,len(body)):
+            size=len(body[end].encode('utf8'))
+            if used+size>byte_limit:break
+            used+=size
+            end+=1
+        if end<len(body):
+            chunk=body[start:end]
+            floor=max(1,len(chunk)//2)
+            stops=[m.end() for m in re.finditer(r'[。！？]|[.!?](?:["”’)]*)\s+|\n+',chunk)
+                   if m.end()>=floor]
+            words=[m.end() for m in re.finditer(r'\s+',chunk) if m.end()>=floor]
+            if stops:end=start+stops[-1]
+            elif words:end=start+words[-1]
+        yield start,end,body[start:end]
+        start=end
 
 
 def _parse(raw):
@@ -1929,7 +2031,31 @@ def _neural_receipt(client,session,language,source,cancelled,pack,*,source_conte
     return _multilingual_receipt(client,session,language,source,cancelled,neural_pack=pack,source_context=source_context,**({'raw_only':True} if raw_only else {}))
 
 
-def _translate_fragment(client, session, language, locator, source, cancelled,*,pairs=None,source_context=None,explicit_source=None):
+def _translate_fragment(client, session, language, locator, source, cancelled,*,pairs=None,source_context=None,explicit_source=None,online_policy=None):
+    from .translation_online_verification import current,verify,internet_only,internet_compare
+    from .translation_specialist import GAP
+    policy=current() if online_policy is None else online_policy
+    if policy['mode']=='internet-compare':
+        return internet_compare(source,language,cancelled,explicit_source=explicit_source,policy=policy)
+    if policy['mode']=='internet-only':
+        return internet_only(source,language,cancelled,explicit_source=explicit_source,policy=policy)
+    result=_translate_fragment_local(client,session,language,locator,source,cancelled,
+        pairs=pairs,source_context=source_context,explicit_source=explicit_source)
+    if policy['mode'] in ('off','internet-first') or GAP.search(source):return result
+    status,draft,note=result
+    if not draft:return result
+    try:
+        evidence,disagreement=verify(source,draft,language,cancelled,explicit_source=explicit_source,policy=policy)
+    except InterruptedError:raise
+    except (OSError,ValueError,RuntimeError,TypeError,KeyError,AttributeError,ImportError):
+        evidence,disagreement='Online translation evidence: Check unavailable; local result retained.',False
+    # Differences are not automatically wrong (paraphrase is possible), nor
+    # is agreement proof. Keep conflicting candidates explicitly uncertain.
+    if disagreement and status=='draft':status='uncertain'
+    return status,draft,note+(' '+evidence if evidence else '')
+
+
+def _translate_fragment_local(client, session, language, locator, source, cancelled,*,pairs=None,source_context=None,explicit_source=None):
     from .translation_specialist import GAP
     if GAP.search(source):
         # A missing reading is not a reason to discard the surrounding known
@@ -1959,7 +2085,7 @@ def _translate_fragment(client, session, language, locator, source, cancelled,*,
                 if boundary:
                     lead+=boundary.group();readable=readable[boundary.end():]
             if not readable or not any(ch.isalpha() for ch in readable):return lead+readable+trail
-            status,draft,note=_translate_fragment(
+            status,draft,note=_translate_fragment_local(
                 client,session+'-readable-gap-v1-'+str(index),language,
                 locator+' (readable span '+str(index)+')',readable,cancelled,
                 pairs=pairs,source_context=source,**({'explicit_source':explicit_source} if explicit_source else {}))
@@ -2150,6 +2276,9 @@ def _staging(parent, key):
 
 
 def translate(library, client, chat, language, cancelled, stage, *, selected=None):
+    from .translation_online_verification import current,INTERNET_MODES
+    if current()['mode'] in INTERNET_MODES:
+        raise ValueError('Internet-only experiment currently handles explicitly supplied chat text only; books remain local until a separate long-document route is verified.')
     def edition_snapshot():
         return [book for book in library.books(chat) if selected is None or book['id'] in selected]
     books = edition_snapshot()
