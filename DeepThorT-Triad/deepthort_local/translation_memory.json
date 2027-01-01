@@ -800,8 +800,8 @@
         "cue": "Swahili human subject a- does not specify sex. Soma (read/study) and andika (write) retain their context-dependent action; an object concord refers to a patient, potentially stated in an earlier clause. Keep the object and source-neutral actor in English. Source: UGA Kiswahili grammar; TUKI."
       },
       {
-        "pattern": "\\b(?:ni|u|a|tu|m|wa)(?:li|na|ta|me|ka)(?:ku|ki|vi|li|i|zi|ya|u)?(?:la|nywa)\\b",
-        "cue": "Short finite stems -la (eat), -nywa (drink): class object concord replaces support ku-. Preserve the explicit patient even if not separately written; u/i/ki/li singular, vi/zi plural; no number assumption for ya and no natural gender from noun class. Source: Dimitriadis, Object Marking in Swahili."
+        "pattern": "\\b(?:ni|u|a|tu|m|wa)(?:li|na|ta|me|ka)(?:ku|ki|vi|li|i|zi|ya|u|wa|ni|tu|m)?(?:la|nywa)\\b",
+        "cue": "Short finite stems -la (eat), -nywa (drink): object concord replaces support ku-. Preserve the patient. u/i/ki/li singular, vi/zi plural, wa- animate plural (them or plural you, context decides), ni-/tu- me/us, m- animate singular without sex. ya- may be mass/plural. Source: Dimitriadis, Object Marking in Swahili."
       },
       {
         "pattern": "(?:^|[.!?]\\s+)[^\\W\\d_]+\\s+a(?:li|na|ta|me|ka)(?:fungua|funga|futa|pangusa|kata|sukuma|beba|peleka|leta|osha|nunua|pika|soma|andika|fua)\\b",
@@ -1303,7 +1303,7 @@
       "Do not restrict source-neutral Swahili subjects to a memorized verb list. In a named-agent continuation, the human third-person a- subject concord plus tense/aspect does not encode sex regardless of the verb stem; preserve the referent with neutral English and do not add gender based on a name. Explicit source or wider-context gender evidence takes precedence.",
       "Do not translate a person’s name as a common noun merely to remove unsupported gender. When the initial specialist preserves a plausible source participant and a retry loses that spelling, reject the retry; use neutral reference with source-supported past-tense actions, and retain uncertainty if necessary.",
       "Swahili personal names can look like common lexical words. Capitalization, human-action context and animate subject concord support a possible name; do not replace an established participant with a dictionary gloss. A sentence-initial capital alone does not establish a name; distinguish common animate nouns and preserve uncertainty where evidence is ambiguous.",
-      "Swahili finite monosyllabic transitive stems -la and -nywa can take object concord in place of support ku-. Preserve the encoded patient as well as the action; class markers u/i/ki/li can refer to a singular inanimate object, vi/zi to plural objects. Do not infer number for ambiguous ya or infer natural gender. Source: Dimitriadis, The Discourse Function of Object Marking in Swahili, p. 383.",
+      "Short Swahili transitive stems -la and -nywa take object concord instead of support ku-. Preserve action and patient: vi/zi plural, ki/li/i/u singular; wa- animate plural (them or plural you), ni-/tu- me/us, m- animate singular without sex. Resolve pronouns from context, not guesses. Source: Dimitriadis, Object Marking in Swahili.",
       "When futa describes wiping a concrete surface, do not substitute removal of the object. Compare the source-bound lexical action in each aligned sentence against both specialists."
     ],
     "target.georgian": [

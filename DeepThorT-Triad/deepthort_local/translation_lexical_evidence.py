@@ -141,7 +141,7 @@ def swahili_possible_names(source):
 # finite verbs. https://staticweb.hum.uu.nl/medewerkers/alexis.dimitriadis/papers/swaOM-cls33.pdf
 # Independently distinguish the referential object from support ku-.
 # Class ya can be mass/plural; ku- may be support or second person.
-_SW_SHORT_TRANSITIVE=r'\b(?:ni|u|a|tu|m|wa)(li|na|ta|me|ka)(ku|ki|vi|li|i|zi|ya|u)?(la|nywa)\b'
+_SW_SHORT_TRANSITIVE=r'\b(?:ni|u|a|tu|m|wa)(li|na|ta|me|ka)(ku|ki|vi|li|i|zi|ya|u|wa|ni|tu|m)?(la|nywa)\b'
 _SW_SHORT_ACTION={'la':r'eat|eats|ate|eaten|eating|consum\w*',
                   'nywa':r'drink|drinks|drank|drunk|drinking'}
 def swahili_short_transitives(source):
@@ -151,7 +151,7 @@ def swahili_short_transitives(source):
     for m in re.finditer(_SW_SHORT_TRANSITIVE,source,re.I):
         tense,marker,root=(x.casefold() if x else '' for x in m.groups())
         if not marker and tense in {'li','na','ta','me'}:continue
-        obj='it' if marker in {'ki','li','i','u'} else 'them' if marker in {'vi','zi'} else ''
+        obj={'ki':'it','li':'it','i':'it','u':'it','vi':'them','zi':'them','wa':'plural animate object (them or plural you)','ni':'me','tu':'us','m':'singular animate object (sex unspecified)'}.get(marker,'')
         result.append((m[0].casefold(),tense,root,obj))
     return tuple(result)
 
@@ -177,7 +177,7 @@ def _swahili_short_object_postedit(source,draft):
         word,tense,root,obj=analyses[0]
         # Only a complete single predicate with no explicit object phrase
         # or other clause. The object is encoded in the verb itself.
-        if not obj or not re.fullmatch(r'(?:(?:kisha|baadaye|leo|jana|kesho)\s*,?\s+)?'+re.escape(word),src.strip(),re.I):continue
+        if obj not in {'it','them','me','us'} or not re.fullmatch(r'(?:(?:kisha|baadaye|leo|jana|kesho)\s*,?\s+)?'+re.escape(word),src.strip(),re.I):continue
         target=b[2*j]
         english={'la':{'li':'ate','ka':'ate','na':'eat|eats','ta':'will eat','me':'has eaten|have eaten'},
                  'nywa':{'li':'drank','ka':'drank','na':'drink|drinks','ta':'will drink','me':'has drunk|have drunk'}}[root][tense]

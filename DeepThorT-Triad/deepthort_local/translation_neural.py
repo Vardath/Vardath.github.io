@@ -265,7 +265,12 @@ def specialist_terminology(source,src,dst):
         for word,tense,root,obj in swahili_short_transitives(source):
             base,past=('eat','ate') if root=='la' else ('drink','drank')
             gloss=past if tense in {'li','ka'} else 'will '+base if tense=='ta' else base
-            terms.append((word,gloss+(' '+obj if obj else '')))
+            if obj=='plural animate object (them or plural you)':
+                terms.append((word,gloss+' them / '+gloss+' you (plural; use context)'))
+            elif obj=='singular animate object (sex unspecified)':
+                terms.append((word,gloss+' him/her/them (singular animate; use context)'))
+            else:
+                terms.append((word,gloss+(' '+obj if obj else '')))
         # TUKI (2000) azima (borrow/lend) and rudisha (return something).
         # Context of the source preposition resolves direction, not the
         # bare root. Avoid supplying a fabricated sentence.
