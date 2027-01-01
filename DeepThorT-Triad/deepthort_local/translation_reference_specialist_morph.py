@@ -80,10 +80,20 @@ def swahili_lexical_context(source, *, root=db.ROOT):
             senses=[]
             for sense in data.get("senses",[]):
                 if not isinstance(sense,dict) or sense.get("alt_of"):continue
-                if sense.get("form_of") and not (data.get("pos")=="noun" and "plural" in sense.get("tags",[])):continue
+                tags=set(sense.get("tags") or ())
+                if sense.get("form_of") and not (data.get("pos")=="noun" and "plural" in tags):
+                    # Derived verb headwords can bear distinct lexical meanings
+                    # (e.g. reversive or applicative), unlike bare inflections.
+                    # Retain only an explicitly glossed derivational relation.
+                    derivational=tags & {"conversive","reversive","applicative","causative","reciprocal","stative","passive"}
+                    if data.get("pos")!="verb" or not derivational or not any(
+                        isinstance(ref,dict) and isinstance(ref.get("extra"),str) and ref["extra"].strip()
+                        for ref in sense.get("form_of",[])):
+                        continue
                 for gloss in sense.get("glosses",[]):
                     if isinstance(gloss,str) and 0<len(gloss)<=180 and db.key(gloss)!=db.key(form) and not any(c in gloss for c in "\n\r<>[]{}"):
-                        senses.append(gloss)
+                        qualifier=sorted(tags & {"euphemistic","figuratively","figurative","archaic","obsolete","rare","slang","derogatory"})
+                        senses.append(gloss + (" ("+", ".join(qualifier)+")" if qualifier else ""))
             senses=list(dict.fromkeys(senses))
             if not senses or len(senses)>5:continue
             detail=" OR ".join(senses)
@@ -115,5 +125,7 @@ def swahili_lexical_context(source, *, root=db.ROOT):
         if len(detail)>600:continue
         evidence=tuple(dict.fromkeys(tuple(a[3:]) for a in choices))
         rows.append((kind,token,detail,tuple(x[0] for x in evidence),tuple(x[1] for x in evidence),tuple(x[2] for x in evidence)))
-        if len(rows)>=4:break
-    return tuple(rows)
+    # A noun list early in a passage must not crowd out a later predicate.
+    # Keep the same context budget and restore original source order.
+    selected=sorted(range(len(rows)),key=lambda i: (rows[i][0]!="possible-finite-stem",i))[:4]
+    return tuple(rows[i] for i in sorted(selected))

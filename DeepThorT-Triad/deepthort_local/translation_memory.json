@@ -811,7 +811,7 @@
         "pattern": "\\b(?:ni|u|a|tu|m|wa)(?:li|na|ta|me|ka)futa\\b",
         "cue": "Compare context of futa: a concrete surface can be wiped, a mark erased. Do not remove the surface itself if the action is wiping; do not generalize this to every meaning of futa. TUKI lexical senses."
       },
-      {"pattern": "\\b(?:ni|tu|wa|u|a|m)(?:li|na|ta|me|ka)[^\\W\\d_]{3,}\\b", "cue": "Analyze each finite clause separately. Verify the concrete noun and verb against indexed senses when available; preserve the first action independently of later actions. Possible stem segmentations are alternatives, not a fixed gloss. Retain the counted noun rather than replacing it with a related category or leaving it untranslated."}
+      {"pattern": "\\b(?:ni|tu|wa|u|a|m)(?:li|na|ta|me|ka)[^\\W\\d_]{3,}\\b", "cue": "Check each clause against indexed noun and verb senses. Preserve every action and counted noun. Stem segmentations are alternatives, not fixed glosses. Distinguish causative, reversive and applicative stems using attested derived meanings; do not substitute a marked euphemism for the ordinary sense without context."}
     ],
     "ka": [
       {
@@ -1012,7 +1012,7 @@
   },
   "handling": {
     "modern.fidelity": [
-      "Translate only meaning supported by the source and its context. Preserve genuine ambiguity and unspecified facts; do not invent sex, identity, intent, quantity, time, place or relationships. Grammatical gender is not evidence of a person's sex. Use natural target wording without adding or losing meaning."
+      "Translate only source-supported meaning. Preserve genuine ambiguity; do not invent sex, identity, intent, quantities, times, places or relationships. Grammatical gender is not evidence of natural sex. Translate every predicate; retain actor, patient and negation scope. Do not turn a negated action into an invented possession. Use natural target wording without adding or losing meaning."
     ],
     "classical.latin": [
       "Treat common occupation nouns as common nouns even at sentence start. Identify every expressed noun and finite verb; do not omit an accusative person asked to perform an action. An ut clause may contain a finite subjunctive; distinguish perfect, imperfect subjunctive and pluperfect, and identify objects by case and governing verb.",

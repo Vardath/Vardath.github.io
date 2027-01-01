@@ -55,4 +55,30 @@ class Morphology(unittest.TestCase):
                     candidates=contextual_reference_candidates("Nilichora maua.","sw","en",root=root)
                 self.assertTrue(any(r[0]=="exact-lexical-senses" and r[1]=="maua" for r in candidates))
                 self.assertEqual(swahili_lexical_context("Unknown.",root=root),())
+    def test_derived_verb_senses_are_not_discarded_or_crowded_out(self):
+        import json
+        from deepthort_local.translation_reference_specialist_morph import swahili_lexical_context
+        with tempfile.TemporaryDirectory() as p:
+            root=Path(p);source=root/'fixture.source'
+            entries=[{"word":word,"pos":"noun","senses":[{"glosses":[gloss]}]} for word,gloss in
+                     (("kalamu","pen"),("meza","table"),("viti","chairs"),("vitabu","books"))]
+            entries.extend([
+                {"word":"fungua","pos":"verb","senses":[
+                    {"glosses":["Conversive form of -funga: to open, to unfasten"],"tags":["conversive","form-of"],"form_of":[{"word":"-funga","extra":"to open, to unfasten"}]},
+                    {"glosses":["to give birth"],"tags":["euphemistic"]},
+                    {"glosses":["bare inflection"],"tags":["form-of"],"form_of":[{"word":"-funga"}]}]},
+                {"word":"funga","pos":"verb","senses":[{"glosses":["to close","to fasten"]}]}
+            ])
+            source.write_text("".join(json.dumps(dict(row,lang_code="sw"))+"\n" for row in entries),encoding="utf8")
+            b=source.read_bytes()
+            spec=dict(kind="jsonl",code="sw",bytes=len(b),sha256=hashlib.sha256(b).hexdigest(),url="https://example.invalid",revision="fixture",license="fixture")
+            with patch.object(db,"packs",return_value={"fixture":spec}):
+                self.assertEqual(db.build("fixture",source,root),6)
+                rows=swahili_lexical_context("Kalamu, meza, viti na vitabu. Nilifungua dirisha. Nilifunga mlango.",root=root)
+                evidence={row[1]:row[2] for row in rows}
+                self.assertEqual(len(rows),4)
+                self.assertIn("to open",evidence["Nilifungua"])
+                self.assertIn("give birth (euphemistic)",evidence["Nilifungua"])
+                self.assertNotIn("bare inflection",evidence["Nilifungua"])
+                self.assertIn("to close",evidence["Nilifunga"])
 if __name__=='__main__':unittest.main()

@@ -70,6 +70,22 @@ class LexicalEvidenceTests(unittest.TestCase):
         self.assertTrue(lexical_conflicts('Nihinana paoma aho.', 'I ate fruit.', 'English', mg))
         self.assertFalse(lexical_conflicts('Nihinana paoma aho.', 'I ate an apple.', 'English', mg))
 
+    @patch("deepthort_local.translation_reference_specialist_morph.swahili_lexical_context")
+    def test_swahili_attested_predicate_copy_and_agent_omission(self, retrieve):
+        sw={'source_language':'sw'}
+        retrieve.return_value=(('possible-finite-stem','Tulichimba','chimba (verb): dig',(),(),()),)
+        source='Tulichimba shimo.'
+        self.assertTrue(lexical_conflicts(source,'Tulichimba a hole.','English',sw))
+        self.assertTrue(lexical_conflicts(source,'A hole was dug.','English',sw))
+        self.assertFalse(lexical_conflicts(source,'We dug a hole.','English',sw))
+        self.assertFalse(lexical_conflicts(source,'A hole was dug by us.','English',sw))
+        self.assertFalse(lexical_conflicts('Neno “Tulichimba” lina maana gani?', 'What does “Tulichimba” mean?', 'English',sw))
+        self.assertFalse(lexical_conflicts(source,'A hole was dug.','English',{'source_language_candidates':['sw','id']}))
+        retrieve.return_value=()
+        self.assertFalse(lexical_conflicts(source,'A hole was dug.','English',sw))
+        retrieve.return_value=(('possible-finite-stem','Nitataka','possible stem',(),(),()),)
+        self.assertFalse(lexical_conflicts('Nitataka alichimba shimo.', 'Nitataka dug a hole.', 'English',sw))
+
     def test_swahili_keys_not_functions(self):
         sw={'source_language':'sw'}
         self.assertTrue(lexical_conflicts('Aliweka funguo tatu mezani.',

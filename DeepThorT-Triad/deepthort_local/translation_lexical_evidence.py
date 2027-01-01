@@ -334,6 +334,51 @@ def retry_retains_source_participants(source,initial,revised,receipt,*,context=N
     return True
 
 
+def _swahili_predicate_discrepancies(source,target,context=None):
+    """Check copied finite predicates and lost first-person actors.
+
+    UGA Kiswahili grammar: ni-/tu- are first-person subject concords.
+    Require local attestation of a possible verb stem, not merely a
+    prefix-shaped word. Do not infer an exact gloss, force a pronoun
+    into a translation, or mistake quoted words/names for predicates.
+    """
+    if re.search(r'[“”«»"`]|\b(?:neno|maneno|nukuu|maana|tafsiri)\b',source,re.I):
+        return []
+    import sqlite3
+    from deepthort_local.translation_reference_specialist_morph import swahili_lexical_context
+    split=lambda text: re.split(r'[.!?]+\s*',text.strip().rstrip('.!?'))
+    ss,tt=split(source),split(target)
+    if len(ss)!=len(tt):return []
+    result=[]
+    for src,dst in zip(ss,tt):
+        # Identity is conservative: no stemming on the English output.
+        # The first-person check accepts active and passive actor renderings.
+        possible=list(re.finditer(r'\b(ni|tu)(?:li|na|ta|me|ka)[^\W\d_]{3,}\b',src,re.I))
+        unresolved=[]
+        for m in possible:
+            form=m[0]
+            if form[0].isupper() and (src[:m.start()].strip() or
+                re.match(r'\s+(?:a|wa)(?:li|na|ta|me|ka)\w+\b',src[m.end():],re.I)
+                or (context and re.search(r'\b'+re.escape(form)+r'\s+(?:a|wa)(?:li|na|ta|me|ka)\w+\b',context))):
+                continue
+            copied=re.search(r'(?<!\w)'+re.escape(form)+r'(?!\w)',dst,re.I)
+            actor=r"\b(?:I|me|my|mine|myself)\b" if m[1].lower()=='ni' else r'\b(?:we|us|our|ours|ourselves)\b'
+            if copied or not re.search(actor,dst,re.I):
+                unresolved.append((form,bool(copied),m[1].lower()))
+        if not unresolved:continue
+        try:
+            attested={row[1].casefold() for row in swahili_lexical_context(src) if row[0]=='possible-finite-stem'}
+        except (OSError,ValueError,sqlite3.Error):
+            continue
+        for form,copied,person in unresolved:
+            if form.casefold() not in attested:continue
+            if copied:
+                result.append(f'Swahili finite form {form!r} remains untranslated; check the attested stem and its subject/tense/object concord.')
+            else:
+                result.append(f'Swahili {form!r} has a possible first-person {"singular" if person=="ni" else "plural"} subject concord; the draft omits any corresponding participant.')
+    return result
+
+
 def lexical_conflicts(source,target,language,receipt,*,context=None):
     """Return diagnostic evidence for narrow contrasts, never a replacement."""
     code=_source_code(receipt)
@@ -652,6 +697,7 @@ def lexical_conflicts(source,target,language,receipt,*,context=None):
                           'wet or damp is not old',except_source=r'\b(?:tranainy|antitra|ela)\b',except_context=False)
         elif code=='sw':
             hits.extend(swahili_utterance_conflicts(source,target))
+            hits.extend(_swahili_predicate_discrepancies(source,target,context))
             hits.extend(_swahili_kinship_conflicts(source,target,context))
             ss=re.split(r'[.!?]+\s*',source.strip().rstrip('.!?'))
             tt=re.split(r'[.!?]+\s*',target.strip().rstrip('.!?'))
