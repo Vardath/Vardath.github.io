@@ -1,0 +1,118 @@
+name: Cobble Hy-MT3 prompt diagnosis 2491-2493 (not acceptance)
+on:
+  workflow_dispatch:
+  push:
+    branches: [cobble-fresh-windows]
+    paths: [.github/workflows/cobble-translation-prompt-diagnostic-051.yml, .github/ci/translation-prompt-diagnostic-051/**]
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: cobble-prompt-diagnostic-051
+  cancel-in-progress: false
+env:
+  COBBLE_CI_FAST_MODEL_IO: '1'
+  COBBLE_CI_MODEL_CACHE: '1'
+  COBBLE_BASELINE_SHA: c9b120e4f265d347fb8b7f4416ca2c74b4d828e6
+  COBBLE_BASELINE_TREE: 1cd1695b3227814ba533419f93835de306598191
+jobs:
+  prompt-diagnostic:
+    runs-on: windows-2022
+    timeout-minutes: 350
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+    - uses: actions/checkout@v4
+      with:
+        ref: ${{ github.sha }}
+        persist-credentials: false
+        sparse-checkout: |
+          .github/ci/translation-reference-native-050
+          .github/ci/translation-prompt-diagnostic-051
+      env:
+        GIT_CONFIG_COUNT: '1'
+        GIT_CONFIG_KEY_0: core.autocrlf
+        GIT_CONFIG_VALUE_0: 'false'
+    - uses: actions/download-artifact@v4
+      with:
+        name: Cobble-original-test-only-exact-setup-handoff
+        path: ${{ runner.temp }}/cobble-original-setup-files
+        run-id: '53071925126'
+        github-token: ${{ github.token }}
+    - name: Verify exact setup, install and stage diagnostic reference
+      run: |
+        $ErrorActionPreference='Stop'
+        $out=Join-Path $env:RUNNER_TEMP 'cobble-original-setup-files'
+        $setup=Join-Path $out 'Cobble-Setup.exe'
+        $build=Get-Content (Join-Path $out 'Build-receipt.json') -Raw | ConvertFrom-Json
+        if ($build.source_commit -ne $env:COBBLE_BASELINE_SHA -or $build.source_tree -ne $env:COBBLE_BASELINE_TREE -or $build.setup_sha256 -ne 'c371503e8d61a27dee8268bb6adac960a712b104001f7e292d35c37367804e55' -or $build.setup_sha256 -ne (Get-FileHash $setup -Algorithm SHA256).Hash.ToLowerInvariant()) {throw 'Exact setup identity mismatch'}
+        $target=Join-Path $env:RUNNER_TEMP 'cobble neural acceptance'
+        if (Test-Path $target) {throw 'Expected empty runner'}
+        New-Item -ItemType Directory -Path $target | Out-Null
+        $install=Start-Process -FilePath $setup -ArgumentList "/VERYSILENT /SUPPRESSMSGBOXES /NORESTART /NOICONS /DIR=`"$target`"" -PassThru -Wait
+        if ($install.ExitCode -ne 0) {throw 'Install failed'}
+        $python=Join-Path $target 'runtime\desktop-python\python.exe'
+        $harness=(Resolve-Path '.github/ci/translation-reference-native-050').Path
+        & $python -I (Join-Path $harness 'stage_dedicated.py') $target $harness (Join-Path $out 'Build-receipt.json') (Join-Path $out 'Dedicated-staging.json')
+        if ($LASTEXITCODE -ne 0) {throw 'Staging failed'}
+        & $python -I (Join-Path $harness 'stage_reference.py') $target (Join-Path $out 'Dedicated-reference-data.json') sw ceb
+        if ($LASTEXITCODE -ne 0) {throw 'Verified reference staging failed'}
+        "COBBLE_NATIVE_INSTALL=$target" >> $env:GITHUB_ENV
+    - uses: actions/cache/restore@v4
+      id: model-cache
+      with:
+        path: ${{ env.COBBLE_NATIVE_INSTALL }}/models/translation-specialists/hymt3
+        key: cobble-hymt3-3e6f986e-model-data-v1
+    - uses: actions/cache/restore@v4
+      id: lid-cache
+      with:
+        path: ${{ env.COBBLE_NATIVE_INSTALL }}/models/translation-specialists/language-identifier-v4
+        key: cobble-glotlid-v4-8885cf6216d3da75aa684fd9f829737f54dc6f26ad865fd1eca85cdbc1358e3c
+    - name: Provision receptionist only (project workers excluded)
+      run: |
+        $ErrorActionPreference='Stop'
+        $env:COBBLE_ACCEPTANCE_WORKFLOW_SHA=$env:GITHUB_SHA
+        $env:GITHUB_SHA=$env:COBBLE_BASELINE_SHA
+        $env:PYTHONIOENCODING='utf-8'
+        $env:HF_HUB_DISABLE_IMPLICIT_TOKEN='1'
+        $target=$env:COBBLE_NATIVE_INSTALL
+        $python=Join-Path $target 'runtime\desktop-python\python.exe'
+        $out=Join-Path $env:RUNNER_TEMP 'cobble-original-setup-files'
+        & $python -E -X utf8 (Join-Path $target 'ci_translation_repair_provision.py') (Join-Path $out 'Build-receipt.json') (Join-Path $out 'Dedicated-prerequisites.json')
+        if ($LASTEXITCODE -ne 0) {throw 'Native prerequisite verification failed'}
+        $p=Get-Content (Join-Path $out 'Dedicated-prerequisites.json') -Raw | ConvertFrom-Json
+        if ($p.source_commit -ne $env:COBBLE_BASELINE_SHA -or $p.source_tree -ne $env:COBBLE_BASELINE_TREE -or -not $p.original_libraries_verified -or @($p.roles.PSObject.Properties).Count -ne 1 -or -not $p.roles.receptionist.smoke_verified -or $p.whole_release_verified -ne $false) {throw 'Native prerequisite identity mismatch'}
+    - name: Compare native model-card prompts against current guided prompt
+      timeout-minutes: 250
+      run: |
+        $ErrorActionPreference='Stop'
+        $env:COBBLE_ACCEPTANCE_WORKFLOW_SHA=$env:GITHUB_SHA
+        $env:GITHUB_SHA=$env:COBBLE_BASELINE_SHA
+        $env:PYTHONIOENCODING='utf-8'
+        $env:HF_HUB_DISABLE_IMPLICIT_TOKEN='1'
+        $target=$env:COBBLE_NATIVE_INSTALL
+        $python=Join-Path $target 'runtime\desktop-python\python.exe'
+        $out=Join-Path $env:RUNNER_TEMP 'cobble-original-setup-files'
+        $diagnostic=(Resolve-Path '.github/ci/translation-prompt-diagnostic-051/compare_prompts.py').Path
+        & $python -E -X utf8 $diagnostic $target (Join-Path $out 'Build-receipt.json') (Join-Path $out 'Dedicated-prompt-diagnostic.json')
+        if ($LASTEXITCODE -ne 0) {throw 'Prompt diagnosis interrupted; retain partial evidence'}
+        $p=Get-Content (Join-Path $out 'Dedicated-prompt-diagnostic.json') -Raw | ConvertFrom-Json
+        if ($p.source_commit -ne $env:COBBLE_BASELINE_SHA -or $p.source_tree -ne $env:COBBLE_BASELINE_TREE -or $p.semantic_cases_verified -ne 0 -or @($p.cases).Count -ne 3 -or -not $p.completed) {throw 'Diagnostic evidence mismatch'}
+    - uses: actions/upload-artifact@v4
+      if: always()
+      with:
+        name: prompt-diagnostic-051-native-evidence
+        path: ${{ runner.temp }}/cobble-original-setup-files/Dedicated-*.json
+        if-no-files-found: error
+        retention-days: 7
+    - uses: actions/cache/save@v4
+      if: success() && steps.model-cache.outputs.cache-hit != 'true'
+      with:
+        path: ${{ env.COBBLE_NATIVE_INSTALL }}/models/translation-specialists/hymt3
+        key: cobble-hymt3-3e6f986e-model-data-v1
+    - uses: actions/cache/save@v4
+      if: success() && steps.lid-cache.outputs.cache-hit != 'true'
+      with:
+        path: ${{ env.COBBLE_NATIVE_INSTALL }}/models/translation-specialists/language-identifier-v4
+        key: cobble-glotlid-v4-8885cf6216d3da75aa684fd9f829737f54dc6f26ad865fd1eca85cdbc1358e3c
