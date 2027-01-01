@@ -160,6 +160,7 @@ def admitted_evidence(pack,evidence,source):
     if not isinstance(evidence,(list,tuple)) or not evidence or any(not isinstance(c,str) for c in evidence):return False
     if len(evidence)==1:return evidence[0] in codes(pack) or normalize(pack,evidence[0]) in codes(pack)
     if len(set(evidence))!=len(evidence):return False
+    if pack=='hymt3' and broad.malagasy_hypotheses(evidence):return True
     if evidence[0]=='zh' and broad.han_text(source) and 2<=len(evidence)<=3 and set(evidence)<=broad.HAN_LABELS:return True
     if (pack=='hymt3' and 2<=len(evidence)<=3 and evidence[0] in codes(pack)
         and set(evidence)<=frozenset(('ceb','hil','war','bcl','msb'))):return True
@@ -535,6 +536,12 @@ def initial_contextual_candidates(source,src,dst,evidence):
     if len(evidence)==1 and (src in {"ceb","sw","mg"} or dst=="mg"):
         return tuple(r for r in contextual_reference_candidates(source,src,dst)
                      if r[0] not in {"parallel","reviewed-grammar"})
+    if src=="mg" and dst=="en" and broad.malagasy_hypotheses(evidence):
+        # Give only local, source-matched standard-Malagasy senses as
+        # tentative readings, not a dialect identification or grammar fact.
+        return tuple(("possible-standard-Malagasy-"+r[0],*r[1:])
+                     for r in contextual_reference_candidates(source,src,dst)
+                     if r[0] in {"indexed-lexical","possible-actor-root","possible-tense-headword"})
     if src=="ceb" and dst=="en" and set(evidence)=={"ceb","hil"}:
         return tuple(("possible-Cebuano-repeated-root",*r[1:])
                      for r in contextual_reference_candidates(source,src,dst)

@@ -1,7 +1,7 @@
 import hashlib,tempfile,unittest
 from pathlib import Path
 from unittest.mock import Mock,patch
-from deepthort_local import translation_multilingual as b,translation_specialist_dialog as d,book_translation as book
+from deepthort_local import translation_multilingual as b,translation_specialist_dialog as d,book_translation as book,translation_lid,translation_specialist
 
 class BroadTests(unittest.TestCase):
     def test_failed_native_worker_has_safe_diagnostic_category(self):
@@ -57,6 +57,29 @@ class BroadTests(unittest.TestCase):
             self.assertEqual(b.source_evidence('An ambiguous contemporary related language sample.'),('mr','gom','hi'))
             fake.rank=lambda source:[('mr',-10),('gom',-19),('ru',-30),('ne',-80)]
             self.assertEqual(b.source_evidence('An ambiguous contemporary related language sample.'),())
+    def test_malagasy_family_tentative_route_preserves_all_candidates(self):
+        from deepthort_local import translation_specialist as s,translation_lid as lid,translation_neural as n
+        import sys,types
+        text="Nisy biby maro tany amin'ny ala lehibe."
+        fake=types.ModuleType("py3langid");fake.rank=lambda source:[("mg",-20),("en",-80),("fr",-100)]
+        wide=(("mg",.55),("tdx",.24),("skg",.13),("xmv",.07),("sw",.01))
+        with patch.object(s,"detect_source",return_value=None),patch.object(s,"language_assessment",return_value=("uncertain",None)),patch.object(lid,"rank",return_value=wide) as rank,patch.object(s,"_legacy_confident",return_value="mg") as legacy,patch.dict(sys.modules,{"py3langid":fake}):
+            evidence=b.source_evidence(text)
+            self.assertEqual(evidence,("mg","tdx","skg","xmv"))
+            self.assertTrue(n.admitted_evidence("hymt3",evidence,text))
+            self.assertFalse(n.admitted_evidence("hymt3",("mg","sw"),text))
+            receipt=dict(pair=b.PACK,manifest_sha256=b.MANIFEST_SHA256,model_sha256=b.FILES["model.bin"][1],
+                source_sha256=hashlib.sha256(text.encode()).hexdigest(),source_language="mg",
+                source_language_candidates=list(evidence),target_language="English",license=b.LICENSE,
+                human_reviewed=False,draft="A draft.",roundtrip="A diagnostic.")
+            self.assertEqual(b.checked(receipt,"English",text),receipt)
+            with self.assertRaises(ValueError):
+                b.checked(dict(receipt,source_language_candidates=["mg","tdx","sw","xmv"]),"English",text)
+            legacy.return_value="fr"
+            self.assertEqual(b.source_evidence(text),())
+            legacy.return_value="mg";rank.return_value=(("mg",.55),("sw",.25),("tdx",.15),("xmv",.05))
+            self.assertEqual(b.source_evidence(text),())
+
     def test_four_indic_candidates_require_devanagari_and_separated_family(self):
         from deepthort_local import translation_specialist as s
         import sys,types

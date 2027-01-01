@@ -115,6 +115,14 @@ def written_han_candidates(source, rows):
             return candidates
     return ()
 
+# Related Malagasy varieties: Standard Malagasy, Tandroy-Mahafaly,
+# Sakalava and Antankarana. Use a tentative common-language model route
+# only with strong family mass and independent agreement on the top label.
+MALAGASY_FAMILY=frozenset(('mg','tdx','skg','xmv'))
+def malagasy_hypotheses(evidence):
+    return (2<=len(evidence)<=4 and evidence[0]=='mg' and
+            len(set(evidence))==len(evidence) and set(evidence)<=MALAGASY_FAMILY)
+
 INDIC_NEIGHBOURS=frozenset(('mr','gom','hi','ne'))
 def devanagari_text(source):
     letters=[c for c in source if c.isalpha()]
@@ -156,6 +164,16 @@ def source_evidence(source):
             if any((code:=detect_source(part)) and ALIASES.get(code,code) not in candidates for part in parts):
                 continue
             return candidates
+    if wide and state=='uncertain' and wide[0][0]=='mg' and wide[0][1]>=.50:
+        from deepthort_local.translation_specialist import _legacy_confident
+        if _legacy_confident(source)=='mg':
+            for count in (2,3,4):
+                if len(wide)<count:break
+                candidates=tuple(c for c,_ in wide[:count])
+                if not malagasy_hypotheses(candidates) or sum(score for _,score in wide[:count])<.95:continue
+                parts=[p for p in re.split(r'[.!?。！？।]+\s*|\n+',source) if sum(c.isalpha() for c in p)>=20]
+                if any((code:=detect_source(p)) and code not in candidates for p in parts):continue
+                return candidates
     # A shared script/close vocabulary may make the exact language
     # indeterminate even though translation is possible. Preserve both
     # plausible labels in the receipt instead of inventing certainty.
@@ -375,8 +393,8 @@ def checked(receipt,language,source,*,source_context=None):
         or receipt.get('model_sha256')!=FILES['model.bin'][1] or receipt.get('source_sha256')!=hashlib.sha256(source.encode()).hexdigest()
         or receipt.get('source_language') not in SOURCE_CODES or receipt.get('target_language')!=language
         or not isinstance(receipt.get('source_language_candidates'),list) or not 1<=len(receipt['source_language_candidates'])<=4
-        or (len(receipt['source_language_candidates'])==4 and (set(receipt['source_language_candidates'])!=INDIC_NEIGHBOURS or not devanagari_text(source)))
-        or receipt['source_language_candidates'][0]!=receipt['source_language'] or (any(c not in SOURCE_CODES for c in receipt['source_language_candidates']) and not (receipt['source_language']=='zh' and han_text(source) and set(receipt['source_language_candidates'])<=HAN_LABELS))
+        or (len(receipt['source_language_candidates'])==4 and (set(receipt['source_language_candidates'])!=INDIC_NEIGHBOURS or not devanagari_text(source)) and not malagasy_hypotheses(receipt['source_language_candidates']))
+        or receipt['source_language_candidates'][0]!=receipt['source_language'] or (any(c not in SOURCE_CODES for c in receipt['source_language_candidates']) and not (receipt['source_language']=='zh' and han_text(source) and set(receipt['source_language_candidates'])<=HAN_LABELS) and not malagasy_hypotheses(receipt['source_language_candidates']))
         or receipt.get('license')!=LICENSE or receipt.get('human_reviewed') is not False
         or not isinstance(receipt.get('draft'),str) or not 1<=len(receipt['draft'])<=2600
         or not isinstance(receipt.get('roundtrip'),str) or not 1<=len(receipt['roundtrip'])<=2600):

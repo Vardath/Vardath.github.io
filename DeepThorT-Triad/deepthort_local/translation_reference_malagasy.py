@@ -126,6 +126,15 @@ def indexed_lexical_context(text,root=ROOT,limit=4):
             if not any(re.search(r"\b(?:noun|verb|adjective|adverb)\b",g,re.I) for g in glosses):continue
             detail=" / ".join(glosses)[:230]
             result.append((1,("indexed-lexical",term,detail,row["source"],row["revision"],row["license"])))
+        # Actor-voice lexical headwords can retain ma-/mi- in the
+        # dictionary, with n-/h- in past/future. Preserve the published
+        # sense label even when it looks inconsistent, and do not call
+        # this a confirmed verb parse.
+        if token[:2] in {"na","ha","ni","hi"} and len(token)>=5:
+            head="m"+token[1:]
+            for row,glosses in _indexed_glosses(head,root):
+                detail=("Possible present-form headword "+head+"; published senses: "+" / ".join(glosses))[:260]
+                result.append((0,("possible-tense-headword",term,detail,row["source"],row["revision"],row["license"])))
         if token[:2] in {"mi","ni","hi"} and len(token)>=5:
             stem=token[2:]
             for row,glosses in _indexed_glosses(stem,root):

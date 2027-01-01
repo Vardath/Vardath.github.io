@@ -122,6 +122,26 @@ class LexicalEvidenceTests(unittest.TestCase):
         quoted='Alifagia alisema "ndiyo".'
         self.assertEqual(source_licensed_comparison_postedit(quoted,'She said "yes".','English',sw),'She said "yes".')
 
+    @patch("deepthort_local.translation_reference_specialist_morph.swahili_lexical_context")
+    def test_attested_subjectless_past_and_invariant_shut(self,retrieve):
+        from deepthort_local.translation_lexical_evidence import source_licensed_comparison_postedit
+        sw={"source_language":"sw"}
+        retrieve.return_value=(("possible-finite-stem","Alifunga","funga: close",(),(),()),)
+        source="Alifunga dirisha."
+        self.assertTrue(any("subjectless" in x for x in lexical_conflicts(source,"Closed the window.","English",sw)))
+        self.assertEqual(source_licensed_comparison_postedit(source,"She shut the window.","English",sw),"They shut the window.")
+        self.assertEqual(source_licensed_comparison_postedit(source,"She shut the window.","English",sw,context="Mwanamke yule."),"She shut the window.")
+        self.assertFalse(lexical_conflicts(source,"They closed the window.","English",sw))
+        retrieve.return_value=()
+        self.assertFalse(any("subjectless" in x for x in lexical_conflicts(source,"Closed the window.","English",sw)))
+
+    def test_malagasy_named_coordinated_subject_has_no_gender(self):
+        mg={"source_language":"mg"}
+        source="Nandeha i Lova ary nihira."
+        self.assertTrue(any("coordinated named actor" in x for x in lexical_conflicts(source,"Lova went and he sang.","English",mg)))
+        self.assertFalse(any("coordinated named actor" in x for x in lexical_conflicts(source,"Lova went and sang.","English",mg)))
+        self.assertFalse(any("coordinated named actor" in x for x in lexical_conflicts(source,"Lova went and he sang.","English",mg,context="Lehilahy i Lova.")))
+
     @patch("deepthort_local.translation_reference_malagasy.counted_noun_evidence")
     def test_malagasy_counted_indexed_noun_diagnostic(self,retrieve):
         retrieve.return_value=(('trano',4,'house'),)

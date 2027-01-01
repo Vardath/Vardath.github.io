@@ -58,3 +58,14 @@ class MalagasyReference(TestCase):
         with patch("deepthort_local.translation_neural.contextual_reference_candidates",return_value=entries):
             self.assertEqual(initial_contextual_candidates("Nividy trano efatra i Rabe.","mg","en",("mg",)),entries)
             self.assertEqual(initial_contextual_candidates("Nividy trano efatra i Rabe.","mg","en",("mg","sw")),())
+            tentative=initial_contextual_candidates("Nividy trano efatra i Rabe.","mg","en",("mg","tdx","skg","xmv"))
+            self.assertTrue(tentative)
+            self.assertTrue(all(r[0].startswith("possible-standard-Malagasy-") for r in tentative))
+
+    def test_possible_present_form_preserves_uncertain_dictionary_pos(self):
+        with patch.object(pargram,"_indexed_glosses",side_effect=lambda term,root: [
+            ({"source":"fixture","revision":"1","license":"fixture"},["noun; sing"])] if term=="mihira" else []):
+            rows=pargram.indexed_lexical_context("Nihira tamin'ny alina.")
+            self.assertEqual(rows[0][:2],("possible-tense-headword","Nihira"))
+            self.assertIn("mihira",rows[0][2])
+            self.assertIn("noun; sing",rows[0][2])

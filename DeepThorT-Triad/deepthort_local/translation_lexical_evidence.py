@@ -401,6 +401,11 @@ def _swahili_predicate_discrepancies(source,target,context=None):
     for src,dst in zip(ss,tt):
         checks=[]
         third=re.match(r'^\s*(a(?:li|na|ta|me|ka)[^\W\d_]{3,})\b',src,re.I)
+        # An overt past concord cannot disappear just because the English
+        # draft begins with an unanchored past verb. Detect narrowly, without
+        # fabricating a subject for non-finite or differently voiced text.
+        if third and re.match(r'^\s*ali',third[1],re.I) and re.match(r'^\s*(?:[A-Z][a-z]{2,}ed|Shut|Put|Took|Bought|Gave|Saw|Found|Broke|Went|Came|Left|Made|Sent|Read|Wrote|Had|Did)\s+(?:the|a|an|some|his|her|their|it|them)\b',dst):
+            checks.append((third[1],f'Swahili finite past form {third[1]!r} has a subject concord; check the subjectless English draft.'))
         if third and re.match(r'^\s*(?:he|she)\b',dst,re.I) and not re.search(_SW_GENDER_EXPLICIT,source+' '+(context or ''),re.I):
             checks.append((third[1],f'Swahili finite form {third[1]!r} does not specify natural sex; check source-neutral subject reference.'))
         neg=re.search(r'\b((?:si|hu|ha|hatu|ham|hawa)ku[^\W\d_]{2,})\b',src,re.I)
@@ -734,6 +739,15 @@ def lexical_conflicts(source,target,language,receipt,*,context=None):
                           r'\b(?:he|she|him|her|his|hers)\b',
                           'third-person agent/pronoun has no source gender; preserve a neutral referent or repeat the name',
                           except_source=r'\b(?:lahy|vavy|lehilahy|vehivavy|reny|ray|rahavavy|rahalahy|zanakalahy|zanakavavy|zazalahy|zazavavy)\b')
+            # Named actor and coordinated actor-voice predicate: a name
+            # alone supplies no sex marker. Restrict to a single named
+            # participant and a conjunction before an actor-voice form.
+            if (not malagasy_metalinguistic(source)
+                    and len(re.findall(r"(?<![\w’'])i\s+[A-Z][^\W\d_]+\b",source))==1
+                    and find(r'\bary\s+(?:na|ni|ma|mi|ha|hi)[^\W\d_]{3,}\b',source)
+                    and find(r'\b(?:and|then)\s+(?:he|she)\b',target)
+                    and not find(r'\b(?:lahy|vavy|lehilahy|vehivavy|reny|ray|rahavavy|rahalahy|zanakalahy|zanakavavy|zazalahy|zazavavy)\b',source+' '+(context or ''))):
+                hits.append('Malagasy coordinated named actor does not establish natural sex; preserve shared actor without guessing gender.')
             # Malagasy Dictionary and Encyclopedia, lakile: key.
             # Exclude explicit digital or metalinguistic context.
             if not malagasy_metalinguistic(source) and not find(r'\b(?:solosaina|tenimiafina|kaody|miafina)\b',source):
@@ -1182,7 +1196,7 @@ def source_licensed_gender_postedit(source,draft,language,receipt,*,context=None
             and not re.search(r'[.!?]\s+\S',source)
             and not re.search(r'[.!?]\s+\S',draft)
             and len(re.findall(r'\b(?:he|she|him|her|his|hers|himself|herself)\b',draft,re.I))==1
-            and re.match(r'(?i:he|she) (?:[a-z]{3,}ed|swept|brought|took|gave|bought|went|came|put|ate|read|wrote|sent|kept|sold|paid|saw|heard|made|told|said|broke|cut|ran|drove|sat|stood|did|had|left|found)\b',draft)):
+            and re.match(r'(?i:he|she) (?:[a-z]{3,}ed|swept|shut|brought|took|gave|bought|went|came|put|ate|read|wrote|sent|kept|sold|paid|saw|heard|made|told|said|broke|cut|ran|drove|sat|stood|did|had|left|found)\b',draft)):
         candidate=re.sub(r'^(?i:he|she) ', 'They ',draft,count=1)
         after=lexical_conflicts(source,candidate,language,receipt,context=context)
         if len(after)<len(issues) and not any(h not in issues for h in after):return candidate
