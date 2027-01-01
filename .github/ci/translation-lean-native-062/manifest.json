@@ -1,7 +1,7 @@
 {
-  "source_commit": "84ca7a55ac0f26135ac0ffd485a9e64d72d500e9",
-  "source_tree": "9e59707551938a5e6a6d285ddc8e61889ad66163",
-  "setup_sha256": "e298f9ca8aabc656f43c2223ff2ea3dc6bff5b62c758e28da48316cb997ddd17",
+  "source_commit": "9bfa4df452fced8f13e2f479aaca077216879856",
+  "source_tree": "1d6167d03b83113f53eddf23a0e1666915f79a8d",
+  "setup_sha256": "0d4dd12d7ef1c4cf5b5595fca170ac9b297f917c5d6fa084d3f8d64eacef0775",
   "files": {
     "ci_native_lean_online.py": "c4fdeebc6de864912fa719adef3bd3c4b92ed524bd0a17487b29705f42462baf",
     "ci_translation_pack_acquisition.py": "498a584f81ca6d46cfe035cd955aa9a74139c7f12b3ccaf852bb00632d6ba025",
