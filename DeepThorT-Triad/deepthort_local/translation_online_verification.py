@@ -8,6 +8,7 @@ from __future__ import annotations
 import json
 import os
 import re
+import stat
 import tempfile
 import time
 import unicodedata
@@ -44,16 +45,29 @@ def current():
         return validate(json.loads(raw))
     except (OSError,ValueError,TypeError):return dict(DEFAULT)
 
+def _unsafe_policy_destination():
+    # A fresh installation intentionally has no policy file. Only absence of
+    # the leaf is permitted; other lstat errors and linked/reparse paths fail
+    # closed. Recheck immediately before atomic replacement.
+    if not PATH.parent.is_dir() or linked(PATH.parent):
+        return True
+    try:
+        info=PATH.lstat()
+    except FileNotFoundError:
+        return False
+    return (not stat.S_ISREG(info.st_mode)
+            or bool(getattr(info,'st_file_attributes',0)&0x400))
+
 def save(policy,*,approval=False):
     if approval is not True:raise PermissionError('Owner approval required')
     policy=validate(policy)
-    if not PATH.parent.is_dir() or linked(PATH.parent) or linked(PATH):
+    if _unsafe_policy_destination():
         raise PermissionError('Unsafe translation policy location')
     fd,name=tempfile.mkstemp(prefix='.translation-online-',dir=PATH.parent)
     try:
         with os.fdopen(fd,'w',encoding='utf8') as f:
             json.dump(policy,f);f.flush();os.fsync(f.fileno())
-        if linked(PATH.parent) or linked(PATH):raise PermissionError('Unsafe policy destination')
+        if _unsafe_policy_destination():raise PermissionError('Unsafe policy destination')
         os.replace(name,PATH)
     finally:
         if os.path.exists(name):os.unlink(name)

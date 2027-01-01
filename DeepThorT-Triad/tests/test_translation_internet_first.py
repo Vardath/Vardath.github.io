@@ -1,5 +1,7 @@
 """Online-first route safety and truthful reconciliation; no live network."""
 import unittest
+from pathlib import Path
+from tempfile import TemporaryDirectory
 from unittest.mock import patch
 from deepthort_local import book_translation as books
 from deepthort_local import translation_online_verification as online
@@ -8,6 +10,47 @@ from deepthort_local import translation_specialist as specialist
 class InternetFirst(unittest.TestCase):
     policy={'mode':'internet-first','host':online.MYMEMORY}
     request=('English','Bonjour, quatre livres.','French')
+    def test_fresh_policy_creation_then_update_and_disable(self):
+        with TemporaryDirectory() as temp,patch.object(online,'PATH',Path(temp)/'translation-online-verification.json'):
+            self.assertEqual(online.current(),online.DEFAULT)
+            self.assertFalse(online.PATH.exists())
+            with self.assertRaises(PermissionError):online.save(self.policy)
+            self.assertFalse(online.PATH.exists())
+            self.assertEqual(online.save(self.policy,approval=True),self.policy)
+            self.assertEqual(online.current(),self.policy)
+            self.assertEqual(online.save(online.DEFAULT,approval=True),online.DEFAULT)
+            self.assertEqual(online.current(),online.DEFAULT)
+            self.assertEqual(list(Path(temp).iterdir()),[online.PATH])
+
+    def test_policy_rejects_missing_parent_and_directory_leaf(self):
+        with TemporaryDirectory() as temp:
+            with patch.object(online,'PATH',Path(temp)/'missing'/'policy.json'):
+                with self.assertRaises(PermissionError):online.save(self.policy,approval=True)
+            with patch.object(online,'PATH',Path(temp)/'directory'):
+                online.PATH.mkdir()
+                with self.assertRaises(PermissionError):online.save(self.policy,approval=True)
+
+    def test_policy_rejects_dangling_and_existing_links(self):
+        with TemporaryDirectory() as temp,patch.object(online,'PATH',Path(temp)/'policy.json'):
+            target=Path(temp)/'outside.json'
+            try:online.PATH.symlink_to(target)
+            except (OSError,NotImplementedError):self.skipTest('Symlinks unavailable')
+            with self.assertRaises(PermissionError):online.save(self.policy,approval=True)
+            self.assertFalse(target.exists())
+            target.write_text('unchanged',encoding='utf8')
+            with self.assertRaises(PermissionError):online.save(self.policy,approval=True)
+            self.assertEqual(target.read_text(encoding='utf8'),'unchanged')
+
+    def test_policy_rejects_linked_parent(self):
+        with TemporaryDirectory() as temp:
+            target=Path(temp)/'target';target.mkdir()
+            parent=Path(temp)/'linked'
+            try:parent.symlink_to(target,target_is_directory=True)
+            except (OSError,NotImplementedError):self.skipTest('Symlinks unavailable')
+            with patch.object(online,'PATH',parent/'policy.json'):
+                with self.assertRaises(PermissionError):online.save(self.policy,approval=True)
+            self.assertEqual(list(target.iterdir()),[])
+
     def run_route(self,remote,local):
         order=[]
         def fetch(*a,**kw):
