@@ -1,0 +1,51 @@
+name: Cobble isolated larger translation model diagnostic
+on:
+  push:
+    branches: [cobble-fresh-windows]
+    paths: [.github/workflows/cobble-madlad7-isolated-diagnostic.yml, .github/ci/translation-madlad7-diagnostic/**]
+permissions:
+  contents: read
+concurrency:
+  group: cobble-madlad7-diagnostic
+  cancel-in-progress: false
+jobs:
+  candidate:
+    runs-on: windows-2022
+    timeout-minutes: 90
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          sparse-checkout: .github/ci/translation-madlad7-diagnostic
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Provision pinned isolated runtime
+        run: |
+          python -m pip install --require-hashes --only-binary=:all: --no-deps -r .github/ci/translation-madlad7-diagnostic/requirements.txt
+          if ($LASTEXITCODE -ne 0) {throw 'Pinned runtime install failed'}
+          Get-CimInstance Win32_OperatingSystem | Select-Object TotalVisibleMemorySize,FreePhysicalMemory
+      - name: Acquire and verify public data
+        timeout-minutes: 45
+        run: |
+          python -u .github/ci/translation-madlad7-diagnostic/probe.py acquire (Join-Path $env:RUNNER_TEMP 'madlad7-model')
+          if ($LASTEXITCODE -ne 0) {throw 'Model data verification failed'}
+      - name: CPU-only translation diagnostic
+        timeout-minutes: 35
+        run: |
+          $env:HF_HUB_DISABLE_TELEMETRY='1'
+          $env:HF_HUB_DISABLE_IMPLICIT_TOKEN='1'
+          $env:HF_HUB_OFFLINE='1'
+          $env:TRANSFORMERS_OFFLINE='1'
+          python -u .github/ci/translation-madlad7-diagnostic/probe.py diagnostic (Join-Path $env:RUNNER_TEMP 'madlad7-model') (Join-Path $env:RUNNER_TEMP 'madlad7-evidence/results.jsonl')
+          if ($LASTEXITCODE -ne 0) {throw 'Candidate inference incomplete; partial evidence retained'}
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: madlad7-diagnostic-evidence
+          path: ${{ runner.temp }}/madlad7-evidence/results.jsonl
+          if-no-files-found: warn
+          retention-days: 7

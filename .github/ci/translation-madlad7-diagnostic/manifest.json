@@ -1,0 +1,28 @@
+{
+  "repo": "Nextcloud-AI/madlad400-7b-mt-bt-ct2-int8",
+  "revision": "35c8ee23db1906ef28970fe7e6e9c4dfbe8a39d7",
+  "files": {
+    "README.md": {
+      "size": 10709,
+      "sha256": "0fbc98efe3e3232dc580b8e0ad0abd3af5c68996b1c26520a3f89ade86e21850"
+    },
+    "config.json": {
+      "size": 224,
+      "sha256": "90fb54962455a4e0a0bc7235c0f063d7e46d9c1a1ae003af8059809abd6aeece"
+    },
+    "shared_vocabulary.json": {
+      "size": 5477099,
+      "sha256": "c327551ce3ca6efc7b437e11a267f79979893332dda8a1d146e2c950815193f8"
+    },
+    "spiece.model": {
+      "size": 4427844,
+      "sha256": "ef11ac9a22c7503492f56d48dce53be20e339b63605983e9f27d2cd0e0f3922c"
+    },
+    "model.bin": {
+      "size": 8312279065,
+      "sha256": "028675a47ec8a287161d24c01a62796595124d48e9972eacba4b08150ef09ba5"
+    }
+  },
+  "license": "Apache-2.0",
+  "upstream": "google/madlad400-7b-mt-bt"
+}
