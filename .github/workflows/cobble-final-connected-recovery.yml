@@ -1364,6 +1364,8 @@ jobs:
           ${{ runner.temp }}/cobble-original-setup-files/Native-canon-edition-epubcheck.txt
         if-no-files-found: error
     - name: Verify installed native model selects and uses two local translation specialists
+      id: translation_gate
+      continue-on-error: true
       timeout-minutes: 45
       run: |
         $ErrorActionPreference='Stop'
@@ -1410,8 +1412,6 @@ jobs:
             $p.production_broker_verified -ne $false -or $p.whole_release_verified -ne $false) {
           throw 'Installed translation specialist evidence mismatch'
         }
-      id: translation_gate
-      continue-on-error: true
         } finally {
           New-Item -ItemType File (Join-Path $wdOut 'Watchdog-simulated-stop') -Force | Out-Null
           $wdDeadline=(Get-Date).AddSeconds(45)
