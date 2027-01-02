@@ -826,6 +826,10 @@
       {
         "pattern": "\\bmgeni\\b",
         "cue": "Mgeni denotes a guest, visitor, stranger or foreigner according to context; it does not specify natural sex. Preserve the role and neutral references rather than replacing it with man or woman."
+      },
+      {
+        "pattern": "\\b\\w*vuka\\s+(?:mto|mito)\\b",
+        "cue": "When vuka takes an explicit mto/mito object in a motion clause, retain the river or rivers crossed; do not omit the object. University of Kansas, Kiswahili lesson 34a."
       }
     ],
     "ka": [
@@ -972,6 +976,10 @@
       {
         "pattern": "\\b(?:omaly|anio|rahampitso)\\s+maraina\\b",
         "cue": "Malagasy relative day followed by maraina specifies morning as well as the day. Preserve both; retaining only yesterday or tomorrow loses temporal detail."
+      },
+      {
+        "pattern": "\\b(?:[nhm]ividy|[nh]ovidin(?:a|y)|[nh]ovidin[’'])",
+        "cue": "Vidy denotes buying, including patient-voice forms. Retain the purchase and polarity in every clause, not just the affirmative one. Do not infer sex from the agent name or -ny."
       }
     ],
     "ceb": [
@@ -1030,6 +1038,14 @@
       {
         "pattern": "\\b(?:gipalit|palita)\\b",
         "cue": "Wolff (1972), palit v. 1: buy. In clauses marked with patient voice and an ordinary purchase object, gi- and -a forms share this root. Retain the buying action in each clause, including negated clauses; distinguish other senses by context. Do not copy dictionary alternatives into the translation."
+      },
+      {
+        "pattern": "\\b(?:kon|kung)\\s+dili\\b",
+        "cue": "Preserve the negation inside the conditional antecedent, independently from its consequence. Do not convert a conditional event into an assertive event. Bunye and Yap, Cebuano for Beginners, https://manifold.uhpress.hawaii.edu/projects/cebuano-for-beginners."
+      },
+      {
+        "pattern": "\\b(?:ala|alas)\\s+\\w+",
+        "cue": "Spanish-derived Cebuano clock hour expressions retain their actual clock value; y medya adds half an hour. Do not infer morning/evening from an unqualified hour. Bunye and Yap, lesson 17, https://manifold.uhpress.hawaii.edu/read/25e6083a-3338-4763-8aa6-b88c8fefec52/section/41442a1f-7701-4b5b-8ddf-3dc044994109."
       }
     ]
   },
@@ -1333,7 +1349,8 @@
       "When futa describes wiping a concrete surface, do not substitute removal of the object. Compare the source-bound lexical action in each aligned sentence against both specialists.",
       "Check finite clauses individually, including coordinated actions with a shared subject. Do not let an explicit agent in a later clause excuse dropping the agent in a preceding passive. Past negative concord plus -ku- retains the past and negation; use attested verb stems, including short roots after object concords.",
       "An attested animate third-person past subject concord must be represented in normal English; a subjectless past-tense fragment loses the participant. Use a neutral singular subject when natural sex is unstated; a gender-neutral subject before an invariant past verb such as shut preserves the existing action.",
-      "An active finite a- subject concord denotes a participant even when natural sex is unspecified. Preserve that participant rather than converting the clause to an agentless passive; use source-licensed neutral active reference. Check actual verb morphology because some forms are passive or stative, and do not infer sex from absence of a pronoun."
+      "An active finite a- subject concord denotes a participant even when natural sex is unspecified. Preserve that participant rather than converting the clause to an agentless passive; use source-licensed neutral active reference. Check actual verb morphology because some forms are passive or stative, and do not infer sex from absence of a pronoun.",
+      "Preserve explicit movement objects and the distinction between dawn, morning, noon and evening."
     ],
     "target.georgian": [
       "Check weekdays individually and preserve corrections and negative contrasts. A different day of the week is not equivalent even if an independent reverse looks fluent. Reject malformed target output.",
@@ -1373,7 +1390,8 @@
       "Malagasy varavarana can denote a door or window opening; varavarankely specifically denotes a window. Use the sentence and attested lexical senses rather than forcing a single incomplete dictionary gloss. Source: Malagasy Dictionary and Encyclopedia.",
       "When Malagasy regional varieties remain unresolved, check possible source-marked participants, neutral pronouns and actions against tentative standard-Malagasy readings. Preserve names and roles; do not replace a person with a generic event or add natural sex. Use only tentative source-matched evidence for a specialist retry, not an asserted dialect or forced gloss.",
       "When the broad language identifier divides confidence across closely related Malagasy varieties but a separate classifier supports standard Malagasy, use a tentative specialist route only when the combined family evidence is strong; retain competing source-language hypotheses, never claim a dialect is confirmed.",
-      "For a named actor in an affirmative clause followed by a negative contrast, preserve the actor and the separate positive and negative predicates. A name alone does not establish sex; use neutral pronouns or retain the named subject rather than inserting he or she. Check both specialist and online drafts without treating agreement as proof."
+      "For a named actor in an affirmative clause followed by a negative contrast, preserve the actor and the separate positive and negative predicates. A name alone does not establish sex; use neutral pronouns or retain the named subject rather than inserting he or she. Check both specialist and online drafts without treating agreement as proof.",
+      "Keep each aligned clause’s verb and polarity, particularly repeated purchase verbs, and retain contrastive object attributes."
     ],
     "modern.ceb-english": [
       "Respect personal-name markers si and ni and neutral siya/niya; do not infer sex from names. Cardinal + ka explicitly counts objects. Ang usa may be one of a prior set, not a place name. Source: Wolff Cebuano dictionary and grammar.",
@@ -1385,7 +1403,8 @@
       "Dictionary alternatives are advisory senses, not literal translation text. Choose a contextually supported sense or mark genuine ambiguity separately; preserve one fluent rendering of each clause and do not invent gender.",
       "When a Cebuano affirmative and negative contrast repeat an independently attested verb lemma in different voice or tense forms, preserve the lexical action and its polarity independently in both clauses. Wolff illustrates palit as the action of buying; do not let a fluent first clause cover a different or missing verb in the negative one.",
       "Use source-attested verb roots and aligned clauses to distinguish reading from writing. Cebuano verbal suffix -a may surface as -ha; do not assume the repeated stem is different merely because the suffix differs.",
-      "If Cebuano and Hiligaynon remain plausible, preserve shared personal-name markers and neutral pronouns. Compare repeated affirmative and negated actions through attested morphology and possible dictionary senses, without forcing the language identification or a particular sense."
+      "If Cebuano and Hiligaynon remain plausible, preserve shared personal-name markers and neutral pronouns. Compare repeated affirmative and negated actions through attested morphology and possible dictionary senses, without forcing the language identification or a particular sense.",
+      "Preserve negation and conditional relation together, also the exact hour and minute. Do not guess a daypart."
     ],
     "modern.eo-english": [
       "Use the full Reta Vortaro senses and grammatical arguments to distinguish lending to from borrowing from; an English before-weekday deadline is stricter than by the weekday. If one specialist crashes, do not accept a contradicted fallback as accurate."

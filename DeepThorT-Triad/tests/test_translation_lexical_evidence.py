@@ -5,6 +5,44 @@ from deepthort_local import book_translation as b
 from deepthort_local.translation_lexical_evidence import lexical_conflicts
 
 class LexicalEvidenceTests(unittest.TestCase):
+    def test_negative_conditional_and_clock_retain_independent_facts(self):
+        ceb={'source_language':'ceb'}
+        samples=(
+            ('Kon dili moadto ang bata sa alas tres, maghulat kami.',
+             'If the child does not go at three, we will wait.',
+             'The child will go at four, and we will wait.'),
+            ('Kung dili makatulog si Ana sa alas sayis, mobasa siya.',
+             'If Ana cannot sleep at six, they will read.',
+             'If Ana sleeps at seven, they will read.'),
+            ('Kon dili moabot ang tren sa alas otso, mopauli kami.',
+             'We will go home if the train does not arrive at eight.',
+             'We will go home if the train arrives at eight.'),
+        )
+        for source,good,bad in samples:
+            with self.subTest(source=source):
+                self.assertFalse(lexical_conflicts(source,good,'English',ceb))
+                self.assertTrue(lexical_conflicts(source,bad,'English',ceb))
+        self.assertTrue(lexical_conflicts('Moadto kami sa alas dos.', 'We will go at 2 pm.','English',ceb))
+        self.assertFalse(lexical_conflicts('Moadto kami sa alas dos sa hapon.', 'We will go at 2 pm.','English',ceb))
+        self.assertFalse(lexical_conflicts('Moadto kami sa alas tres y medya.', 'We will go at 3:30.','English',ceb))
+        self.assertTrue(lexical_conflicts('Moadto kami sa alas tres y medya.', 'We will go at 3:00.','English',ceb))
+        self.assertFalse(lexical_conflicts('Moadto kami sa alas tres beynte.', 'We will go at 3:20.','English',ceb))
+
+    def test_aligned_purchase_and_crossing_constraints(self):
+        mg={'source_language':'mg'}
+        source="Tsy novidin'i Rabe ilay palitao, fa novidiny ilay satroka."
+        self.assertFalse(lexical_conflicts(source,'Rabe did not buy the coat, but purchased the hat.','English',mg))
+        self.assertTrue(lexical_conflicts(source,'Rabe did not change the coat, but bought the hat.','English',mg))
+        self.assertTrue(lexical_conflicts(source,'Rabe bought the coat, but bought the hat.','English',mg))
+        from deepthort_local.translation_lexical_evidence import source_licensed_gender_postedit
+        draft='Rabe did not buy the coat, but she bought the hat.'
+        self.assertEqual(source_licensed_gender_postedit(source,draft,'English',mg),'Rabe did not buy the coat, but bought the hat.')
+        self.assertEqual(source_licensed_gender_postedit(source,draft,'English',mg,context='Vehivavy i Rabe.'),draft)
+        sw={'source_language':'sw'}
+        self.assertFalse(lexical_conflicts('Tulivuka mto kabla ya mchana.','We crossed the river before midday.','English',sw))
+        self.assertTrue(lexical_conflicts('Tulivuka mto kabla ya mchana.','We crossed before dawn.','English',sw))
+        self.assertFalse(lexical_conflicts('Tulivuka kabla ya mchana.','We crossed before noon.','English',sw))
+
     def test_afrikaans_kinship_and_relative_time_and_icelandic_closed(self):
         af={'source_language':'af'}
         self.assertTrue(lexical_conflicts('Ons buurvrou werk hier.','Our neighbor works here.','English',af))
