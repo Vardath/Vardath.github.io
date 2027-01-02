@@ -356,7 +356,7 @@ def clock_relation_mentions(text,code):
         # A standalone "klukkan þrjú" is at three; "klukkan er þrjú" is
         # a clock reading, not a temporal argument. The latter won't match.
     else:
-        pattern=r'(?P<rel>no later than|no earlier than|before|after|at|by|until)\s+(?:(?P<special>midnight|noon)|half(?:\s+|[-‑])(?:(?P<halfrel>past|to)(?:\s+|[-‑]))?(?P<half>'+hours+r')|(?:a\s+)?quarter\s+(?P<quarterrel>past|to)\s+(?P<quarter>'+hours+r')|(?P<n>[0-9]{1,2}):(?P<m>[0-9]{2})|(?P<h>'+hours+r')\s+o[’\']clock|(?P<bare>'+hours+r')(?=\s*(?:[.!?,;]|$|a\.?m\.?|p\.?m\.?|in the (?:morning|afternoon|evening))))(?:\s+(?P<period>a\.?m\.?|p\.?m\.?|in the (?:morning|afternoon|evening)))?'
+        pattern=r'(?P<rel>no later than|no earlier than|before|after|at|by|until)\s+(?:(?P<special>midnight|noon)|half(?:\s+|[-‑])(?:(?P<halfrel>past|to)(?:\s+|[-‑]))?(?P<half>'+hours+r')|(?:a\s+)?quarter\s+(?P<quarterrel>past|to)\s+(?P<quarter>'+hours+r')|(?P<n>[0-9]{1,2}):(?P<m>[0-9]{2})|(?P<h>'+hours+r')\s+o[’\']clock|(?P<bare>'+hours+r')(?=\s*(?:[.!?,;]|$|a\.?m\.?|p\.?m\.?|in the (?:morning|afternoon|evening)|at night)))(?:\s+(?P<period>a\.?m\.?|p\.?m\.?|in the (?:morning|afternoon|evening)|at night))?'
     results=[]
     for m in re.finditer(r'(?<!\w)'+pattern+r'(?![\w:]|\s+(?:og|en)\s+)',_normalize(text)):
         g=m.groupdict()

@@ -834,6 +834,10 @@
       {
         "pattern": "\\bmito\\s+miwili\\b",
         "cue": "Plural noun mito plus agreeing numeral miwili counts two watercourses; do not convert it to repeated actions on one river. University of Kansas, Kiswahili Lesson 9, noun classes."
+      },
+      {
+        "pattern": "\\b\\w*vuka\\s+(?:daraja|madaraja)\\b",
+        "cue": "Daraja/madaraja in physical crossing context denotes bridge(s), not rivers; preserve explicit demonstratives and count. Source: University of Dar es Salaam TUKI dictionary entry daraja."
       }
     ],
     "ka": [
@@ -988,6 +992,10 @@
       {
         "pattern": "\\b(?:novidin[’']i|novidiny)\\b",
         "cue": "Patient-voice verb agent marking and the following patient noun phrase are distinct. In a paired purchase contrast, the colour of an alternative object is not its buyer. A Concise Grammar of the Malagasy Language, Pronouns and Verbs; Malagasy patient-voice morphology."
+      },
+      {
+        "pattern": "\\b(?:harona|nentiny)\\b",
+        "cue": "Distinguish a concrete carrying basket (harona) from a generic bag; entina is context-sensitive carrying/taking/bringing and -ny is a neutral agent. Source: Malagasy Dictionary and Encyclopedia entries harona and entina, https://malagasyword.org/bins/teny2/harona and https://malagasyword.org/bins/teny2/entina."
       }
     ],
     "ceb": [
@@ -1058,6 +1066,10 @@
       {
         "pattern": "\\b(?:nato|natu)\\b",
         "cue": "Nato is first-person plural inclusive genitive; following a patient-voice verb it can identify the actor. Preserve we/let us rather than changing the clause into a command or making us the object. Bunye and Yap, Cebuano for Beginners, Lesson 11."
+      },
+      {
+        "pattern": "\\b(?:gabii|gabi-i)\\b",
+        "cue": "Preserve a stated night/evening daypart and clock reading; English at night need not include o’clock. Do not guess a 24-hour value where the daypart is ambiguous."
       }
     ]
   },
@@ -1417,7 +1429,8 @@
       "When a Cebuano affirmative and negative contrast repeat an independently attested verb lemma in different voice or tense forms, preserve the lexical action and its polarity independently in both clauses. Wolff illustrates palit as the action of buying; do not let a fluent first clause cover a different or missing verb in the negative one.",
       "Use source-attested verb roots and aligned clauses to distinguish reading from writing. Cebuano verbal suffix -a may surface as -ha; do not assume the repeated stem is different merely because the suffix differs.",
       "If Cebuano and Hiligaynon remain plausible, preserve shared personal-name markers and neutral pronouns. Compare repeated affirmative and negated actions through attested morphology and possible dictionary senses, without forcing the language identification or a particular sense.",
-      "Preserve negation and conditional relation together, also the exact hour and minute. Do not guess a daypart."
+      "Preserve negation and conditional relation together, also the exact hour and minute. Do not guess a daypart.",
+      "Explicit night-time clock context differs from bare clock numerals; preserve night rather than morning, and do not reject an accurate English at-night expression."
     ],
     "modern.eo-english": [
       "Use the full Reta Vortaro senses and grammatical arguments to distinguish lending to from borrowing from; an English before-weekday deadline is stricter than by the weekday. If one specialist crashes, do not accept a contradicted fallback as accurate."

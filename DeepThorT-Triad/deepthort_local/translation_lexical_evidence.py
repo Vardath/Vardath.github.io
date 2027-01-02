@@ -617,6 +617,14 @@ def lexical_conflicts(source,target,language,receipt,*,context=None):
                         hits.append(f'Cebuano explicit clock phrase denotes {expected}; the target clock value differs.')
                     elif not targets:
                         hits.append('Cebuano explicit clock expression is missing a recognizable target time; retain the clock value without inventing AM or PM.')
+                    if find(r'\b(?:sa\s+)?(?:gabii|gabi-i)\b',source):
+                        # Night spans midnight. Preserve an explicit night
+                        # expression or a compatible 24h clock; do not
+                        # equate every night expression with PM.
+                        night_clock=h+12 if 6<=h<12 else h%12
+                        if not find(r'\b(?:night|evening)\b',target) and not any(
+                                t.get('clock_24h') and int(t['clock_24h'][:2])==night_clock for t in targets):
+                            hits.append('Cebuano explicit night/evening clock context must be retained; do not substitute an unrelated daypart.')
                     if (targets and any(t.get('clock_24h') for t in targets)
                             and not find(r'\b(?:buntag|kabuntagon|kaadlawon|kadlawon|udto|hapon|gabii|gabi-i)\b',surrounding)):
                         hits.append('Cebuano unqualified hour has no source AM/PM; do not invent a daypart.')
@@ -843,6 +851,12 @@ def lexical_conflicts(source,target,language,receipt,*,context=None):
                     if find(r'\bakanjo\s+mena\b',sc[0]) and find(r'\b(?:ilay|ny)\s+manga\b',sc[1]) and not find(r'\b(?:voankazo|mavokely|mangahazo)\b',source):
                         if not find(r'\bblue\b',tc[1]):
                             hits.append('Malagasy contrasting garment colour manga is blue; check the colour of the alternative object.')
+            if (not malagasy_metalinguistic(source) and not find(r'[“”«»`"]',source)
+                    and find(r"\b(?:nentin(?:a|y)|nitondra)\b|\bnentin[’']i\b",source)
+                    and find(r'\b(?:ilay|ny)\s+harona\b',source)
+                    and not find(r'\b(?:harona\s+plastika|plastika|kitapo)\b',source)
+                    and not find(r'\b(?:baskets?|panniers?)\b',target)):
+                hits.append('Malagasy concrete harona in carrying context denotes a basket or pannier; verify the specific container rather than generic bag.')
             # If a source count attaches to a single attested dictionary
             # sense, check whether the draft still attaches it to that
             # object. This is an advisory discrepancy, never a substitution.
@@ -971,6 +985,14 @@ def lexical_conflicts(source,target,language,receipt,*,context=None):
                 if find(r'\b\w*vuka\s+mito\s+miwili\b',source):
                     if not find(r'\b(?:two|2)\s+(?:[a-z]+\s+){0,2}(?:rivers|streams|watercourses)\b',target):
                         hits.append('Swahili mito miwili counts two rivers/streams, not two crossings of one river.')
+                if find(r'\b\w*vuka\s+(?:daraja|madaraja)\b',source) and not find(r'\b(?:bridge|bridges|viaduct|viaducts)\b',target):
+                    hits.append('Swahili vuka with daraja/madaraja refers to crossing a bridge, not the water itself.')
+                # Preserve an overt demonstrative attached to the crossed object.
+                # A generic definite article does not distinguish the indicated object.
+                for noun,dem,gloss in (('mto','huo','river|stream|watercourse'),('daraja','hilo','bridge|viaduct')):
+                    if find(r'\b\w*vuka\s+'+noun+r'\s+'+dem+r'\b',source):
+                        if not find(r'\b(?:that|the said|the aforementioned|the particular)\s+(?:[a-z]+\s+){0,2}(?:'+gloss+r')\b',target):
+                            hits.append('Swahili explicit demonstrative identifies a specific crossing object; preserve that reference.')
                 if find(r'\bkabla\s+ya\s+mchana\b',source) and not find(r'\b(?:before\s+(?:noon|midday|the afternoon)|prior to\s+(?:noon|midday)|by\s+(?:noon|midday))\b',target):
                     hits.append('Swahili kabla ya mchana specifies before noon/daytime, not before dawn.')
                 # University of Georgia Kiswahili grammar: distinct dayparts.
@@ -1275,6 +1297,12 @@ def lexical_conflicts(source,target,language,receipt,*,context=None):
                 hits.append('English tomorrow requires Cebuano ugma or a source-supported equivalent; verify relative day.')
             if find(r'^\s*if\b',source) and not find(r'\b(?:kung|kon|kun|basta)\b',target):
                 hits.append('English if requires a Cebuano conditional relation; an unrelated statement is not a translation.')
+            # In an impersonal third-person arrival condition, an inserted
+            # second-person actor reverses who arrives or reaches the vehicle.
+            if find(r"^\s*if\s+(?:the|a|an)\s+[a-z]+\s+(?:does not|doesn['’]t)\s+arrive\b",source):
+                opening=re.split(r'[,;]',target,maxsplit=1)[0]
+                if find(r'\b(?:mo|ka|kamo|ikaw|nimo|ninyo)\s+(?:maabot|muabot|moabot|makaabot)\b',opening):
+                    hits.append('English condition has an explicit third-person arrival subject; do not insert a second-person actor.')
             if find(r'\balang sa ubang mga dapit sa mao gihapon nga ngalan\b',target) and not find(r'\b(?:other places|same name)\b',source):
                 hits.append('Unrelated encyclopedia disambiguation boilerplate is not source content.')
     if code=='en' and lang=='indonesian':
@@ -1440,10 +1468,10 @@ def source_licensed_gender_postedit(source,draft,language,receipt,*,context=None
         # followed by the same verb with -ny permits a neutral coordinated
         # subject. Only remove a redundant gendered subject after 'but'
         # when the other clause supplies exactly that actor.
-        named=re.match(r"\s*Tsy\s+(novidin)[’']i\s+([A-Z][^\W\d_]+)\b",source,re.I)
-        if named and re.search(r'\bfa\s+novidiny\b',source,re.I) and not re.search(r'\b(?:lahy|vavy|lehilahy|vehivavy|reny|ray|rahavavy|rahalahy)\b',source+' '+(context or ''),re.I):
-            if re.match(re.escape(named[2])+r"\s+(?:did not|didn[’']t)\s+(?:buy|purchase)\b",draft,re.I) and len(re.findall(r'\b(?:he|she|him|her|his|hers)\b',draft,re.I))==1:
-                candidate=re.sub(r'\bbut\s+(?:he|she)\s+(?=bought\b|purchased\b)','but ',draft,count=1,flags=re.I)
+        named=re.match(r"\s*Tsy\s+(novidin|nentin)[’']i\s+([A-Z][^\W\d_]+)\b",source,re.I)
+        if named and re.search(r'\bfa\s+'+named[1]+r'y\b',source,re.I) and not re.search(r'\b(?:lahy|vavy|lehilahy|vehivavy|reny|ray|rahavavy|rahalahy)\b',source+' '+(context or ''),re.I):
+            if re.match(re.escape(named[2])+r"\s+(?:did not|didn[’']t)\s+(?:buy|purchase|take|carry|bring)\b",draft,re.I) and len(re.findall(r'\b(?:he|she|him|her|his|hers)\b',draft,re.I))==1:
+                candidate=re.sub(r'\bbut\s+(?:he|she)\s+(?=bought\b|purchased\b|took\b|carried\b|brought\b)','but ',draft,count=1,flags=re.I)
                 after=lexical_conflicts(source,candidate,language,receipt,context=context)
                 if candidate!=draft and len(after)<len(issues) and not any(h not in issues for h in after):return candidate
     if code=='mg' and not malagasy_metalinguistic(source):

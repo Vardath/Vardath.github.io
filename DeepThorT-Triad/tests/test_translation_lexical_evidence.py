@@ -1298,3 +1298,35 @@ class ParticipantAndQuantityEvidence(unittest.TestCase):
         source='If the store closes, we will return tomorrow.'
         self.assertTrue(lexical_conflicts(source,'Alang sa ubang mga dapit sa mao gihapon nga ngalan, tan-awa ang store.','Cebuano',r))
         self.assertFalse(lexical_conflicts(source,'Kung magsira ang tindahan, mobalik kami ugma.','Cebuano',r))
+
+class ClockAndContrastGeneralizationTests(unittest.TestCase):
+    def test_night_clock_source_context(self):
+        r={'source_language':'ceb'}
+        source='Mobalik kami sa alas dyes sa gabii.'
+        self.assertFalse(lexical_conflicts(source,'We will return at ten at night.','English',r))
+        self.assertTrue(lexical_conflicts(source,'We will return at ten in the morning.','English',r))
+        self.assertTrue(lexical_conflicts(source,'We will return at eleven at night.','English',r))
+
+    def test_malagasy_concrete_container_and_neutral_agent(self):
+        from deepthort_local.translation_lexical_evidence import source_licensed_gender_postedit
+        r={'source_language':'mg'}
+        source="Tsy nentin'i Lova ilay harona mena fa nentiny ilay manga."
+        raw="Lova did not carry the red basket, but he carried the blue one."
+        self.assertEqual(source_licensed_gender_postedit(source,raw,'English',r),
+                         'Lova did not carry the red basket, but carried the blue one.')
+        self.assertTrue(any('concrete harona' in h for h in lexical_conflicts(source,'Lova did not carry the red bag but carried the blue one.','English',r)))
+        self.assertFalse(lexical_conflicts(source,'Lova did not carry the red basket but carried the blue one.','English',r))
+        self.assertFalse(any('concrete harona' in h for h in lexical_conflicts('Nentina ilay harona plastika.','The plastic bag was taken.','English',r)))
+
+    def test_swahili_crossing_object_and_demonstrative(self):
+        r={'source_language':'sw'}
+        source='Tutavuka daraja hilo kesho.'
+        self.assertFalse(lexical_conflicts(source,'We will cross that bridge tomorrow.','English',r))
+        self.assertTrue(any('crossing a bridge' in h for h in lexical_conflicts(source,'We will cross that river tomorrow.','English',r)))
+        self.assertTrue(any('demonstrative' in h for h in lexical_conflicts(source,'We will cross the bridge tomorrow.','English',r)))
+
+    def test_cebuano_arrival_subject_not_second_person(self):
+        r={'source_language':'en'}
+        source='If the train does not arrive, we will wait.'
+        self.assertTrue(any('second-person' in h for h in lexical_conflicts(source,'Kung dili mo maabot ang tren, maghulat kami.','Cebuano',r)))
+        self.assertFalse(lexical_conflicts(source,'Kung dili moabot ang tren, maghulat kami.','Cebuano',r))
