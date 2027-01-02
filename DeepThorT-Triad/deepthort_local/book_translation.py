@@ -453,7 +453,7 @@ def _translate_inline_online_first(client,session,request,cancelled,stage,policy
     # Apply the same source-bound safeguards to the remote draft as to the
     # local specialists; internet-only remains a separate unmodified route.
     remote_issues=[]
-    if rs=='draft' and rt and declared_code in {'ceb','mg','sw'} and language.casefold()=='english':
+    if rs=='draft' and rt and ((declared_code in {'ceb','mg','sw'} and language.casefold()=='english') or (declared_code=='en' and language.casefold()=='cebuano')):
         from .translation_lexical_evidence import source_licensed_gender_postedit,lexical_conflicts
         receipt={'source_language':declared_code}
         raw=rt
@@ -492,8 +492,8 @@ def _translate_inline_online_first(client,session,request,cancelled,stage,policy
         # Do not imply the absence of a detected error proves correctness.
         return (lt+'\n\nProvisional local preference: the online draft contained an explicit source discrepancy. '
                 'Independent semantic confirmation is still required. '+rn+' '+ln+'\n\nOnline alternative: '+rt)
-    if (rs=='draft' and rt and declared_code in {'ceb','mg','sw'}
-            and language.casefold()=='english' and lt and observed):
+    if (rs=='draft' and rt and ((declared_code in {'ceb','mg','sw'} and language.casefold()=='english')
+            or (declared_code=='en' and language.casefold()=='cebuano')) and lt and observed):
         # No locally retained candidate can corroborate if every independent
         # source-matched receipt has an explicit unresolved discrepancy.
         relevant=[e for e in observed if e['source_sha256']==source_hash

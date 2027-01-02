@@ -903,10 +903,19 @@ def lexical_conflicts(source,target,language,receipt,*,context=None):
             # encode natural gender. Only flag explicit English gendered
             # personal pronouns where those markers actually occur and
             # the wider source supplies no separate gender description.
-            contradiction(r'\b(?:nomeny|nalainy|nividianany|novidiny|nentiny|hitany|nolazainy|nataony|nohaniny|novakiny|nosoratany|notsimbininy|izy)\b',
+            contradiction(r'\b(?:nomeny|nalainy|nividianany|novidiny|nentiny|navelany|hitany|nolazainy|nataony|nohaniny|novakiny|nosoratany|notsimbininy|izy)\b',
                           r'\b(?:he|she|him|her|his|hers)\b',
                           'third-person agent/pronoun has no source gender; preserve a neutral referent or repeat the name',
                           except_source=r'\b(?:lahy|vavy|lehilahy|vehivavy|reny|ray|rahavavy|rahalahy|zanakalahy|zanakavavy|zazalahy|zazavavy)\b')
+            # Avela (past navela, agent navelany) in an explicit
+            # locative contrast denotes leaving something behind, not
+            # merely setting it down. Other senses include permitting
+            # and forgiving; restrict to locative, non-metalinguistic use.
+            if (not malagasy_metalinguistic(source)
+                    and find(r"\btsy\s+nentin[’']i\s+[^.!?]+\bfa\s+navelany\s+(?:tao|tany|teo|tety)\b",source)
+                    and find(r"\bbut\s+(?:(?:he|she|they|[A-Z][^\W\d_]+)\s+)?(?:put|placed|set)\b",target)
+                    and not find(r"\b(?:left|leaving|leave|remained|stayed)\b",target)):
+                hits.append('Malagasy locative contrast with navelany denotes leaving behind, not merely putting or placing.')
             # Predicate-initial Malagasy actor-voice clause with an overt
             # i-marked personal name. The leading inflected predicate is
             # not a second name. An unchanged predicate in English is
@@ -993,6 +1002,12 @@ def lexical_conflicts(source,target,language,receipt,*,context=None):
                     if find(r'\b\w*vuka\s+'+noun+r'\s+'+dem+r'\b',source):
                         if not find(r'\b(?:that|the said|the aforementioned|the particular)\s+(?:[a-z]+\s+){0,2}(?:'+gloss+r')\b',target):
                             hits.append('Swahili explicit demonstrative identifies a specific crossing object; preserve that reference.')
+                for noun,dem,gloss,english in (
+                        ('daraja','hili','bridge|viaduct','this'),
+                        ('nyumba','ile','house|home|building','that'),
+                        ('nyumba','hii','house|home|building','this')):
+                    if find(r'\b'+noun+r'\s+'+dem+r'\b',source) and not find(r'\b'+english+r'\s+(?:[a-z]+\s+){0,2}(?:'+gloss+r')\b',target):
+                        hits.append('Swahili explicit demonstrative on '+noun+' requires '+english+' rather than an undifferentiated definite article.')
                 if find(r'\bkabla\s+ya\s+mchana\b',source) and not find(r'\b(?:before\s+(?:noon|midday|the afternoon)|prior to\s+(?:noon|midday)|by\s+(?:noon|midday))\b',target):
                     hits.append('Swahili kabla ya mchana specifies before noon/daytime, not before dawn.')
                 # University of Georgia Kiswahili grammar: distinct dayparts.
@@ -1297,6 +1312,8 @@ def lexical_conflicts(source,target,language,receipt,*,context=None):
                 hits.append('English tomorrow requires Cebuano ugma or a source-supported equivalent; verify relative day.')
             if find(r'^\s*if\b',source) and not find(r'\b(?:kung|kon|kun|basta)\b',target):
                 hits.append('English if requires a Cebuano conditional relation; an unrelated statement is not a translation.')
+            if find(r'\bneither\b[^.!?]+\bnor\b',source) and not find(r'\b(?:wala|walay|dili|dilang|dili(?:ng)?|way|wa)\b',target):
+                hits.append('English neither/nor negates both coordinated alternatives; Cebuano draft lacks an explicit negative marker.')
             # In an impersonal third-person arrival condition, an inserted
             # second-person actor reverses who arrives or reaches the vehicle.
             if find(r"^\s*if\s+(?:the|a|an)\s+[a-z]+\s+(?:does not|doesn['’]t)\s+arrive\b",source):
@@ -1507,7 +1524,7 @@ def source_licensed_gender_postedit(source,draft,language,receipt,*,context=None
         names=re.findall(r"(?<![\w’'])i\s+([A-Z][^\W\d_]+)\b",source)
         if len(names)!=1 or not re.match(re.escape(names[0])+r'\b',opening):return draft
         # Recipient marker an'i is a distinct object, not a new subject.
-        if not re.search(r'\b(?:nomeny|nalainy|nividianany|novidiny|nentiny|hitany|nolazainy|nataony|nohaniny|novakiny|nosoratany|notsimbininy|izy)\b',second,re.I):return draft
+        if not re.search(r'\b(?:nomeny|nalainy|nividianany|novidiny|nentiny|navelany|hitany|nolazainy|nataony|nohaniny|novakiny|nosoratany|notsimbininy|izy)\b',second,re.I):return draft
     else:
         # Simple single-agent continuation with a named subject and explicit
         # third-person concord; don't infer a referent from an ambiguous name.

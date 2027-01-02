@@ -152,6 +152,25 @@ class InternetFirst(unittest.TestCase):
         self.assertNotIn('Provisional local preference',result)
         self.assertNotIn('corroborated',result)
 
+    def test_forward_cebuano_preference_requires_source_screening(self):
+        from hashlib import sha256
+        source='Tomorrow the baker will return.'
+        remote=('draft','Ugma mobalik ang panadero.','remote')
+        local='Mobalik ang panadero karon.'
+        def verify(*a,**kw):
+            books._ONLINE_LOCAL_EVIDENCE.get().append(dict(source_sha256=sha256(source.encode()).hexdigest(),
+                source_language='en',target='Cebuano',pair='hymt3',draft=local,issues=('relative day',),
+                participant_disagreement=False,ambiguous_source=False))
+            return ('uncertain',local,'local')
+        with patch.object(online,'internet_only',return_value=remote),patch.object(books,'_translate_fragment_local',side_effect=verify):
+            result=books.translate_inline(None,'test',('Cebuano',source,'English'),lambda:False,online_policy=self.policy)
+        self.assertIn('provisional online preference',result)
+        self.assertNotIn('corroborated',result)
+        with patch.object(online,'internet_only',return_value=('draft',local,'remote')),patch.object(books,'_translate_fragment_local',side_effect=verify):
+            result=books.translate_inline(None,'test',('Cebuano',source,'English'),lambda:False,online_policy=self.policy)
+        self.assertNotIn('provisional online preference',result)
+        self.assertIn('relative day',result)
+
     def test_unresolved_online_alternative_stays_visible_with_screened_preference(self):
         from hashlib import sha256
         source='Nisotro rano izahay.'

@@ -1330,3 +1330,24 @@ class ClockAndContrastGeneralizationTests(unittest.TestCase):
         source='If the train does not arrive, we will wait.'
         self.assertTrue(any('second-person' in h for h in lexical_conflicts(source,'Kung dili mo maabot ang tren, maghulat kami.','Cebuano',r)))
         self.assertFalse(lexical_conflicts(source,'Kung dili moabot ang tren, maghulat kami.','Cebuano',r))
+
+    def test_malagasy_neutral_locative_leave_behind(self):
+        r={'source_language':'mg'}
+        source="Tsy nentin'i Hery tany am-pianarana ny boky fa navelany tao an-trano."
+        bad="The book was not taken to school by Hery, but she put it at home."
+        issues=lexical_conflicts(source,bad,'English',r)
+        self.assertTrue(any('agent/pronoun has no source gender' in h for h in issues))
+        self.assertTrue(any('leaving behind' in h for h in issues))
+        self.assertFalse(lexical_conflicts(source,'Hery did not take the book to school but left it at home.','English',r))
+
+    def test_cebuano_negative_coordination(self):
+        r={'source_language':'en'}
+        source='Neither the librarian nor the guard came.'
+        self.assertTrue(any('neither/nor' in h for h in lexical_conflicts(source,'Miabot ang librarian ug ang guwardiya.','Cebuano',r)))
+        self.assertFalse(lexical_conflicts(source,'Wala moabot ang librarian ug ang guwardiya.','Cebuano',r))
+
+    def test_swahili_demonstrative_on_non_crossing_object(self):
+        r={'source_language':'sw'}
+        source='Hawakuona nyumba ile.'
+        self.assertTrue(any('demonstrative' in h for h in lexical_conflicts(source,'They did not see the house.','English',r)))
+        self.assertFalse(lexical_conflicts(source,'They did not see that house.','English',r))

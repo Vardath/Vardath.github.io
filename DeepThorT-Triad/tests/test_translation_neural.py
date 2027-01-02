@@ -401,6 +401,24 @@ else:
         with patch.object(n, "_STAGE","model_load"):
             self.assertIn("model_load:MemoryError",n._error_marker(MemoryError("private path")))
 
+    def test_author_template_used_for_forward_cebuano(self):
+        class Tokens:
+            shape=(1,3)
+        class Output:
+            def __getitem__(self,key):return [1,2]
+        tokenizer=Mock()
+        tokenizer.apply_chat_template.return_value={'input_ids':Tokens()}
+        tokenizer.decode.return_value='Maayong buntag.'
+        model=Mock()
+        model.generate.return_value=Output()
+        self.assertEqual(n._infer_hymt(model,tokenizer,'en','ceb','Good morning.'),'Maayong buntag.')
+        prompt=tokenizer.apply_chat_template.call_args.args[0][0]['content']
+        self.assertEqual(prompt,'Translate the following text into Cebuano. Note that you should only output the translated result without any additional explanation:\n\nGood morning.')
+        n._infer_hymt(model,tokenizer,'en','ceb','Please wait.',review=('Check the imperative.',))
+        prompt=tokenizer.apply_chat_template.call_args.args[0][0]['content']
+        self.assertIn('Check the imperative.',prompt)
+        self.assertTrue(prompt.endswith('Please wait.'))
+
     def test_gemma_template(self):
         calls=[]
         def fake(**kw):

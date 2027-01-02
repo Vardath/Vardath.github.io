@@ -580,6 +580,12 @@ def _infer_hymt(model,tokenizer,src,dst,text,*,terms=(),dictionary=(),parallel=(
             name_note+=' Possible personal names in standard-Malagasy grammar: '+json.dumps(possible,ensure_ascii=False)+'. Check the actual source use; preserve any personal names and their roles.'
     reference_note=' Preserve source-unspecified gender; repeat an established personal name or use singular they where appropriate. Do not infer sex from a name.' if src in ('ceb','mg','sw') and dst=='en' else ''
     prompt=prefix+f'Translate the following {NAMES.get(src,src)} text into {NAMES.get(dst,dst)}. Preserve every fact, name, relationship, number, negation, and sentence meaning.{name_note}{reference_note} Return only the translation.\n{text}'
+    # The extensive instruction variant repeatedly produced unrelated
+    # text on English-to-Cebuano. Try the model author's documented
+    # default translation format for this specific direction, retaining
+    # any independently reviewed reference prefix and retry diagnostics.
+    if src=='en' and dst=='ceb':
+        prompt=prefix+f'Translate the following text into {NAMES.get(dst,dst)}. Note that you should only output the translated result without any additional explanation:\n\n{text}'
     messages=[{'role':'user','content':prompt}]
     inputs=tokenizer.apply_chat_template(messages,tokenize=True,add_generation_prompt=True,return_tensors='pt',return_dict=True)
     result=model.generate(**inputs,max_new_tokens=768,do_sample=False)

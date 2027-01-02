@@ -838,6 +838,10 @@
       {
         "pattern": "\\b\\w*vuka\\s+(?:daraja|madaraja)\\b",
         "cue": "Daraja/madaraja in physical crossing context denotes bridge(s), not rivers; preserve explicit demonstratives and count. Source: University of Dar es Salaam TUKI dictionary entry daraja."
+      },
+      {
+        "pattern": "\\b(?:nyumba\\s+(?:hii|ile)|daraja\\s+hili)\\b",
+        "cue": "Preserve proximal and distal demonstratives in English: hii/hili indicates this; ile indicates that for the indicated noun class. Verify noun and demonstrative together, not simply presence of a definite article."
       }
     ],
     "ka": [
@@ -996,6 +1000,10 @@
       {
         "pattern": "\\b(?:harona|nentiny)\\b",
         "cue": "Distinguish a concrete carrying basket (harona) from a generic bag; entina is context-sensitive carrying/taking/bringing and -ny is a neutral agent. Source: Malagasy Dictionary and Encyclopedia entries harona and entina, https://malagasyword.org/bins/teny2/harona and https://malagasyword.org/bins/teny2/entina."
+      },
+      {
+        "pattern": "\\b(?:navelany|avelany|havelany)\\b",
+        "cue": "The patient-voice form avela (past navela) has a leaving/abandoning, permission or forgiveness sense. Agent suffix -ny does not identify natural sex. In a movement contrast with a locative phrase, preserve leaving the object behind, not merely placing it. Source: Malagasy Dictionary and Encyclopedia, https://malagasyword.org/bins/teny1/avela."
       }
     ],
     "ceb": [
@@ -1266,7 +1274,8 @@
       "Check temporal meals carefully: pamahaw is breakfast, not lunch. Preserve repaired versus given, and left outside versus covered. Reject unrelated encyclopedic prose or source echoes rather than selecting an unsupported draft.",
       "Distinguish drying (pagpauga, aron mamala according to construction) from turning or twisting (tuyok). Preserve the result intended for drying objects; do not treat an unrelated round-trip action as equivalent.",
       "Use distinct vocabulary for sail, leaf and boat, and preserve repair versus cleaning. Verify ordinary object/action senses before translating a second sentence; reject unrelated place descriptions.",
-      "Keep explicit condition, its negation, and consequence independently. Ugma is tomorrow; do not replace an ordinary future-day clause with unrelated place-name boilerplate. A bad reverse translation is diagnostic, not an alternative acceptable answer."
+      "Keep explicit condition, its negation, and consequence independently. Ugma is tomorrow; do not replace an ordinary future-day clause with unrelated place-name boilerplate. A bad reverse translation is diagnostic, not an alternative acceptable answer.",
+      "When English coordinates two excluded subjects with neither/nor, retain negation for both and their actual action, not mere absence or unrelated material. Prefer source-attested Cebuano negative forms; if uncertain seek independent specialist or permitted online corroboration."
     ],
     "target.croatian": [
       "Preserve fruit varieties: šljive are plums, breskve peaches, maline raspberries, bademi almonds. Distinguish weigh (izvagati) from seek or want; review case and passive payer relationships.",
@@ -1416,7 +1425,8 @@
       "When Malagasy regional varieties remain unresolved, check possible source-marked participants, neutral pronouns and actions against tentative standard-Malagasy readings. Preserve names and roles; do not replace a person with a generic event or add natural sex. Use only tentative source-matched evidence for a specialist retry, not an asserted dialect or forced gloss.",
       "When the broad language identifier divides confidence across closely related Malagasy varieties but a separate classifier supports standard Malagasy, use a tentative specialist route only when the combined family evidence is strong; retain competing source-language hypotheses, never claim a dialect is confirmed.",
       "For a named actor in an affirmative clause followed by a negative contrast, preserve the actor and the separate positive and negative predicates. A name alone does not establish sex; use neutral pronouns or retain the named subject rather than inserting he or she. Check both specialist and online drafts without treating agreement as proof.",
-      "Keep each aligned clause’s verb and polarity, particularly repeated purchase verbs, and retain contrastive object attributes."
+      "Keep each aligned clause’s verb and polarity, particularly repeated purchase verbs, and retain contrastive object attributes.",
+      "Do not infer sex from third-person agent suffix -ny in patient voice. For avela in a movement contrast with explicit location, preserve the leaving-behind sense and the same object rather than guessing a placement action."
     ],
     "modern.ceb-english": [
       "Respect personal-name markers si and ni and neutral siya/niya; do not infer sex from names. Cardinal + ka explicitly counts objects. Ang usa may be one of a prior set, not a place name. Source: Wolff Cebuano dictionary and grammar.",
