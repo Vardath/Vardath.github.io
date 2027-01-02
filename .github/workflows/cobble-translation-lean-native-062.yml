@@ -1,4 +1,4 @@
-name: Cobble native lean online-first translation (five fresh source-only cases)
+name: Cobble native lean online-first translation (seven fresh source-only cases)
 on:
   workflow_dispatch:
   push:
@@ -13,8 +13,8 @@ concurrency:
 env:
   COBBLE_CI_FAST_MODEL_IO: '1'
   COBBLE_CI_MODEL_CACHE: '1'
-  COBBLE_BASELINE_SHA: 9bfa4df452fced8f13e2f479aaca077216879856
-  COBBLE_BASELINE_TREE: 1d6167d03b83113f53eddf23a0e1666915f79a8d
+  COBBLE_BASELINE_SHA: d97675f81790de856722f1c3decc620675f27a8a
+  COBBLE_BASELINE_TREE: b69ff5d51f6b95285c337c0afa756f3b256b4ef8
 jobs:
   native-fresh:
     runs-on: windows-2022
@@ -36,7 +36,7 @@ jobs:
       with:
         name: Cobble-original-test-only-exact-setup-handoff
         path: ${{ runner.temp }}/cobble-original-setup-files
-        run-id: '53211960333'
+        run-id: '53221904070'
         github-token: ${{ github.token }}
     - name: Verify exact setup, install and stage fresh acceptance
       run: |
@@ -44,7 +44,7 @@ jobs:
         $out=Join-Path $env:RUNNER_TEMP 'cobble-original-setup-files'
         $setup=Join-Path $out 'Cobble-Setup.exe'
         $build=Get-Content (Join-Path $out 'Build-receipt.json') -Raw | ConvertFrom-Json
-        if ($build.source_commit -ne $env:COBBLE_BASELINE_SHA -or $build.source_tree -ne $env:COBBLE_BASELINE_TREE -or $build.setup_sha256 -ne '0d4dd12d7ef1c4cf5b5595fca170ac9b297f917c5d6fa084d3f8d64eacef0775' -or $build.setup_sha256 -ne (Get-FileHash $setup -Algorithm SHA256).Hash.ToLowerInvariant()) {throw 'Exact setup identity mismatch'}
+        if ($build.source_commit -ne $env:COBBLE_BASELINE_SHA -or $build.source_tree -ne $env:COBBLE_BASELINE_TREE -or $build.setup_sha256 -ne '2b03d98c4b1489cd8392488d1d0dc34908cdc9e2d3d8c89f595e311735011a99' -or $build.setup_sha256 -ne (Get-FileHash $setup -Algorithm SHA256).Hash.ToLowerInvariant()) {throw 'Exact setup identity mismatch'}
         $target=Join-Path $env:RUNNER_TEMP 'cobble neural acceptance'
         if (Test-Path $target) {throw 'Expected empty runner'}
         New-Item -ItemType Directory -Path $target | Out-Null

@@ -9,12 +9,16 @@ ROOT=Path(__file__).resolve().parent
 sys.path.insert(0,str(ROOT))
 from ci_native_gemma_midi import hosted_paths
 CASES=(
- ('catalan-apertium','Catalan','English','apertium.org','La Neus va deixar les tres claus sota el prestatge, però no va tancar la porta.'),
- ('catalan-softcatala','Catalan','English','api.softcatala.org','Demà al vespre, portarem dues cadires al veí i tornarem abans de sopar.'),
- ('english-catalan','English','Catalan','api.softcatala.org','The baker lent two baskets to the neighbour, who returned them before sunrise.'),
- ('swahili-fallback','Swahili','English','api.softcatala.org','Juma aliweka kikombe ndani ya sanduku, lakini hakufunga kifuniko.'),
- ('malagasy-fallback','Malagasy','English','api.softcatala.org','Namaky boky roa i Soa omaly hariva, fa tsy nanoratra taratasy.'),
+ # Every case is new, public synthetic source only. No expected target text.
+ ('malagasy-declared','Malagasy','English','api.mymemory.translated.net','Nividy akondro telo teny an-tsena i Tiana omaly, fa tsy nividy vary.'),
+ ('swahili-declared','Swahili','English','api.mymemory.translated.net','Baada ya mvua, Neema alipeleka mabakuli mawili kwa jirani kabla ya jioni.'),
+ ('cebuano-declared','Cebuano','English','api.mymemory.translated.net','Gibutang ni Lando ang duha ka botelya sa ilalom sa bangko apan wala niya kuhaa ang baso.'),
+ ('afrikaans-declared','Afrikaans','English','api.mymemory.translated.net','Die tuinier het die blou emmer agter die skuur gelos, maar nie die graaf nie.'),
+ ('icelandic-declared','Icelandic','English','api.mymemory.translated.net','Á mánudaginn skilaði Einar tveimur bókum á bókasafnið áður en það lokaði.'),
+ ('catalan-auto',None,'English','api.softcatala.org','La bibliotecària va deixar una nota al costat de la finestra i no va encendre el llum.'),
+ ('malagasy-offline','Malagasy','English',None,'Nanasa vilia efatra i Hery talohan’ny sakafo hariva, fa tsy nanasa kaopy.'),
 )
+
 def execute(record,proof):
     from deepthort_local.triad_job import verify_root_cap
     from deepthort_local import book_translation as books,translation_online_verification as online
@@ -43,10 +47,10 @@ def execute(record,proof):
                 return wrapped
             try:
                 # Approved public test text; no live account or key.
-                online.save({'mode':'internet-first','host':host},approval=True)
-                request=books.inline_request(f'Translate from {src} to {tgt}: {source}')
+                online.save({'mode':'internet-first','host':host} if host else {'mode':'off','host':''},approval=True)
+                request=books.inline_request(f'Translate from {src} to {tgt}: {source}' if src else f'Translate to {tgt}: {source}')
                 client=LocalModelClient(Path(temp)/(case_id+'.sqlite3'),timeout=None,role='receptionist')
-                if request!=(tgt,source,src):raise ValueError('Source chat route mismatch')
+                if request!=((tgt,source,src) if src else (tgt,source)):raise ValueError('Source chat route mismatch')
                 with patch('deepthort_local.client.local_opener',return_value=SimpleNamespace(open=transport)),patch.object(online,'internet_only',side_effect=observe(online.internet_only,row['remote'])),patch.object(books,'_translate_fragment_local',side_effect=observe(books._translate_fragment_local,row['local'])),patch.object(specialist,'invoke',side_effect=observe(specialist.invoke,row['specialists'])),patch.object(neural,'invoke',side_effect=observe(neural.invoke,row['specialists'])),patch.object(broad,'invoke',side_effect=observe(broad.invoke,row['specialists'])):
                     row['result']=books.translate_inline(client,case_id,request,lambda:False)
                 row['status']='awaiting_independent_semantic_review'
