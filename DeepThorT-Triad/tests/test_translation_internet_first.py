@@ -134,6 +134,24 @@ class InternetFirst(unittest.TestCase):
             result=books.translate_inline(None,'test',request,lambda:False,online_policy=self.policy)
         self.assertIn('No automatic winner',result)
 
+    def test_repaired_online_draft_is_not_penalized_for_removed_conflict(self):
+        from hashlib import sha256
+        source="Tsy novidin'i Soa ilay akanjo mena fa novidiny ilay manga."
+        remote=('draft','Soa did not buy the red dress, but she bought the blue one.','remote')
+        local='The red dress was not bought by Soa but was bought by the blue one.'
+        def verify(*a,**kw):
+            books._ONLINE_LOCAL_EVIDENCE.get().append(dict(source_sha256=sha256(source.encode()).hexdigest(),
+                source_language='mg',target='English',pair='hymt3',draft=local,issues=('reversed actor',),
+                participant_disagreement=False,ambiguous_source=False))
+            return ('uncertain',local,'local')
+        with patch.object(online,'internet_only',return_value=remote),patch.object(books,'_translate_fragment_local',side_effect=verify):
+            result=books.translate_inline(None,'test',('English',source,'Malagasy'),lambda:False,online_policy=self.policy)
+        self.assertIn('provisional online preference',result)
+        self.assertIn('Soa did not buy the red dress, but bought the blue one.',result)
+        self.assertIn('Local alternative:',result)
+        self.assertNotIn('Provisional local preference',result)
+        self.assertNotIn('corroborated',result)
+
     def test_unresolved_online_alternative_stays_visible_with_screened_preference(self):
         from hashlib import sha256
         source='Nisotro rano izahay.'

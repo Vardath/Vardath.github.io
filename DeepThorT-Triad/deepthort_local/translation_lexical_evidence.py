@@ -590,6 +590,15 @@ def lexical_conflicts(source,target,language,receipt,*,context=None):
                         hits.append('Cebuano introductory negative conditional requires a conditional relation, not an unconditional prediction.')
                     if not find(r"\b(?:not|never|unless|without|cannot|fail(?:s|ed)? to|no)\b|n['’]t\b",opening):
                         hits.append('Cebuano dili negates the initial conditional clause; preserve its polarity independently of the consequence.')
+            # The genitive/agent first-person inclusive nato is not a
+            # second-person command or first-person object. Narrowly check
+            # the stated agent of a post-conditional patient-voice verb.
+            if not find(r'["“”«”`]|\b(?:pulong|kahulogan|hubad)\b',source):
+                agent=find(r'^\s*(?:kon|kung)\b[^,;.!?]+,\s*[^\W\d_]+(?:on|an|hon|han)\s+nato\s+ang\b',source)
+                if agent:
+                    parts=re.split(r'[,;]',target,maxsplit=1)
+                    if len(parts)==2 and not find(r"\b(?:we|let us|let['’]s)\b",parts[1]):
+                        hits.append('Cebuano nato is first-person inclusive agent here; preserve we/let us, not a command to you or an object us.')
             # Bunye & Yap (1971), lesson 17: Spanish-derived hour
             # expressions are ordinary clock readings, not quantities.
             # Only parse complete whole-hour or half-hour forms.
@@ -822,6 +831,13 @@ def lexical_conflicts(source,target,language,receipt,*,context=None):
                                 hits.append('Malagasy vidy purchase verb must retain buying in the corresponding contrastive clause.')
                             if find(r'\btsy\b',a) and not find(r"\b(?:not|never|no)\b|n['’]t\b",b):
                                 hits.append('Malagasy tsy negates the purchase in its own clause.')
+                    # A named agent followed by pronominal patient voice
+                    # and a demonstrative-colour noun phrase keeps the
+                    # colour as the purchased patient, not a new buyer.
+                    if (find(r"\bnovidin[’']i\s+[^\W\d_]+",sc[0]) and
+                            find(r'\bnovidiny\s+(?:ilay|ny)\s+(?:fotsy|mainty|mena|manga|mavo)\b',sc[1])):
+                        if find(r'\b(?:bought|purchased)\s+by\s+(?:the\s+)?(?:white|black|red|blue|yellow)\b',tc[1]) or find(r'\b(?:the\s+)?(?:white|black|red|blue|yellow)\s+one\s+(?:did|bought|purchased)\b',tc[1]):
+                            hits.append('Malagasy pronominal purchase agent and demonstrative colour patient are reversed; the alternative object must not become the buyer.')
                     # Only in a garment-colour contrast with an overt
                     # preceding colour, manga denotes blue rather than fruit.
                     if find(r'\bakanjo\s+mena\b',sc[0]) and find(r'\b(?:ilay|ny)\s+manga\b',sc[1]) and not find(r'\b(?:voankazo|mavokely|mangahazo)\b',source):
@@ -950,6 +966,11 @@ def lexical_conflicts(source,target,language,receipt,*,context=None):
                 # the explicit object; do not demand a river for bare vuka.
                 if find(r'\b\w*vuka\s+(?:mto|mito)\b',source) and not find(r'\b(?:river|rivers|stream|streams|watercourse|watercourses)\b',target):
                     hits.append('Swahili crossing with explicit mto/mito requires the river or watercourse object.')
+                # Explicit plural noun + numeral class concord carries
+                # object cardinality, not repetitions of crossing.
+                if find(r'\b\w*vuka\s+mito\s+miwili\b',source):
+                    if not find(r'\b(?:two|2)\s+(?:[a-z]+\s+){0,2}(?:rivers|streams|watercourses)\b',target):
+                        hits.append('Swahili mito miwili counts two rivers/streams, not two crossings of one river.')
                 if find(r'\bkabla\s+ya\s+mchana\b',source) and not find(r'\b(?:before\s+(?:noon|midday|the afternoon)|prior to\s+(?:noon|midday)|by\s+(?:noon|midday))\b',target):
                     hits.append('Swahili kabla ya mchana specifies before noon/daytime, not before dawn.')
                 # University of Georgia Kiswahili grammar: distinct dayparts.
@@ -1248,6 +1269,14 @@ def lexical_conflicts(source,target,language,receipt,*,context=None):
                       'breakfast is the morning meal, not lunch',except_source=r'\b(?:lunch|midday meal)\b')
         contradiction(r'\bbananas?\b',r'\b(?:chungwa|machungwa)\b',
                       'ndizi denotes banana(s), not orange fruit',except_source=r'\boranges?\b')
+    if code=='en' and lang=='cebuano':
+        if not find(r'[“”«»"`]|\b(?:word|translation|quote)\b',source):
+            if find(r'\btomorrow\b',source) and not find(r'\bugma\b',target):
+                hits.append('English tomorrow requires Cebuano ugma or a source-supported equivalent; verify relative day.')
+            if find(r'^\s*if\b',source) and not find(r'\b(?:kung|kon|kun|basta)\b',target):
+                hits.append('English if requires a Cebuano conditional relation; an unrelated statement is not a translation.')
+            if find(r'\balang sa ubang mga dapit sa mao gihapon nga ngalan\b',target) and not find(r'\b(?:other places|same name)\b',source):
+                hits.append('Unrelated encyclopedia disambiguation boilerplate is not source content.')
     if code=='en' and lang=='indonesian':
         # A generic technician is not necessarily a plumber. Permit an
         # explicit plumbing qualifier and genuine extra technician context.

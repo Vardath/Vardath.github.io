@@ -1272,3 +1272,29 @@ class TentativeMalagasyParticipantTests(unittest.TestCase):
             self.assertIn('remains in the draft',hits[0])
         with patch('deepthort_local.translation_reference_malagasy.indexed_lexical_context',return_value=()):
             self.assertFalse(lexical_conflicts(self.source,bad,'English',self.receipt))
+
+class ParticipantAndQuantityEvidence(unittest.TestCase):
+    def test_inclusive_consequence(self):
+        source='Kung dili moabot ang doktor, tawagan nato ang ospital.'
+        r={'source_language':'ceb'}
+        self.assertTrue(any('inclusive agent' in h for h in lexical_conflicts(source,'If the doctor does not arrive, call the hospital.','English',r)))
+        self.assertFalse(lexical_conflicts(source,'If the doctor does not arrive, we will call the hospital.','English',r))
+        self.assertFalse(any('inclusive agent' in h for h in lexical_conflicts('Kung dili moabot ang doktor, tawagan niya ang ospital.','If the doctor does not arrive, they will call the hospital.','English',r)))
+
+    def test_quantity_attaches_to_object(self):
+        r={'source_language':'sw'}
+        source='Tutavuka mito miwili kesho.'
+        self.assertTrue(any('counts two' in h for h in lexical_conflicts(source,'We will cross the river twice tomorrow.','English',r)))
+        self.assertFalse(lexical_conflicts(source,'We will cross two rivers tomorrow.','English',r))
+
+    def test_passive_agent_and_patient(self):
+        source="Tsy novidin'i Soa ilay akanjo mena fa novidiny ilay manga."
+        r={'source_language':'mg'}
+        self.assertTrue(any('reversed' in h for h in lexical_conflicts(source,'The red dress was not bought by Soa but was bought by the blue one.','English',r)))
+        self.assertFalse(lexical_conflicts(source,'Soa did not buy the red dress but bought the blue one.','English',r))
+
+    def test_target_conditional_relative_day(self):
+        r={'source_language':'en'}
+        source='If the store closes, we will return tomorrow.'
+        self.assertTrue(lexical_conflicts(source,'Alang sa ubang mga dapit sa mao gihapon nga ngalan, tan-awa ang store.','Cebuano',r))
+        self.assertFalse(lexical_conflicts(source,'Kung magsira ang tindahan, mobalik kami ugma.','Cebuano',r))

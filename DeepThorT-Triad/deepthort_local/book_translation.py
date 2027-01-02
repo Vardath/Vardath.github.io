@@ -452,19 +452,18 @@ def _translate_inline_online_first(client,session,request,cancelled,stage,policy
     declared_code=CODES.get(explicit)
     # Apply the same source-bound safeguards to the remote draft as to the
     # local specialists; internet-only remains a separate unmodified route.
-    raw_remote_issues=[]
+    remote_issues=[]
     if rs=='draft' and rt and declared_code in {'ceb','mg','sw'} and language.casefold()=='english':
         from .translation_lexical_evidence import source_licensed_gender_postedit,lexical_conflicts
         receipt={'source_language':declared_code}
         raw=rt
-        raw_remote_issues=lexical_conflicts(source,raw,language,receipt)
         rt=source_licensed_gender_postedit(source,raw,language,receipt)
         if rt!=raw:
             rn+=' Source-licensed neutral pronoun edit; original SHA-256 '+sha256(raw.encode('utf8')).hexdigest()+'.'
-        issues=lexical_conflicts(source,rt,language,receipt)
-        if issues:
+        remote_issues=lexical_conflicts(source,rt,language,receipt)
+        if remote_issues:
             rs='uncertain'
-            rn+=' Source discrepancies: '+'; '.join(issues)
+            rn+=' Source discrepancies: '+'; '.join(remote_issues)
     if declared_code and CODES.get(language)!=declared_code:
         for which,text in (('remote',rt),('local',lt)):
             if not text:continue
@@ -487,12 +486,21 @@ def _translate_inline_online_first(client,session,request,cancelled,stage,policy
     if rs=='draft' and matching:
         return (rt+'\n\nOnline draft corroborated by an independent source-only specialist candidate ('+
                 matching[0]['pair']+'); another local candidate may disagree. Machine translation; not independently human-verified. '+rn+' '+ln)
-    if lt and ls=='draft' and raw_remote_issues and any(e['draft']==lt for e in eligible):
-        # Explicit source violation is negative evidence against the raw
-        # provider output. Prefer the locally screened draft for inspection.
+    if lt and ls=='draft' and remote_issues and any(e['draft']==lt for e in eligible):
+        # Only a remaining source violation is negative evidence against
+        # the provider output; a source-licensed repair may resolve it. Prefer the locally screened draft for inspection.
         # Do not imply the absence of a detected error proves correctness.
         return (lt+'\n\nProvisional local preference: the online draft contained an explicit source discrepancy. '
-                'Independent semantic confirmation is still required. '+rn+' '+ln)
+                'Independent semantic confirmation is still required. '+rn+' '+ln+'\n\nOnline alternative: '+rt)
+    if (rs=='draft' and rt and declared_code in {'ceb','mg','sw'}
+            and language.casefold()=='english' and lt and observed):
+        # No locally retained candidate can corroborate if every independent
+        # source-matched receipt has an explicit unresolved discrepancy.
+        relevant=[e for e in observed if e['source_sha256']==source_hash
+                  and e['source_language']==declared_code and e['target']==language]
+        if relevant and all(e['issues'] for e in relevant) and not remote_issues:
+            return ('Translation uncertain: provisional online preference; local drafts contain source discrepancies.\n'
+                    +rt+'\n\nLocal alternative: '+lt+'\n\n'+rn+' '+ln)
     if (rs=='draft' and lt and ls=='draft' and language.casefold()=='english'
             and declared_code in {'sw','mg','ceb','is'}
             and any(e['pair']=='multilingual' and e['draft']==lt for e in eligible)):
