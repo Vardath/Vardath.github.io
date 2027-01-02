@@ -1,7 +1,7 @@
 {
-  "baseline_commit": "81e638fdebd0646433499ab2f3f8352e17c16602",
-  "baseline_setup_run_id": 53277542237,
-  "baseline_tree": "37deeca9ac45f5281fb06dd80852e5cf58748bd9",
+  "baseline_commit": "e6fb836c644bfb080a023c33b414217c9be467ed",
+  "baseline_setup_run_id": 53299920488,
+  "baseline_tree": "0d8a99d1f350663665cd2baa80f31987fa9ee103",
   "files": {
     "ci_acoustic_bank_evidence_varied.py": {
       "reviewed_source_sha256": "e1d5df785a1faa388ca780518d0abb5f670827a9754a33873ff2f06a9f0d9aad",
@@ -64,9 +64,9 @@
       "source": "ci_native_assistant_gallery_variant_candidate.py"
     },
     "ci_native_attachment_vision_varied.py": {
-      "reviewed_source_sha256": "0c08d95406ecede67dad659712d55d7906e85a0a2c72a5e9ac8deb71abe55569",
-      "sha256": "0c08d95406ecede67dad659712d55d7906e85a0a2c72a5e9ac8deb71abe55569",
-      "source": "attachment-variant/ci_native_attachment_vision_varied.py"
+      "reviewed_source_sha256": "2077551c19d042e60e52bba44f5b3c407374356eecff3640e295f71d5216794f",
+      "sha256": "2077551c19d042e60e52bba44f5b3c407374356eecff3640e295f71d5216794f",
+      "source": "ci_native_attachment_vision.py repaired comparison mode; varied subjects unchanged"
     },
     "ci_native_audio_tools_varied.py": {
       "reviewed_source_sha256": "494258333d10645920e8d18a20938c002cec930dd13622116f0e5df35e31f987",

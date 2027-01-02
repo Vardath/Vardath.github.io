@@ -170,7 +170,7 @@ def exercise(record,build,proof,*,planner_review=False):
         paths=fixture(Path(d).resolve(strict=True));hashes=[sha(path) for path in paths];calls=[];logs=[]
         def run_caption(batch):
             calls.append(batch)
-            p=subprocess.run([node,str(ROOT/'vision_caption.mjs'),*batch],cwd=ROOT,stdout=subprocess.PIPE,stderr=subprocess.PIPE,
+            p=subprocess.run([node,str(ROOT/'vision_caption.mjs'),'--compare-observations',*batch],cwd=ROOT,stdout=subprocess.PIPE,stderr=subprocess.PIPE,
                 encoding='utf8',errors='replace',timeout=240,check=False)
             print('Synthetic caption output:',p.stdout[-12000:],flush=True)
             if p.stderr:print('Vision diagnostics:',p.stderr[-12000:],flush=True)
