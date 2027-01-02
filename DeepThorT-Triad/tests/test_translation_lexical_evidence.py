@@ -16,6 +16,23 @@ class LexicalEvidenceTests(unittest.TestCase):
         self.assertTrue(lexical_conflicts('Dyrnar voru lokaðar.','The doors were locked.','English',ice))
         self.assertFalse(lexical_conflicts('Dyrnar voru lokaðar.','The doors were closed.','English',ice))
 
+    def test_meal_name_does_not_require_redundant_daypart(self):
+        sw={'source_language':'sw'}
+        for src,good,bad in (
+            ('Tutakula chakula cha jioni.', 'We will eat dinner.', 'We will eat food.'),
+            ('Tulipika chakula cha asubuhi.', 'We cooked breakfast.', 'We cooked food.'),
+            ('Jioni tutapika chakula cha asubuhi.', 'In the evening we will cook breakfast.', 'We will cook breakfast.'),
+        ):
+            self.assertFalse(lexical_conflicts(src,good,'English',sw))
+            self.assertTrue(lexical_conflicts(src,bad,'English',sw))
+        self.assertTrue(lexical_conflicts('Mgeni alifika jana.', 'The woman arrived yesterday.', 'English',sw))
+        self.assertFalse(lexical_conflicts('Mgeni alifika jana.', 'The visitor arrived yesterday.', 'English',sw))
+        self.assertTrue(lexical_conflicts('Mgeni alifika jana, lakini hakuingia.', 'The visitor arrived yesterday, but she did not enter.', 'English',sw))
+        self.assertFalse(lexical_conflicts('Mgeni alifika jana, lakini hakuingia.', 'The visitor arrived yesterday, but did not enter.', 'English',sw))
+        mg={'source_language':'mg'}
+        self.assertTrue(lexical_conflicts('Handeha izahay rahampitso maraina.', 'We will go tomorrow.', 'English',mg))
+        self.assertFalse(lexical_conflicts('Handeha izahay rahampitso maraina.', 'We will go tomorrow morning.', 'English',mg))
+
     def test_afrikaans_unloading_direction_without_rewriting(self):
         af={'source_language':'af'}
         for source,wrong,right in [

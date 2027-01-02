@@ -76,6 +76,19 @@ class SpecialistOnlyReview(unittest.TestCase):
             result=b._specialist_only_review(Mock(),'s','English',source,p,lambda:False)
         self.assertEqual(result[:2],('uncertain',p['draft']))
 
+    def test_measured_preference_is_provisional_and_respects_conflicts(self):
+        source='Nisotro rano izahay.'
+        p=dict(pair='hymt3',model_sha256='a'*64,source_sha256=hashlib.sha256(source.encode()).hexdigest(),
+               source_language='mg',declared_source='mg',draft='We had water.',roundtrip='Nisotro rano.')
+        q=dict(p,pair='multilingual',model_sha256='b'*64,draft='We drank water.',roundtrip='Nisotro rano izahay rehetra.')
+        def run(flagged):
+            with patch.object(b,'_neural_receipt',return_value=None),patch.object(b,'_multilingual_receipt',return_value=q),patch('deepthort_local.translation_lexical_evidence.lexical_conflicts',side_effect=lambda source,draft,*a,**k:['source conflict'] if flagged==draft else []),patch('deepthort_local.translation_calendar_evidence.conflict',return_value=False):
+                return b._specialist_only_review(Mock(),'s','English',source,p,lambda:False,declared_source='mg')
+        result=run(None)
+        self.assertEqual(result[:2],('uncertain',q['draft']))
+        self.assertIn('Provisional specialist preference',result[2])
+        self.assertEqual(run(q['draft'])[:2],('draft',p['draft']))
+
     def test_roundtrip_contradiction_uses_intact_other_translator(self):
         p=self.receipt('hymt3','a','Veuillez laisser six tasses près de la fenêtre.',
                        'Please leave six cups beside the window.')

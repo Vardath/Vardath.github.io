@@ -788,6 +788,12 @@ def lexical_conflicts(source,target,language,receipt,*,context=None):
                     hits.append('Malagasy lena denotes wetness; preserve wet/damp rather than temperature or age.')
             if find(r'\bomaly\b',source) and not find(r'\b(?:yesterday|(?:the )?(?:previous|preceding) day|day before)\b',target):
                 hits.append('Malagasy omaly denotes yesterday; retain the relative day.')
+            # Relative morning is a distinct component of time. A
+            # translation retaining only the date loses source information.
+            if (not malagasy_metalinguistic(source)
+                    and find(r'\b(?:omaly|anio|rahampitso)\s+maraina\b',source)
+                    and not find(r'\b(?:morning|a\.?m\.?)\b',target)):
+                hits.append('Malagasy maraina after a relative day specifies morning; preserve both date and daypart.')
             # Malagasy Dictionary and Encyclopedia entries zanaka, tavoahangy;
             # A Concise Grammar of the Malagasy Language: possessive -ny
             # is not a gender marker. Preserve an explicitly marked name.
@@ -884,12 +890,28 @@ def lexical_conflicts(source,target,language,receipt,*,context=None):
                 src_dayparts=re.split(r'[.!?]+\s*',source.strip().rstrip('.!?'))
                 dst_dayparts=re.split(r'[.!?]+\s*',target.strip().rstrip('.!?'))
                 units=list(zip(src_dayparts,dst_dayparts)) if len(src_dayparts)==len(dst_dayparts) else [(source,target)]
-                for phrase,equivalent in (
-                    ('jioni',r'\b(?:evening|dusk|sunset|tonight|last night)\b'),
-                    ('asubuhi',r'\bmorning\b|\b\d{1,2}(?::\d{2})?\s*a\.?m\b'),
+                for phrase,equivalent,meal in (
+                    ('jioni',r'\b(?:evening|dusk|sunset|tonight|last night)\b',r'\b(?:dinner|supper)\b'),
+                    ('asubuhi',r'\bmorning\b|\b\d{1,2}(?::\d{2})?\s*a\.?m\b',r'\bbreakfast\b'),
                 ):
-                    if any(find(r'\b'+phrase+r'\b',a) and not find(equivalent,b) for a,b in units):
-                        hits.append(f'Swahili {phrase} specifies a daypart; its meaning must be retained.')
+                    # A conventional meal name can incorporate the time of
+                    # day, but cannot cover a separate standalone daypart.
+                    for a,b in units:
+                        compound=r'\bchakula\s+cha\s+'+phrase+r'\b'
+                        remaining=re.sub(compound,'',a,flags=re.I)
+                        if (find(r'\b'+phrase+r'\b',a) and not find(equivalent,b)
+                                and (find(r'\b'+phrase+r'\b',remaining) or not find(meal,b))):
+                            hits.append(f'Swahili {phrase} specifies a daypart; its meaning must be retained.')
+                            break
+                # A common animate role does not encode sex. In an ordinary
+                # initial finite clause, reject a gendered replacement or
+                # an unsupported gendered pronoun; do not infer from a name.
+                if (find(r'^\s*mgeni\s+a(?:li|na|ta|me|ka)\w+\b',source)
+                        and not find(_SW_GENDER_EXPLICIT,surrounding)):
+                    if find(r'^\s*(?:the|a|an)\s+(?:man|woman|boy|girl)\b',target):
+                        hits.append('Swahili mgeni is a guest, visitor or stranger; do not replace the role with a gendered person.')
+                    if find(r'\b(?:he|she|him|her|his|hers)\b',target):
+                        hits.append('Swahili mgeni and animate concord do not establish natural sex; retain neutral reference.')
                 if find(r'\basubuhi\s+iliyofuata\b',source) and not find(r'\b(?:next|following)\s+morning\b|\bmorning\s+after\b',target):
                     hits.append('Swahili asubuhi iliyofuata is the following morning; retain the temporal relationship.')
                 # TUKI -peleka (send/take), -leta (bring), -funga

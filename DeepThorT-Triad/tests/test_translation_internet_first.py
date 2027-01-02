@@ -134,6 +134,24 @@ class InternetFirst(unittest.TestCase):
             result=books.translate_inline(None,'test',request,lambda:False,online_policy=self.policy)
         self.assertIn('No automatic winner',result)
 
+    def test_unresolved_online_alternative_stays_visible_with_screened_preference(self):
+        from hashlib import sha256
+        source='Nisotro rano izahay.'
+        request=('English',source,'Malagasy')
+        remote=('draft','We had water.','online')
+        local='We drank water.'
+        def verify(*a,**kw):
+            books._ONLINE_LOCAL_EVIDENCE.get().append(dict(source_sha256=sha256(source.encode()).hexdigest(),
+                source_language='mg',target='English',pair='multilingual',draft=local,issues=(),
+                participant_disagreement=False,ambiguous_source=False))
+            return ('draft',local,'local')
+        with patch.object(online,'internet_only',return_value=remote),patch.object(books,'_translate_fragment_local',side_effect=verify):
+            result=books.translate_inline(None,'test',request,lambda:False,online_policy=self.policy)
+        self.assertIn('Translation uncertain: provisional local preference',result)
+        self.assertIn(local,result)
+        self.assertIn('Online alternative: '+remote[1],result)
+        self.assertNotIn('corroborated',result)
+
     def test_utf8_byte_limit_keeps_multibyte_paragraph_local(self):
         source='今日も雨が降っています。' * 24
         self.assertLess(len(source),500)

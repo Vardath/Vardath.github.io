@@ -493,6 +493,14 @@ def _translate_inline_online_first(client,session,request,cancelled,stage,policy
         # Do not imply the absence of a detected error proves correctness.
         return (lt+'\n\nProvisional local preference: the online draft contained an explicit source discrepancy. '
                 'Independent semantic confirmation is still required. '+rn+' '+ln)
+    if (rs=='draft' and lt and ls=='draft' and language.casefold()=='english'
+            and declared_code in {'sw','mg','ceb','is'}
+            and any(e['pair']=='multilingual' and e['draft']==lt for e in eligible)):
+        # Independently screened specialist is the provisional display
+        # preference when other native candidates were rejected. Preserve
+        # the online alternative; do not claim the phrasing is equivalent.
+        return ('Translation uncertain: provisional local preference pending semantic confirmation.\n'
+                +lt+'\n\nOnline alternative: '+rt+'\n\n'+rn+' '+ln)
     if not rt and lt:
         return (('Translation incomplete or uncertain:\n' if ls!='draft' else '')+lt+
                 '\n\nLocal fallback (online translation unavailable or unsupported). Machine translation; not independently human-verified. '+ln+' '+rn)
@@ -1788,6 +1796,16 @@ def _specialist_only_review(client,session,language,source,primary,cancelled,*,s
             chosen,score,second=preferred
             return 'uncertain',chosen[1],prefix+(
                 f'Disputed intact draft with substantially greater source-word recovery in its independent reverse diagnostic ({score:.0%} versus {second:.0%}); provisional preference only, not a verified translation. ')+all_notes
+        # Held-out native evidence on this lean configuration supports
+        # multilingual as a provisional display preference on these pairs.
+        # This is never an agreement, and never overrides a source conflict.
+        if (language.casefold()=='english' and declared_source in {'sw','mg','ceb','is'}
+                and not participant_disagreement):
+            ranked=[e for e in clean if e[0].get('pair')=='multilingual'
+                    and e[0].get('source_language')==declared_source
+                    and len(e[0].get('source_language_candidates') or [])<=1]
+            if len(ranked)==1:
+                return 'uncertain',ranked[0][1],prefix+'Provisional specialist preference based on recent independent native evidence; disagreement remains unresolved. '+all_notes
         return 'uncertain',clean[0][1],prefix+'Different specialist outputs could not be reconciled using local source evidence; first intact candidate retained. '+all_notes
     if flagged:
         # Keep the least contradicted raw specialist output for inspection,

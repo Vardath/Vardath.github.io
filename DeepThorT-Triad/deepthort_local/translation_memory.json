@@ -818,6 +818,14 @@
       {
         "pattern": "\\ba(?:li|na|ta|me|ka)[^\\W\\d_]{3,}\\b",
         "cue": "The animate third-person a- subject concord, including a-li- past predicates, does not by itself specify natural sex. Do not assume he/she; preserve neutral subject reference unless source/context establishes it. Do not leave finite source verbs untranslated or introduce stray punctuation/quotes to avoid checking the sentence."
+      },
+      {
+        "pattern": "\\bchakula\\s+cha\\s+(?:jioni|asubuhi)\\b",
+        "cue": "Swahili meal names can incorporate the daypart: chakula cha jioni is dinner or supper, chakula cha asubuhi breakfast. Preserve separate standalone time expressions independently."
+      },
+      {
+        "pattern": "\\bmgeni\\b",
+        "cue": "Mgeni denotes a guest, visitor, stranger or foreigner according to context; it does not specify natural sex. Preserve the role and neutral references rather than replacing it with man or woman."
       }
     ],
     "ka": [
@@ -960,6 +968,10 @@
       {
         "pattern": "\\b(?:mi|ni|hi)[^\\W\\d_]{3,}\\b",
         "cue": "Malagasy actor-voice morphology can carry present, past or future time. Verify a possible mi-/ni-/hi- root against an attested verb sense; preserve the actor rather than turning an active purchase, giving or movement into an unrelated passive/recipient. Use exact indexed noun senses and preserve the identity of counted objects; consider competing senses in context. Do not infer gender from a name."
+      },
+      {
+        "pattern": "\\b(?:omaly|anio|rahampitso)\\s+maraina\\b",
+        "cue": "Malagasy relative day followed by maraina specifies morning as well as the day. Preserve both; retaining only yesterday or tomorrow loses temporal detail."
       }
     ],
     "ceb": [
