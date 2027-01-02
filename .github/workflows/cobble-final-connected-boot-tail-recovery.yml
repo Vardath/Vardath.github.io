@@ -1,0 +1,1107 @@
+name: Cobble final targeted harness recovery (connected-boot-tail)
+'on':
+  workflow_dispatch: null
+  push:
+    branches:
+    - cobble-fresh-windows
+    paths:
+    - .github/workflows/cobble-final-connected-boot-tail-recovery.yml
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: cobble-final-connected-boot-tail-recovery-${{ github.ref }}
+  cancel-in-progress: false
+env:
+  COBBLE_CI_FAST_MODEL_IO: '1'
+  COBBLE_CI_MODEL_CACHE: '1'
+  COBBLE_BASELINE_SHA: 81e638fdebd0646433499ab2f3f8352e17c16602
+  COBBLE_BASELINE_TREE: 37deeca9ac45f5281fb06dd80852e5cf58748bd9
+  COBBLE_FINAL_GPT_MODE: simulated-connected
+  COBBLE_EXPECTED_SETUP_SHA256: caab90c4a37a0e62670259113ee2cff16955876e814e48ac77a7b54d39176239
+jobs:
+  clean-setup-and-boot:
+    runs-on: windows-2022
+    timeout-minutes: 350
+    defaults:
+      run:
+        shell: pwsh
+        working-directory: DeepThorT-Triad
+    steps:
+    - uses: actions/checkout@v4
+      with:
+        ref: ${{ env.COBBLE_BASELINE_SHA }}
+      env:
+        GIT_CONFIG_COUNT: '1'
+        GIT_CONFIG_KEY_0: core.autocrlf
+        GIT_CONFIG_VALUE_0: 'false'
+    - uses: actions/checkout@v4
+      with:
+        ref: ${{ github.sha }}
+        path: acceptance-harness
+        sparse-checkout: .github/ci
+        sparse-checkout-cone-mode: true
+        persist-credentials: false
+      env:
+        GIT_CONFIG_COUNT: '1'
+        GIT_CONFIG_KEY_0: core.autocrlf
+        GIT_CONFIG_VALUE_0: 'false'
+    - uses: actions/download-artifact@v4
+      with:
+        name: Cobble-original-test-only-exact-setup-handoff
+        path: ${{ runner.temp }}/cobble-original-setup-files
+        run-id: '53277542237'
+        github-token: ${{ github.token }}
+    - name: Install the same hashed setup in a new empty Windows runner
+      run: |
+        $env:COBBLE_ACCEPTANCE_WORKFLOW_SHA = (git -C ../acceptance-harness rev-parse HEAD)
+        $env:GITHUB_SHA = $env:COBBLE_BASELINE_SHA
+        $ErrorActionPreference = 'Stop'
+        $out = Join-Path $env:RUNNER_TEMP 'cobble-original-setup-files'
+        $setup = Join-Path $out 'Cobble-Setup.exe'
+        $build = Get-Content -LiteralPath (Join-Path $out 'Build-receipt.json') -Raw | ConvertFrom-Json
+        if ((git rev-parse HEAD) -ne $env:GITHUB_SHA -or $build.source_commit -ne $env:GITHUB_SHA -or
+            $build.setup_sha256 -ne $env:COBBLE_EXPECTED_SETUP_SHA256 -or $build.setup_sha256 -ne (Get-FileHash -LiteralPath $setup -Algorithm SHA256).Hash.ToLowerInvariant()) {
+          throw 'Continuation setup or source identity mismatch'
+        }
+        $target = Join-Path $env:RUNNER_TEMP ('cobble continuation desktop ' + [Guid]::NewGuid().ToString('N'))
+        New-Item -ItemType Directory -Path $target | Out-Null
+        $install = Start-Process -FilePath $setup -ArgumentList "/VERYSILENT /SUPPRESSMSGBOXES /NORESTART /NOICONS /DIR=`"$target`"" -PassThru -Wait
+        if ($install.ExitCode -ne 0) { throw 'Continuation fresh installation failed' }
+        $python = Join-Path $target 'runtime\desktop-python\python.exe'
+        & $python -I -c "import struct,tkinter; assert struct.calcsize('P') == 8; w=tkinter.Tk(); w.destroy()"
+        if ($LASTEXITCODE -ne 0) { throw 'Continuation installed desktop runtime failed native Tk' }
+        & $python -I -c "import sys,pathlib; root=pathlib.Path(sys.argv[1]); sys.path.insert(0,str(root)); from deepthort_local.github_self_workspace import verify_installed_source_origin; assert verify_installed_source_origin(root,expected_commit=sys.argv[2],expected_tree=sys.argv[3])" $target $build.source_commit $build.source_tree
+        if ($LASTEXITCODE -ne 0 -or (Get-FileHash -LiteralPath (Join-Path $target 'Cobble-source-origin.json') -Algorithm SHA256).Hash.ToLowerInvariant() -ne $build.source_origin_sha256) { throw 'Continuation installed source revision mismatch' }
+        $expected = @($build.webview_sha256.PSObject.Properties)
+        if ($expected.Count -ne 7) { throw 'Continuation setup browser manifest differs' }
+        foreach ($entry in $expected) {
+          if ($entry.Name -notmatch '^runtime/cobble-webview/[A-Za-z0-9.]+$' -or
+              $entry.Value -ne (Get-FileHash -LiteralPath (Join-Path $target $entry.Name) -Algorithm SHA256).Hash.ToLowerInvariant()) {
+            throw 'Continuation installed browser file hash mismatch'
+          }
+        }
+        "COBBLE_NATIVE_INSTALL=$target" >> $env:GITHUB_ENV
+    - name: Verify and stage the separate test-only variety harness
+      run: |
+        $ErrorActionPreference = 'Stop'
+        if ((git rev-parse HEAD) -ne $env:COBBLE_BASELINE_SHA -or (git rev-parse 'HEAD:DeepThorT-Triad') -ne $env:COBBLE_BASELINE_TREE -or (git -C ../acceptance-harness rev-parse HEAD) -ne $env:GITHUB_SHA) { throw 'Separate checkout identity mismatch' }
+        $env:COBBLE_ACCEPTANCE_WORKFLOW_SHA = $env:GITHUB_SHA
+        $target = $env:COBBLE_NATIVE_INSTALL
+        $python=Join-Path $target 'runtime\desktop-python\python.exe'
+        $harness=(Resolve-Path '../acceptance-harness/.github/ci/final-20270102').Path
+        $out=Join-Path $env:RUNNER_TEMP 'cobble-original-setup-files'
+        $receipt=Join-Path $out 'Varied-harness-staging.json'
+        & $python -I (Join-Path $harness 'stage_installed_variety.py') $target $harness (Join-Path $out 'Build-receipt.json') $receipt
+        if ($LASTEXITCODE -ne 0) { throw 'Test-only staging failed' }
+        $p=Get-Content -LiteralPath $receipt -Raw | ConvertFrom-Json
+        $b=Get-Content -LiteralPath (Join-Path $out 'Build-receipt.json') -Raw | ConvertFrom-Json
+        if ($p.status -ne 'passed' -or $p.scope -ne 'varied-test-only-harness-staging' -or $p.source_commit -ne $env:COBBLE_BASELINE_SHA -or $p.source_tree -ne $env:COBBLE_BASELINE_TREE -or $p.setup_sha256 -ne $b.setup_sha256 -or $p.workflow_commit -ne $env:GITHUB_SHA -or $p.run_id -ne $env:GITHUB_RUN_ID -or $p.production_files_overwritten -ne 0 -or -not $p.production_files_verified_before_and_after -or @($p.staged_test_files.PSObject.Properties).Count -ne 51 -or $p.whole_release_verified -ne $false) { throw 'Varied staging receipt mismatch' }
+    - uses: actions/upload-artifact@v4
+      with:
+        name: Varied-harness-${{ github.job }}
+        path: ${{ runner.temp }}/cobble-original-setup-files/Varied-harness-staging.json
+        if-no-files-found: error
+        retention-days: 7
+    - name: Restore pinned public implementation model candidate
+      id: final_cache_restore
+      if: ${{ true }}
+      uses: actions/cache/restore@v4
+      with:
+        path: ${{ runner.temp }}/cobble-public-qwen-coder-v1
+        key: cobble-public-qwen-coder-v1-25d797085dbbe41b1aa8d32bc9ab1e35b7ac10f4
+    - name: Provision exact continuation roles under the existing resource caps
+      run: |
+        $env:COBBLE_ACCEPTANCE_WORKFLOW_SHA = (git -C ../acceptance-harness rev-parse HEAD)
+        $env:GITHUB_SHA = $env:COBBLE_BASELINE_SHA
+        $ErrorActionPreference = 'Stop'
+        $env:HF_HUB_DISABLE_IMPLICIT_TOKEN = '1'
+        $env:PYTHONIOENCODING = 'utf-8'
+        $python = Join-Path $env:COBBLE_NATIVE_INSTALL 'runtime\desktop-python\python.exe'
+        $fixture = Join-Path $env:COBBLE_NATIVE_INSTALL 'ci_secondary_provision.py'
+        $out = Join-Path $env:RUNNER_TEMP 'cobble-original-setup-files'
+        $build = Join-Path $out 'Build-receipt.json'
+        $proof = Join-Path $out 'Native-continuation-prerequisites.json'
+        & $python -E $fixture $build $proof
+        if ($LASTEXITCODE -ne 0) { throw 'Continuation model prerequisite verification failed' }
+        $p = Get-Content -LiteralPath $proof -Raw | ConvertFrom-Json
+        $b = Get-Content -LiteralPath $build -Raw | ConvertFrom-Json
+        if ($p.platform -ne 'win32' -or $p.scope -ne 'same-installer-independent-continuation-prerequisites' -or
+            $p.source_commit -ne $env:GITHUB_SHA -or $p.source_tree -ne $b.source_tree -or $p.setup_sha256 -ne $b.setup_sha256 -or
+            -not $p.original_libraries_verified -or $p.runtime -ne '2026.4.1.0' -or
+            @($p.roles.PSObject.Properties).Count -ne 3 -or
+            $p.roles.janus.revision -ne '2fa313c463ddcaac532d0ddfc6daa76b08991573' -or
+            $p.roles.implementation.revision -ne '25d797085dbbe41b1aa8d32bc9ab1e35b7ac10f4' -or
+            $p.roles.sentinel.revision -ne '0e0f06a3823a72ab3755ecf9715050b5125cf5a4' -or
+            -not $p.roles.janus.smoke_verified -or -not $p.roles.implementation.smoke_verified -or
+            -not $p.roles.sentinel.smoke_verified -or $p.whole_release_verified -ne $false) {
+          throw 'Continuation exact role prerequisite receipt mismatch'
+        }
+    - uses: actions/upload-artifact@v4
+      with:
+        name: Varied-Cobble-original-prerequisites-${{ github.job }}-evidence
+        path: ${{ runner.temp }}/cobble-original-setup-files/Native-continuation-prerequisites.json
+        if-no-files-found: error
+    - name: Verify installed Windows composer reaches capped Gemma and displays exact MIDI
+      run: |
+        $ErrorActionPreference='Stop'
+        $wdRoot=$env:COBBLE_NATIVE_INSTALL
+        $wdPython=Join-Path $wdRoot 'runtime\desktop-python\python.exe'
+        $wdOut=Join-Path $env:RUNNER_TEMP 'cobble-original-setup-files/Watchdog-simulated-01'
+        New-Item -ItemType Directory -Path $wdOut -Force | Out-Null
+        $wdFixture=Resolve-Path "$env:GITHUB_WORKSPACE/acceptance-harness/.github/ci/final-20270102/watchdog_connected.py"
+        $wdCmd='-I "'+$wdFixture.Path+'" "'+$wdRoot+'" "'+$wdOut+'" --ui'
+        $wd=Start-Process -FilePath $wdPython -ArgumentList $wdCmd -WorkingDirectory $wdRoot -RedirectStandardOutput (Join-Path $wdOut 'Watchdog-simulated-stdout.log') -RedirectStandardError (Join-Path $wdOut 'Watchdog-simulated-stderr.log') -PassThru
+        try {
+          $wdDeadline=(Get-Date).AddSeconds(60)
+          while (!(Test-Path (Join-Path $wdOut 'Watchdog-simulated-ready.json')) -and !$wd.HasExited -and (Get-Date) -lt $wdDeadline) {Start-Sleep -Milliseconds 250}
+          if ($wd.HasExited -or !(Test-Path (Join-Path $wdOut 'Watchdog-simulated-ready.json'))) {throw 'Simulated watchdog readiness failed'}
+        $env:COBBLE_ACCEPTANCE_WORKFLOW_SHA = (git -C ../acceptance-harness rev-parse HEAD)
+        $env:GITHUB_SHA = $env:COBBLE_BASELINE_SHA
+        $ErrorActionPreference = 'Stop'
+        $env:HF_HUB_DISABLE_IMPLICIT_TOKEN = '1'
+        $env:PYTHONIOENCODING = 'utf-8'
+        $installed = $env:COBBLE_NATIVE_INSTALL
+        $python = Join-Path $installed 'runtime\desktop-python\python.exe'
+        $pillow = @(Get-Content requirements-intelligence.txt | Where-Object { $_ -match '^pillow==11\.3\.0 --hash=sha256:' })
+        if ($pillow.Count -ne 1) { throw 'Expected original pinned Pillow dependency' }
+        $pillowLock = Join-Path $env:RUNNER_TEMP 'cobble-pillow-test.txt'
+        Set-Content -LiteralPath $pillowLock -Value $pillow[0] -Encoding ascii
+        $installedSite = Join-Path $installed 'runtime\desktop-python\Lib\site-packages'
+        python -m pip --isolated install --target $installedSite --only-binary=:all: --require-hashes --no-deps --index-url https://pypi.org/simple -r $pillowLock
+        if ($LASTEXITCODE -ne 0) { throw 'Pinned Pillow provisioning in installed runtime failed' }
+        $fixture = Join-Path $installed 'ci_native_gemma_midi_varied.py'
+        $out = Join-Path $env:RUNNER_TEMP 'cobble-original-setup-files'
+        $build = Join-Path $out 'Build-receipt.json'
+        $testReceipt = Join-Path $out 'Native-Gemma-MIDI-proof.json'
+        & $python -E $fixture $build $testReceipt
+        $composerExit = $LASTEXITCODE
+        $progressFile = Join-Path $out 'Native-Gemma-progress.log'
+        if (Test-Path -LiteralPath $progressFile) { Get-Content -LiteralPath $progressFile -Tail 25 }
+        if ($composerExit -ne 0) { throw "The installed composer did not prove MIDI delivery (exit $composerExit)" }
+        $observed = Get-Content -LiteralPath $testReceipt -Raw | ConvertFrom-Json
+        if ($observed.fixture_profile -ne 'varied') { throw 'Variety evidence missing or mismatched' }
+        $original = Get-Content -LiteralPath $build -Raw | ConvertFrom-Json
+        if ($observed.platform -ne 'win32' -or $observed.source_commit -ne $env:GITHUB_SHA -or
+            $observed.setup_sha256 -ne $original.setup_sha256 -or $observed.worker_pid -le 0 -or
+            $observed.model_revision -ne '81a7dc381261ebcea9aac4849aac35496475b389' -or
+            -not $observed.native_midi_verified -or $observed.full_team_concurrency_verified -ne $false -or
+            -not $observed.through_conversation_store_verified -or -not $observed.exact_brief_preserved -or
+            -not $observed.separate_chat_left_pending -or
+            -not $observed.through_desktop_chat_verified -or -not $observed.direct_status_during_actual_creative_work -or
+            $observed.secondary_live_role_verified -ne $false -or
+            $observed.scope -ne 'installed-gemma-native-composer-midi' -or $observed.whole_release_verified -ne $false) {
+          throw 'The native Gemma receipt does not match this exact installer and limited test scope'
+        }
+        $imageProof = Get-Content -LiteralPath (Join-Path $out 'Native-Gemma-inscription-proof.json') -Raw | ConvertFrom-Json
+        if ($imageProof.source_commit -ne $env:GITHUB_SHA -or $imageProof.setup_sha256 -ne $original.setup_sha256 -or
+            $imageProof.platform -ne 'win32' -or $imageProof.worker_pid -le 0 -or
+            $imageProof.model_revision -ne '81a7dc381261ebcea9aac4849aac35496475b389' -or
+            $imageProof.scope -ne 'installed-gemma-simple-image-sign-observation' -or
+            -not $imageProof.native_image_inference_verified -or -not $imageProof.synthetic_two_sign_fixture_verified -or
+            -not $imageProof.native_reversed_signs_verified -or -not $imageProof.uniform_blank_guard_verified -or
+            $imageProof.reversed_worker_pid -le 0 -or $imageProof.blank_worker_pid -le 0 -or
+            $imageProof.reversed_image_sha256 -notmatch '^[0-9a-f]{64}$' -or $imageProof.blank_image_sha256 -notmatch '^[0-9a-f]{64}$' -or
+            $imageProof.reversed_image_sha256 -eq $imageProof.image_sha256 -or $imageProof.blank_image_sha256 -eq $imageProof.image_sha256 -or
+            $imageProof.blank_image_sha256 -eq $imageProof.reversed_image_sha256 -or
+            $imageProof.ancient_script_accuracy_verified -ne $false -or $imageProof.translation_verified -ne $false -or $imageProof.fixture_profile -ne 'varied' -or -not $imageProof.native_reversed_signs_verified -or -not $imageProof.uniform_blank_guard_verified) {
+          throw 'The native image observation receipt does not match the installed fixture'
+        }
+        } finally {
+          New-Item -ItemType File (Join-Path $wdOut 'Watchdog-simulated-stop') -Force | Out-Null
+          $wdDeadline=(Get-Date).AddSeconds(45)
+          while (!(Test-Path (Join-Path $wdOut 'Watchdog-simulated-complete.json')) -and !$wd.HasExited -and (Get-Date) -lt $wdDeadline) {Start-Sleep -Milliseconds 250}
+          if (!(Test-Path (Join-Path $wdOut 'Watchdog-simulated-complete.json'))) {
+            if (!$wd.HasExited) {$wd.Kill()}
+            Get-Content (Join-Path $wdOut 'Watchdog-simulated-stderr.log') -ErrorAction SilentlyContinue
+            throw 'Simulated watchdog did not complete during the capability step'
+          }
+          $wdProof=Get-Content (Join-Path $wdOut 'Watchdog-simulated-complete.json') -Raw | ConvertFrom-Json
+          if ($wdProof.mode -ne 'simulated-connected' -or $wdProof.real_api_requests -ne 0 -or $wdProof.calls -lt 2 -or -not $wdProof.stopped) {throw 'Simulated connection receipt insufficient'}
+        }
+    - name: Verify two synthetic translations through the installed Windows chat
+      timeout-minutes: 55
+      run: |
+        $ErrorActionPreference='Stop'
+        $wdRoot=$env:COBBLE_NATIVE_INSTALL
+        $wdPython=Join-Path $wdRoot 'runtime\desktop-python\python.exe'
+        $wdOut=Join-Path $env:RUNNER_TEMP 'cobble-original-setup-files/Watchdog-simulated-02'
+        New-Item -ItemType Directory -Path $wdOut -Force | Out-Null
+        $wdFixture=Resolve-Path "$env:GITHUB_WORKSPACE/acceptance-harness/.github/ci/final-20270102/watchdog_connected.py"
+        $wdCmd='-I "'+$wdFixture.Path+'" "'+$wdRoot+'" "'+$wdOut+'"'
+        $wd=Start-Process -FilePath $wdPython -ArgumentList $wdCmd -WorkingDirectory $wdRoot -RedirectStandardOutput (Join-Path $wdOut 'Watchdog-simulated-stdout.log') -RedirectStandardError (Join-Path $wdOut 'Watchdog-simulated-stderr.log') -PassThru
+        try {
+          $wdDeadline=(Get-Date).AddSeconds(60)
+          while (!(Test-Path (Join-Path $wdOut 'Watchdog-simulated-ready.json')) -and !$wd.HasExited -and (Get-Date) -lt $wdDeadline) {Start-Sleep -Milliseconds 250}
+          if ($wd.HasExited -or !(Test-Path (Join-Path $wdOut 'Watchdog-simulated-ready.json'))) {throw 'Simulated watchdog readiness failed'}
+        $env:COBBLE_ACCEPTANCE_WORKFLOW_SHA = (git -C ../acceptance-harness rev-parse HEAD)
+        $env:GITHUB_SHA = $env:COBBLE_BASELINE_SHA
+        $ErrorActionPreference = 'Stop'
+        $env:HF_HUB_DISABLE_IMPLICIT_TOKEN = '1'
+        $env:PYTHONIOENCODING = 'utf-8'
+        $installed = $env:COBBLE_NATIVE_INSTALL
+        $python = Join-Path $installed 'runtime\desktop-python\python.exe'
+        $fixture = Join-Path $installed 'ci_native_book_translation_varied.py'
+        $out = Join-Path $env:RUNNER_TEMP 'cobble-original-setup-files'
+        $build = Join-Path $out 'Build-receipt.json'
+        $testReceipt = Join-Path $out 'Native-book-translation-proof.json'
+        & $python -E $fixture $build $testReceipt --variant
+        if ($LASTEXITCODE -ne 0) { throw 'The installed planner did not translate both bounded synthetic book fixtures' }
+        $observed = Get-Content -LiteralPath $testReceipt -Raw | ConvertFrom-Json
+        if ($observed.fixture_profile -ne 'varied') { throw 'Variety evidence missing or mismatched' }
+        $original = Get-Content -LiteralPath $build -Raw | ConvertFrom-Json
+        if ($observed.platform -ne 'win32' -or $observed.source_commit -ne $env:GITHUB_SHA -or
+            $observed.source_tree -ne $original.source_tree -or $observed.setup_sha256 -ne $original.setup_sha256 -or
+            $observed.scope -ne 'installed-short-book-translation' -or $observed.fixture_passages -ne 2 -or $observed.target_language -ne 'Spanish' -or -not $observed.protected_names_verified -or
+            $observed.clauses_checked -ne 4 -or $observed.native_generation_calls -notin @(4,5,6) -or
+            $observed.native_name_selection_calls -ne 2 -or $observed.native_translation_calls -notin @(2,3,4) -or
+            $observed.native_generation_calls -ne ($observed.native_name_selection_calls + $observed.native_translation_calls) -or
+            -not $observed.protected_names_verified -or
+            $observed.model_revision -ne '2fa313c463ddcaac532d0ddfc6daa76b08991573' -or
+            $observed.report_sha256 -notmatch '^[a-f0-9]{64}$' -or
+            -not $observed.source_and_edition_provenance_checked -or -not $observed.unselected_book_excluded -or
+            -not $observed.installed_desktop_verified -or $observed.production_broker_verified -ne $false -or
+            $observed.book_length_translation_verified -ne $false -or
+            $observed.unseen_language_verified -ne $false -or $observed.whole_release_verified -ne $false) {
+          throw 'Translation evidence did not match this exact installer and limited test scope'
+        }
+      id: translation_gate
+      continue-on-error: true
+        } finally {
+          New-Item -ItemType File (Join-Path $wdOut 'Watchdog-simulated-stop') -Force | Out-Null
+          $wdDeadline=(Get-Date).AddSeconds(45)
+          while (!(Test-Path (Join-Path $wdOut 'Watchdog-simulated-complete.json')) -and !$wd.HasExited -and (Get-Date) -lt $wdDeadline) {Start-Sleep -Milliseconds 250}
+          if (!(Test-Path (Join-Path $wdOut 'Watchdog-simulated-complete.json'))) {
+            if (!$wd.HasExited) {$wd.Kill()}
+            Get-Content (Join-Path $wdOut 'Watchdog-simulated-stderr.log') -ErrorAction SilentlyContinue
+            throw 'Simulated watchdog did not complete during the capability step'
+          }
+          $wdProof=Get-Content (Join-Path $wdOut 'Watchdog-simulated-complete.json') -Raw | ConvertFrom-Json
+          if ($wdProof.mode -ne 'simulated-connected' -or $wdProof.real_api_requests -ne 0 -or $wdProof.calls -lt 2 -or -not $wdProof.stopped) {throw 'Simulated connection receipt insufficient'}
+        }
+    - name: Verify the website phonetics benchmark from installed Windows chat
+      timeout-minutes: 35
+      run: |
+        $ErrorActionPreference='Stop'
+        $wdRoot=$env:COBBLE_NATIVE_INSTALL
+        $wdPython=Join-Path $wdRoot 'runtime\desktop-python\python.exe'
+        $wdOut=Join-Path $env:RUNNER_TEMP 'cobble-original-setup-files/Watchdog-simulated-03'
+        New-Item -ItemType Directory -Path $wdOut -Force | Out-Null
+        $wdFixture=Resolve-Path "$env:GITHUB_WORKSPACE/acceptance-harness/.github/ci/final-20270102/watchdog_connected.py"
+        $wdCmd='-I "'+$wdFixture.Path+'" "'+$wdRoot+'" "'+$wdOut+'"'
+        $wd=Start-Process -FilePath $wdPython -ArgumentList $wdCmd -WorkingDirectory $wdRoot -RedirectStandardOutput (Join-Path $wdOut 'Watchdog-simulated-stdout.log') -RedirectStandardError (Join-Path $wdOut 'Watchdog-simulated-stderr.log') -PassThru
+        try {
+          $wdDeadline=(Get-Date).AddSeconds(60)
+          while (!(Test-Path (Join-Path $wdOut 'Watchdog-simulated-ready.json')) -and !$wd.HasExited -and (Get-Date) -lt $wdDeadline) {Start-Sleep -Milliseconds 250}
+          if ($wd.HasExited -or !(Test-Path (Join-Path $wdOut 'Watchdog-simulated-ready.json'))) {throw 'Simulated watchdog readiness failed'}
+        $env:COBBLE_ACCEPTANCE_WORKFLOW_SHA = (git -C ../acceptance-harness rev-parse HEAD)
+        $env:GITHUB_SHA = $env:COBBLE_BASELINE_SHA
+        $ErrorActionPreference = 'Stop'
+        $env:PYTHONIOENCODING = 'utf-8'
+        $installed = $env:COBBLE_NATIVE_INSTALL
+        $python = Join-Path $installed 'runtime\desktop-python\python.exe'
+        $fixture = Join-Path $installed 'ci_native_phonetic_chat_varied.py'
+        $out = Join-Path $env:RUNNER_TEMP 'cobble-original-setup-files'
+        $build = Join-Path $out 'Build-receipt.json'
+        $testReceipt = Join-Path $out 'Native-website-phonetics-proof.json'
+        & $python -E $fixture $build $testReceipt
+        if ($LASTEXITCODE -ne 0) { throw 'The installed chat did not reproduce the exact website phonetics benchmark' }
+        $observed = Get-Content -LiteralPath $testReceipt -Raw | ConvertFrom-Json
+        if ($observed.fixture_profile -ne 'varied') { throw 'Variety evidence missing or mismatched' }
+        $original = Get-Content -LiteralPath $build -Raw | ConvertFrom-Json
+        $published = $observed.result_sha256 -eq 'dc1d498cffac302fb8aea33616716d9dbb0d25a97b26af09cbfc84d5884e9c92' -and
+          $observed.result_basis -eq 'published' -and $observed.matches_published_bytes -eq $true -and
+          @($observed.comparison.differences.PSObject.Properties).Count -eq 0 -and
+          @($observed.comparison.groups.PSObject.Properties).Count -eq 0
+        $windows = $observed.result_sha256 -eq '7bd193916eacbdd733ee0399489255ea091b9c046cba02c8abeb6215160d7091' -and
+          $observed.result_basis -eq 'windows-3.12.16' -and $observed.matches_published_bytes -eq $false -and
+          @($observed.comparison.differences.PSObject.Properties).Count -eq 1 -and
+          @($observed.comparison.groups.PSObject.Properties).Count -eq 1 -and
+          $observed.comparison.differences.tiny_float -eq 4 -and $observed.comparison.groups.ranking -eq 4
+        if ($observed.platform -ne 'win32' -or $observed.source_commit -ne $env:GITHUB_SHA -or
+            $observed.source_tree -ne $original.source_tree -or $observed.setup_sha256 -ne $original.setup_sha256 -or
+            $observed.scope -ne 'installed-website-phonetics-chat' -or $observed.shards -ne 20 -or
+            $observed.entries -ne 12000 -or $observed.profiles -ne 348 -or $observed.held_out_families -ne 143 -or
+            $observed.published_result_sha256 -ne 'dc1d498cffac302fb8aea33616716d9dbb0d25a97b26af09cbfc84d5884e9c92' -or
+            -not ($published -or $windows) -or
+            -not $observed.installed_send_verified -or -not $observed.persisted_reply_verified -or
+            -not $observed.separate_chat_left_pending -or -not $observed.website_fixture_unchanged -or
+            $observed.live_model_tool_selection_verified -ne $false -or
+            $observed.historical_ancestry_proven -ne $false -or -not $observed.alternate_prompt_verified -or -not $observed.cancel_intent_verified -or -not $observed.negative_intent_rejected -or $observed.whole_release_verified -ne $false) {
+          throw 'Website phonetics evidence did not match the exact setup and limited benchmark scope'
+        }
+        } finally {
+          New-Item -ItemType File (Join-Path $wdOut 'Watchdog-simulated-stop') -Force | Out-Null
+          $wdDeadline=(Get-Date).AddSeconds(45)
+          while (!(Test-Path (Join-Path $wdOut 'Watchdog-simulated-complete.json')) -and !$wd.HasExited -and (Get-Date) -lt $wdDeadline) {Start-Sleep -Milliseconds 250}
+          if (!(Test-Path (Join-Path $wdOut 'Watchdog-simulated-complete.json'))) {
+            if (!$wd.HasExited) {$wd.Kill()}
+            Get-Content (Join-Path $wdOut 'Watchdog-simulated-stderr.log') -ErrorAction SilentlyContinue
+            throw 'Simulated watchdog did not complete during the capability step'
+          }
+          $wdProof=Get-Content (Join-Path $wdOut 'Watchdog-simulated-complete.json') -Raw | ConvertFrom-Json
+          if ($wdProof.mode -ne 'simulated-connected' -or $wdProof.real_api_requests -ne 0 -or $wdProof.calls -lt 2 -or -not $wdProof.stopped) {throw 'Simulated connection receipt insufficient'}
+        }
+    - uses: actions/upload-artifact@v4
+      with:
+        name: Varied-Cobble-original-setup-boot-evidence
+        path: |
+          ${{ runner.temp }}/cobble-original-setup-files/Build-receipt.json
+          ${{ runner.temp }}/cobble-original-setup-files/Varied-installed-boot-proof.json
+          ${{ runner.temp }}/cobble-original-setup-files/Varied-installed-source-rebuild-proof.json
+          ${{ runner.temp }}/cobble-original-setup-files/Native-receptionist-library-proof.json
+          ${{ runner.temp }}/cobble-original-setup-files/Native-planner-library-proof.json
+          ${{ runner.temp }}/cobble-original-setup-files/Native-coding-library-proof.json
+          ${{ runner.temp }}/cobble-original-setup-files/Native-review-library-proof.json
+          ${{ runner.temp }}/cobble-original-setup-files/Native-memory-active-library-proof.json
+          ${{ runner.temp }}/cobble-original-setup-files/Native-memory-long-term-library-proof.json
+          ${{ runner.temp }}/cobble-original-setup-files/Native-broker-memory-proof.json
+          ${{ runner.temp }}/cobble-original-setup-files/Native-broker-memory-repeat-proof.json
+          ${{ runner.temp }}/cobble-original-setup-files/Native-broker-memory-reverse-proof.json
+          ${{ runner.temp }}/cobble-original-setup-files/Native-WebView-chat-proof.json
+          ${{ runner.temp }}/cobble-original-setup-files/Native-Gemma-MIDI-proof.json
+          ${{ runner.temp }}/cobble-original-setup-files/Native-Gemma-inscription-proof.json
+          ${{ runner.temp }}/cobble-original-setup-files/Native-book-translation-proof.json
+          ${{ runner.temp }}/cobble-original-setup-files/Native-website-phonetics-proof.json
+        if-no-files-found: error
+    - name: Verify installed native team composes exact model-designed MIDI
+      timeout-minutes: 65
+      run: |
+        $ErrorActionPreference='Stop'
+        $wdRoot=$env:COBBLE_NATIVE_INSTALL
+        $wdPython=Join-Path $wdRoot 'runtime\desktop-python\python.exe'
+        $wdOut=Join-Path $env:RUNNER_TEMP 'cobble-original-setup-files/Watchdog-simulated-04'
+        New-Item -ItemType Directory -Path $wdOut -Force | Out-Null
+        $wdFixture=Resolve-Path "$env:GITHUB_WORKSPACE/acceptance-harness/.github/ci/final-20270102/watchdog_connected.py"
+        $wdCmd='-I "'+$wdFixture.Path+'" "'+$wdRoot+'" "'+$wdOut+'"'
+        $wd=Start-Process -FilePath $wdPython -ArgumentList $wdCmd -WorkingDirectory $wdRoot -RedirectStandardOutput (Join-Path $wdOut 'Watchdog-simulated-stdout.log') -RedirectStandardError (Join-Path $wdOut 'Watchdog-simulated-stderr.log') -PassThru
+        try {
+          $wdDeadline=(Get-Date).AddSeconds(60)
+          while (!(Test-Path (Join-Path $wdOut 'Watchdog-simulated-ready.json')) -and !$wd.HasExited -and (Get-Date) -lt $wdDeadline) {Start-Sleep -Milliseconds 250}
+          if ($wd.HasExited -or !(Test-Path (Join-Path $wdOut 'Watchdog-simulated-ready.json'))) {throw 'Simulated watchdog readiness failed'}
+        $env:COBBLE_ACCEPTANCE_WORKFLOW_SHA = (git -C ../acceptance-harness rev-parse HEAD)
+        $env:GITHUB_SHA = $env:COBBLE_BASELINE_SHA
+        $ErrorActionPreference = 'Stop'
+        $env:HF_HUB_DISABLE_IMPLICIT_TOKEN = '1'
+        $env:PYTHONIOENCODING = 'utf-8'
+        $python = Join-Path $env:COBBLE_NATIVE_INSTALL 'runtime\desktop-python\python.exe'
+        $fixture = Join-Path $env:COBBLE_NATIVE_INSTALL 'ci_native_team_midi_varied.py'
+        $out = Join-Path $env:RUNNER_TEMP 'cobble-original-setup-files'
+        $build = Join-Path $out 'Build-receipt.json'
+        $proof = Join-Path $out 'Native-team-midi-proof.json'
+        & $python -E $fixture $build $proof
+        if ($LASTEXITCODE -ne 0) { throw 'Installed native team score failed' }
+        $p = Get-Content -LiteralPath $proof -Raw | ConvertFrom-Json
+        $b = Get-Content -LiteralPath $build -Raw | ConvertFrom-Json
+        $hash = (Get-FileHash -LiteralPath (Join-Path $out 'Native-team-score.mid') -Algorithm SHA256).Hash.ToLowerInvariant()
+        if ($p.platform -ne 'win32' -or $p.scope -ne 'installed-native-team-exact-midi' -or
+            $p.source_commit -ne $env:GITHUB_SHA -or $p.source_tree -ne $b.source_tree -or $p.setup_sha256 -ne $b.setup_sha256 -or
+            $p.verified.artifact_sha256 -ne $hash -or $hash -ne '3ebba3a472d6331481ec4853a98278c26702210b8e71fc2bb23542d3699dade5' -or $p.verified.exact_bpm -ne 96 -or $p.verified.fixture_profile -ne 'varied' -or
+            @($p.verified.exact_notes).Count -ne 5 -or -not $p.verified.native_gemma_score_verified -or
+            -not $p.verified.negative_review_verified -or -not $p.verified.persisted_result -or -not $p.verified.separate_chat_unchanged -or
+            -not $p.verified.independent_plan_and_result_review -or -not $p.verified.all_stages_complete -or
+            $p.verified.publication_authorized -ne $false -or $p.verified.musical_quality_verified -ne $false -or
+            $p.production_broker_verified -ne $false -or $p.whole_release_verified -ne $false) {
+          throw 'Native dependent score proof mismatch'
+        }
+        } finally {
+          New-Item -ItemType File (Join-Path $wdOut 'Watchdog-simulated-stop') -Force | Out-Null
+          $wdDeadline=(Get-Date).AddSeconds(45)
+          while (!(Test-Path (Join-Path $wdOut 'Watchdog-simulated-complete.json')) -and !$wd.HasExited -and (Get-Date) -lt $wdDeadline) {Start-Sleep -Milliseconds 250}
+          if (!(Test-Path (Join-Path $wdOut 'Watchdog-simulated-complete.json'))) {
+            if (!$wd.HasExited) {$wd.Kill()}
+            Get-Content (Join-Path $wdOut 'Watchdog-simulated-stderr.log') -ErrorAction SilentlyContinue
+            throw 'Simulated watchdog did not complete during the capability step'
+          }
+          $wdProof=Get-Content (Join-Path $wdOut 'Watchdog-simulated-complete.json') -Raw | ConvertFrom-Json
+          if ($wdProof.mode -ne 'simulated-connected' -or $wdProof.real_api_requests -ne 0 -or $wdProof.calls -lt 2 -or -not $wdProof.stopped) {throw 'Simulated connection receipt insufficient'}
+        }
+    - uses: actions/upload-artifact@v4
+      with:
+        name: Varied-Cobble-original-installed-native-team-midi-evidence
+        path: |
+          ${{ runner.temp }}/cobble-original-setup-files/Native-team-midi-proof.json
+          ${{ runner.temp }}/cobble-original-setup-files/Native-team-score.mid
+        if-no-files-found: error
+    - uses: actions/upload-artifact@v4
+      if: failure()
+      with:
+        name: Varied-Cobble-original-native-team-midi-diagnostics
+        path: ${{ runner.temp }}/cobble-original-setup-files/Native-team-midi-proof.diagnostics.log
+        if-no-files-found: ignore
+    - name: Report translation gate separately after all other steps
+      if: always() && steps.translation_gate.outcome == 'failure'
+      run: throw 'Translation gate failed; inspect exact native evidence. Non-translation results remain independently reported.'
+    - uses: actions/upload-artifact@v4
+      if: always()
+      with:
+        name: Watchdog-simulated-${{ github.job }}-evidence
+        path: ${{ runner.temp }}/cobble-original-setup-files/Watchdog-simulated-*/**
+        if-no-files-found: ignore
+        retention-days: 7
+  native-video-storyboard-render:
+    runs-on: windows-2022
+    timeout-minutes: 350
+    defaults:
+      run:
+        shell: pwsh
+        working-directory: DeepThorT-Triad
+    steps:
+    - uses: actions/checkout@v4
+      with:
+        ref: ${{ env.COBBLE_BASELINE_SHA }}
+      env:
+        GIT_CONFIG_COUNT: '1'
+        GIT_CONFIG_KEY_0: core.autocrlf
+        GIT_CONFIG_VALUE_0: 'false'
+    - uses: actions/checkout@v4
+      with:
+        ref: ${{ github.sha }}
+        path: acceptance-harness
+        sparse-checkout: .github/ci
+        sparse-checkout-cone-mode: true
+        persist-credentials: false
+      env:
+        GIT_CONFIG_COUNT: '1'
+        GIT_CONFIG_KEY_0: core.autocrlf
+        GIT_CONFIG_VALUE_0: 'false'
+    - uses: actions/download-artifact@v4
+      with:
+        name: Cobble-original-test-only-exact-setup-handoff
+        path: ${{ runner.temp }}/cobble-original-setup-files
+        run-id: '53277542237'
+        github-token: ${{ github.token }}
+    - name: Install the same hashed setup in a new empty Windows runner
+      run: |
+        $env:COBBLE_ACCEPTANCE_WORKFLOW_SHA = (git -C ../acceptance-harness rev-parse HEAD)
+        $env:GITHUB_SHA = $env:COBBLE_BASELINE_SHA
+        $ErrorActionPreference = 'Stop'
+        $out = Join-Path $env:RUNNER_TEMP 'cobble-original-setup-files'
+        $setup = Join-Path $out 'Cobble-Setup.exe'
+        $build = Get-Content -LiteralPath (Join-Path $out 'Build-receipt.json') -Raw | ConvertFrom-Json
+        if ((git rev-parse HEAD) -ne $env:GITHUB_SHA -or $build.source_commit -ne $env:GITHUB_SHA -or
+            $build.setup_sha256 -ne $env:COBBLE_EXPECTED_SETUP_SHA256 -or $build.setup_sha256 -ne (Get-FileHash -LiteralPath $setup -Algorithm SHA256).Hash.ToLowerInvariant()) {
+          throw 'Continuation setup or source identity mismatch'
+        }
+        $target = Join-Path $env:RUNNER_TEMP ('cobble continuation desktop ' + [Guid]::NewGuid().ToString('N'))
+        New-Item -ItemType Directory -Path $target | Out-Null
+        $install = Start-Process -FilePath $setup -ArgumentList "/VERYSILENT /SUPPRESSMSGBOXES /NORESTART /NOICONS /DIR=`"$target`"" -PassThru -Wait
+        if ($install.ExitCode -ne 0) { throw 'Continuation fresh installation failed' }
+        $python = Join-Path $target 'runtime\desktop-python\python.exe'
+        & $python -I -c "import struct,tkinter; assert struct.calcsize('P') == 8; w=tkinter.Tk(); w.destroy()"
+        if ($LASTEXITCODE -ne 0) { throw 'Continuation installed desktop runtime failed native Tk' }
+        & $python -I -c "import sys,pathlib; root=pathlib.Path(sys.argv[1]); sys.path.insert(0,str(root)); from deepthort_local.github_self_workspace import verify_installed_source_origin; assert verify_installed_source_origin(root,expected_commit=sys.argv[2],expected_tree=sys.argv[3])" $target $build.source_commit $build.source_tree
+        if ($LASTEXITCODE -ne 0 -or (Get-FileHash -LiteralPath (Join-Path $target 'Cobble-source-origin.json') -Algorithm SHA256).Hash.ToLowerInvariant() -ne $build.source_origin_sha256) { throw 'Continuation installed source revision mismatch' }
+        $expected = @($build.webview_sha256.PSObject.Properties)
+        if ($expected.Count -ne 7) { throw 'Continuation setup browser manifest differs' }
+        foreach ($entry in $expected) {
+          if ($entry.Name -notmatch '^runtime/cobble-webview/[A-Za-z0-9.]+$' -or
+              $entry.Value -ne (Get-FileHash -LiteralPath (Join-Path $target $entry.Name) -Algorithm SHA256).Hash.ToLowerInvariant()) {
+            throw 'Continuation installed browser file hash mismatch'
+          }
+        }
+        "COBBLE_NATIVE_INSTALL=$target" >> $env:GITHUB_ENV
+    - name: Verify and stage the separate test-only variety harness
+      run: |
+        $ErrorActionPreference = 'Stop'
+        if ((git rev-parse HEAD) -ne $env:COBBLE_BASELINE_SHA -or (git rev-parse 'HEAD:DeepThorT-Triad') -ne $env:COBBLE_BASELINE_TREE -or (git -C ../acceptance-harness rev-parse HEAD) -ne $env:GITHUB_SHA) { throw 'Separate checkout identity mismatch' }
+        $env:COBBLE_ACCEPTANCE_WORKFLOW_SHA = $env:GITHUB_SHA
+        $target = $env:COBBLE_NATIVE_INSTALL
+        $python=Join-Path $target 'runtime\desktop-python\python.exe'
+        $harness=(Resolve-Path '../acceptance-harness/.github/ci/final-20270102').Path
+        $out=Join-Path $env:RUNNER_TEMP 'cobble-original-setup-files'
+        $receipt=Join-Path $out 'Varied-harness-staging.json'
+        & $python -I (Join-Path $harness 'stage_installed_variety.py') $target $harness (Join-Path $out 'Build-receipt.json') $receipt
+        if ($LASTEXITCODE -ne 0) { throw 'Test-only staging failed' }
+        $p=Get-Content -LiteralPath $receipt -Raw | ConvertFrom-Json
+        $b=Get-Content -LiteralPath (Join-Path $out 'Build-receipt.json') -Raw | ConvertFrom-Json
+        if ($p.status -ne 'passed' -or $p.scope -ne 'varied-test-only-harness-staging' -or $p.source_commit -ne $env:COBBLE_BASELINE_SHA -or $p.source_tree -ne $env:COBBLE_BASELINE_TREE -or $p.setup_sha256 -ne $b.setup_sha256 -or $p.workflow_commit -ne $env:GITHUB_SHA -or $p.run_id -ne $env:GITHUB_RUN_ID -or $p.production_files_overwritten -ne 0 -or -not $p.production_files_verified_before_and_after -or @($p.staged_test_files.PSObject.Properties).Count -ne 51 -or $p.whole_release_verified -ne $false) { throw 'Varied staging receipt mismatch' }
+    - uses: actions/upload-artifact@v4
+      with:
+        name: Varied-harness-${{ github.job }}
+        path: ${{ runner.temp }}/cobble-original-setup-files/Varied-harness-staging.json
+        if-no-files-found: error
+        retention-days: 7
+    - name: Restore pinned public implementation model candidate
+      id: final_cache_restore
+      if: ${{ true }}
+      uses: actions/cache/restore@v4
+      with:
+        path: ${{ runner.temp }}/cobble-public-qwen-coder-v1
+        key: cobble-public-qwen-coder-v1-25d797085dbbe41b1aa8d32bc9ab1e35b7ac10f4
+    - name: Provision exact continuation roles under the existing resource caps
+      run: |
+        $env:COBBLE_ACCEPTANCE_WORKFLOW_SHA = (git -C ../acceptance-harness rev-parse HEAD)
+        $env:GITHUB_SHA = $env:COBBLE_BASELINE_SHA
+        $ErrorActionPreference = 'Stop'
+        $env:HF_HUB_DISABLE_IMPLICIT_TOKEN = '1'
+        $env:PYTHONIOENCODING = 'utf-8'
+        $python = Join-Path $env:COBBLE_NATIVE_INSTALL 'runtime\desktop-python\python.exe'
+        $fixture = Join-Path $env:COBBLE_NATIVE_INSTALL 'ci_secondary_provision.py'
+        $out = Join-Path $env:RUNNER_TEMP 'cobble-original-setup-files'
+        $build = Join-Path $out 'Build-receipt.json'
+        $proof = Join-Path $out 'Native-continuation-prerequisites.json'
+        & $python -E $fixture $build $proof
+        if ($LASTEXITCODE -ne 0) { throw 'Continuation model prerequisite verification failed' }
+        $p = Get-Content -LiteralPath $proof -Raw | ConvertFrom-Json
+        $b = Get-Content -LiteralPath $build -Raw | ConvertFrom-Json
+        if ($p.platform -ne 'win32' -or $p.scope -ne 'same-installer-independent-continuation-prerequisites' -or
+            $p.source_commit -ne $env:GITHUB_SHA -or $p.source_tree -ne $b.source_tree -or $p.setup_sha256 -ne $b.setup_sha256 -or
+            -not $p.original_libraries_verified -or $p.runtime -ne '2026.4.1.0' -or
+            @($p.roles.PSObject.Properties).Count -ne 3 -or
+            $p.roles.janus.revision -ne '2fa313c463ddcaac532d0ddfc6daa76b08991573' -or
+            $p.roles.implementation.revision -ne '25d797085dbbe41b1aa8d32bc9ab1e35b7ac10f4' -or
+            $p.roles.sentinel.revision -ne '0e0f06a3823a72ab3755ecf9715050b5125cf5a4' -or
+            -not $p.roles.janus.smoke_verified -or -not $p.roles.implementation.smoke_verified -or
+            -not $p.roles.sentinel.smoke_verified -or $p.whole_release_verified -ne $false) {
+          throw 'Continuation exact role prerequisite receipt mismatch'
+        }
+    - uses: actions/upload-artifact@v4
+      with:
+        name: Varied-Cobble-original-prerequisites-${{ github.job }}-evidence
+        path: ${{ runner.temp }}/cobble-original-setup-files/Native-continuation-prerequisites.json
+        if-no-files-found: error
+    - name: Verify actual native storyboard and measured speech timing revision
+      timeout-minutes: 55
+      run: |
+        $ErrorActionPreference='Stop'
+        $wdRoot=$env:COBBLE_NATIVE_INSTALL
+        $wdPython=Join-Path $wdRoot 'runtime\desktop-python\python.exe'
+        $wdOut=Join-Path $env:RUNNER_TEMP 'cobble-original-setup-files/Watchdog-simulated-01'
+        New-Item -ItemType Directory -Path $wdOut -Force | Out-Null
+        $wdFixture=Resolve-Path "$env:GITHUB_WORKSPACE/acceptance-harness/.github/ci/final-20270102/watchdog_connected.py"
+        $wdCmd='-I "'+$wdFixture.Path+'" "'+$wdRoot+'" "'+$wdOut+'"'
+        $wd=Start-Process -FilePath $wdPython -ArgumentList $wdCmd -WorkingDirectory $wdRoot -RedirectStandardOutput (Join-Path $wdOut 'Watchdog-simulated-stdout.log') -RedirectStandardError (Join-Path $wdOut 'Watchdog-simulated-stderr.log') -PassThru
+        try {
+          $wdDeadline=(Get-Date).AddSeconds(60)
+          while (!(Test-Path (Join-Path $wdOut 'Watchdog-simulated-ready.json')) -and !$wd.HasExited -and (Get-Date) -lt $wdDeadline) {Start-Sleep -Milliseconds 250}
+          if ($wd.HasExited -or !(Test-Path (Join-Path $wdOut 'Watchdog-simulated-ready.json'))) {throw 'Simulated watchdog readiness failed'}
+        $env:COBBLE_ACCEPTANCE_WORKFLOW_SHA = (git -C ../acceptance-harness rev-parse HEAD)
+        $env:GITHUB_SHA = $env:COBBLE_BASELINE_SHA
+        $ErrorActionPreference = 'Stop'
+        $env:HF_HUB_DISABLE_IMPLICIT_TOKEN = '1'
+        $env:PYTHONIOENCODING = 'utf-8'
+        $python = Join-Path $env:COBBLE_NATIVE_INSTALL 'runtime\desktop-python\python.exe'
+        $fixture = Join-Path $env:COBBLE_NATIVE_INSTALL 'ci_native_video_plan_varied.py'
+        $out = Join-Path $env:RUNNER_TEMP 'cobble-original-setup-files'
+        $build = Join-Path $out 'Build-receipt.json'
+        $proof = Join-Path $out 'Native-video-plan-proof.json'
+        Push-Location $env:COBBLE_NATIVE_INSTALL
+        try {
+          & $python -E -m unittest tests.test_ci_native_video_plan tests.test_video_outline_constraints tests.test_video_timing_repair tests.test_specification_guard_v61 -v
+          if ($LASTEXITCODE -ne 0) { throw 'Video planning acceptance contract failed' }
+          & $python -E $fixture $build $proof
+          if ($LASTEXITCODE -ne 0) { throw 'Native installed video planning/review failed' }
+        } finally { Pop-Location }
+        $p = Get-Content -LiteralPath $proof -Raw | ConvertFrom-Json
+        if ($p.fixture_profile -ne 'varied') { throw 'Variety evidence missing or mismatched' }
+        $b = Get-Content -LiteralPath $build -Raw | ConvertFrom-Json
+        if ($p.platform -ne 'win32' -or $p.scope -ne 'installed-broker-native-video-plan' -or
+            $p.source_commit -ne $env:GITHUB_SHA -or $p.source_tree -ne $b.source_tree -or $p.setup_sha256 -ne $b.setup_sha256 -or
+            $p.broker_pid -le 0 -or $p.role_pids.janus -le 0 -or $p.role_pids.sentinel -le 0 -or $p.role_pids.janus -eq $p.role_pids.sentinel -or
+            $p.model_revisions.janus -ne '2fa313c463ddcaac532d0ddfc6daa76b08991573' -or
+            $p.model_revisions.sentinel -ne '0e0f06a3823a72ab3755ecf9715050b5125cf5a4' -or
+            $p.native_calls.janus -lt 3 -or $p.native_calls.sentinel -lt 3 -or
+            $p.scenes -ne 2 -or $p.target_seconds -ne 36 -or $p.aspect -ne '9:16' -or
+            -not $p.local_visual_plan_verified -or -not $p.accepted_plan_reopened_without_native_calls -or
+            $p.plan_sha256 -notmatch '^[a-f0-9]{64}$' -or
+            $p.measured_timing_repair.scope -ne 'installed-sapi-actual-native-reviewed-timing-repair' -or
+            -not $p.measured_timing_repair.actual_speech -or -not $p.measured_timing_repair.reopened_without_native_generation -or
+            [Math]::Abs($p.measured_timing_repair.after_seconds - 36) -gt 3.6 -or
+            [Math]::Abs($p.measured_timing_repair.after_seconds - 36) -ge [Math]::Abs($p.measured_timing_repair.before_seconds - 36) -or
+            $p.images_acquired -ne $false -or
+            $p.narration_generated -ne $false -or $p.rendered_video_verified -ne $false -or $p.whole_release_verified -ne $false) {
+          throw 'Actual native video storyboard proof mismatch'
+        }
+        } finally {
+          New-Item -ItemType File (Join-Path $wdOut 'Watchdog-simulated-stop') -Force | Out-Null
+          $wdDeadline=(Get-Date).AddSeconds(45)
+          while (!(Test-Path (Join-Path $wdOut 'Watchdog-simulated-complete.json')) -and !$wd.HasExited -and (Get-Date) -lt $wdDeadline) {Start-Sleep -Milliseconds 250}
+          if (!(Test-Path (Join-Path $wdOut 'Watchdog-simulated-complete.json'))) {
+            if (!$wd.HasExited) {$wd.Kill()}
+            Get-Content (Join-Path $wdOut 'Watchdog-simulated-stderr.log') -ErrorAction SilentlyContinue
+            throw 'Simulated watchdog did not complete during the capability step'
+          }
+          $wdProof=Get-Content (Join-Path $wdOut 'Watchdog-simulated-complete.json') -Raw | ConvertFrom-Json
+          if ($wdProof.mode -ne 'simulated-connected' -or $wdProof.real_api_requests -ne 0 -or $wdProof.calls -lt 2 -or -not $wdProof.stopped) {throw 'Simulated connection receipt insufficient'}
+        }
+    - uses: actions/upload-artifact@v4
+      if: failure()
+      with:
+        name: Varied-Cobble-native-video-plan-diagnostics
+        path: ${{ runner.temp }}/cobble-original-setup-files/Native-video-plan-proof.diagnostics.log
+        if-no-files-found: ignore
+    - uses: actions/upload-artifact@v4
+      with:
+        name: Varied-Cobble-native-video-plan-evidence
+        path: ${{ runner.temp }}/cobble-original-setup-files/Native-video-plan-proof.json
+        if-no-files-found: error
+    - name: Synthesize actual speech from the exact accepted native storyboard
+      run: |
+        $ErrorActionPreference='Stop'
+        $wdRoot=$env:COBBLE_NATIVE_INSTALL
+        $wdPython=Join-Path $wdRoot 'runtime\desktop-python\python.exe'
+        $wdOut=Join-Path $env:RUNNER_TEMP 'cobble-original-setup-files/Watchdog-simulated-02'
+        New-Item -ItemType Directory -Path $wdOut -Force | Out-Null
+        $wdFixture=Resolve-Path "$env:GITHUB_WORKSPACE/acceptance-harness/.github/ci/final-20270102/watchdog_connected.py"
+        $wdCmd='-I "'+$wdFixture.Path+'" "'+$wdRoot+'" "'+$wdOut+'"'
+        $wd=Start-Process -FilePath $wdPython -ArgumentList $wdCmd -WorkingDirectory $wdRoot -RedirectStandardOutput (Join-Path $wdOut 'Watchdog-simulated-stdout.log') -RedirectStandardError (Join-Path $wdOut 'Watchdog-simulated-stderr.log') -PassThru
+        try {
+          $wdDeadline=(Get-Date).AddSeconds(60)
+          while (!(Test-Path (Join-Path $wdOut 'Watchdog-simulated-ready.json')) -and !$wd.HasExited -and (Get-Date) -lt $wdDeadline) {Start-Sleep -Milliseconds 250}
+          if ($wd.HasExited -or !(Test-Path (Join-Path $wdOut 'Watchdog-simulated-ready.json'))) {throw 'Simulated watchdog readiness failed'}
+        $env:COBBLE_ACCEPTANCE_WORKFLOW_SHA = (git -C ../acceptance-harness rev-parse HEAD)
+        $env:GITHUB_SHA = $env:COBBLE_BASELINE_SHA
+        $ErrorActionPreference = 'Stop'
+        $env:PYTHONIOENCODING = 'utf-8'
+        $python = Join-Path $env:COBBLE_NATIVE_INSTALL 'runtime\desktop-python\python.exe'
+        $fixture = Join-Path $env:COBBLE_NATIVE_INSTALL 'ci_native_video_narration_varied.py'
+        $out = Join-Path $env:RUNNER_TEMP 'cobble-original-setup-files'
+        $build = Join-Path $out 'Build-receipt.json'
+        $storyboard = Join-Path $out 'Native-video-plan-proof.json'
+        $proof = Join-Path $out 'Native-video-narration-proof.json'
+        Push-Location $env:COBBLE_NATIVE_INSTALL
+        try {
+          & $python -E -m unittest tests.test_ci_native_video_narration -v
+          if ($LASTEXITCODE -ne 0) { throw 'Narration evidence contract failed' }
+          & $python -E $fixture $build $storyboard $proof
+          if ($LASTEXITCODE -ne 0) { throw 'Actual installed Windows speech synthesis failed' }
+        } finally { Pop-Location }
+        $p = Get-Content -LiteralPath $proof -Raw | ConvertFrom-Json
+        if ($p.fixture_profile -ne 'varied') { throw 'Variety evidence missing or mismatched' }
+        $b = Get-Content -LiteralPath $build -Raw | ConvertFrom-Json
+        $story = Get-Content -LiteralPath $storyboard -Raw | ConvertFrom-Json
+        if ($p.scope -ne 'installed-native-storyboard-sapi-narration' -or $p.platform -ne 'win32' -or
+            $p.source_commit -ne $env:GITHUB_SHA -or $p.source_tree -ne $b.source_tree -or
+            $p.setup_sha256 -ne $b.setup_sha256 -or $p.storyboard_sha256 -ne $story.plan_sha256 -or
+            -not $p.actual_windows_speech -or -not $p.reopened_without_regeneration -or
+            $p.scenes.Count -ne 2 -or $p.target_seconds -ne 36 -or $p.measured_seconds -le 0 -or
+            $p.intelligibility_verified -ne $false -or $p.images_acquired -ne $false -or
+            $p.rendered_video_verified -ne $false -or $p.whole_release_verified -ne $false) {
+          throw 'Actual narration proof mismatch'
+        }
+        } finally {
+          New-Item -ItemType File (Join-Path $wdOut 'Watchdog-simulated-stop') -Force | Out-Null
+          $wdDeadline=(Get-Date).AddSeconds(45)
+          while (!(Test-Path (Join-Path $wdOut 'Watchdog-simulated-complete.json')) -and !$wd.HasExited -and (Get-Date) -lt $wdDeadline) {Start-Sleep -Milliseconds 250}
+          if (!(Test-Path (Join-Path $wdOut 'Watchdog-simulated-complete.json'))) {
+            if (!$wd.HasExited) {$wd.Kill()}
+            Get-Content (Join-Path $wdOut 'Watchdog-simulated-stderr.log') -ErrorAction SilentlyContinue
+            throw 'Simulated watchdog did not complete during the capability step'
+          }
+          $wdProof=Get-Content (Join-Path $wdOut 'Watchdog-simulated-complete.json') -Raw | ConvertFrom-Json
+          if ($wdProof.mode -ne 'simulated-connected' -or $wdProof.real_api_requests -ne 0 -or $wdProof.calls -lt 2 -or -not $wdProof.stopped) {throw 'Simulated connection receipt insufficient'}
+        }
+    - uses: actions/upload-artifact@v4
+      with:
+        name: Varied-Cobble-native-video-narration-evidence
+        path: |
+          ${{ runner.temp }}/cobble-original-setup-files/Native-video-narration-proof.json
+          ${{ runner.temp }}/cobble-original-setup-files/Native-video-narration-audio/**/narration.json
+          ${{ runner.temp }}/cobble-original-setup-files/Native-video-narration-audio/**/scene-*/speech.wav
+          ${{ runner.temp }}/cobble-original-setup-files/Native-video-narration-audio/**/scene-*/receipt.json
+        if-no-files-found: error
+    - name: Ensure the reviewed native video renderer is available
+      run: |
+        $env:COBBLE_ACCEPTANCE_WORKFLOW_SHA = (git -C ../acceptance-harness rev-parse HEAD)
+        $env:GITHUB_SHA = $env:COBBLE_BASELINE_SHA
+        $ErrorActionPreference = 'Stop'
+        if (!(Get-Command ffmpeg.exe -ErrorAction SilentlyContinue) -or !(Get-Command ffprobe.exe -ErrorAction SilentlyContinue)) {
+          $url = 'https://github.com/GyanD/codexffmpeg/releases/download/8.1.2/ffmpeg-8.1.2-full_build.zip'
+          $expected = 'B8CDEFAB5F50590A076C27C2B56B0294A0E6154FADED28BA1BA05EBC4F801F57'
+          $archive = Join-Path $env:RUNNER_TEMP 'ffmpeg-8.1.2-full_build.zip'
+          $dest = Join-Path $env:RUNNER_TEMP 'cobble-video-ffmpeg-8.1.2'
+          curl.exe --fail --location --retry 3 --retry-delay 3 --connect-timeout 30 --max-time 240 --output $archive $url
+          if ($LASTEXITCODE -ne 0) { throw 'FFmpeg download failed' }
+          if ((Get-FileHash -Algorithm SHA256 -LiteralPath $archive).Hash -ne $expected) { throw 'FFmpeg archive digest mismatch' }
+          Expand-Archive -LiteralPath $archive -DestinationPath $dest -Force
+          $bin = Join-Path $dest 'ffmpeg-8.1.2-full_build\bin'
+          if (!(Test-Path -LiteralPath (Join-Path $bin 'ffmpeg.exe')) -or !(Test-Path -LiteralPath (Join-Path $bin 'ffprobe.exe'))) { throw 'Pinned FFmpeg pair missing' }
+          $env:Path = "$bin;$env:Path"
+          $bin | Out-File -FilePath $env:GITHUB_PATH -Encoding utf8 -Append
+        }
+        ffmpeg -version
+        if ($LASTEXITCODE -ne 0) { throw 'FFmpeg unavailable' }
+        ffprobe -version
+        if ($LASTEXITCODE -ne 0) { throw 'FFprobe unavailable' }
+    - name: Render actual model-generated video using the pinned native image engine
+      timeout-minutes: 90
+      run: |
+        $ErrorActionPreference='Stop'
+        $wdRoot=$env:COBBLE_NATIVE_INSTALL
+        $wdPython=Join-Path $wdRoot 'runtime\desktop-python\python.exe'
+        $wdOut=Join-Path $env:RUNNER_TEMP 'cobble-original-setup-files/Watchdog-simulated-03'
+        New-Item -ItemType Directory -Path $wdOut -Force | Out-Null
+        $wdFixture=Resolve-Path "$env:GITHUB_WORKSPACE/acceptance-harness/.github/ci/final-20270102/watchdog_connected.py"
+        $wdCmd='-I "'+$wdFixture.Path+'" "'+$wdRoot+'" "'+$wdOut+'"'
+        $wd=Start-Process -FilePath $wdPython -ArgumentList $wdCmd -WorkingDirectory $wdRoot -RedirectStandardOutput (Join-Path $wdOut 'Watchdog-simulated-stdout.log') -RedirectStandardError (Join-Path $wdOut 'Watchdog-simulated-stderr.log') -PassThru
+        try {
+          $wdDeadline=(Get-Date).AddSeconds(60)
+          while (!(Test-Path (Join-Path $wdOut 'Watchdog-simulated-ready.json')) -and !$wd.HasExited -and (Get-Date) -lt $wdDeadline) {Start-Sleep -Milliseconds 250}
+          if ($wd.HasExited -or !(Test-Path (Join-Path $wdOut 'Watchdog-simulated-ready.json'))) {throw 'Simulated watchdog readiness failed'}
+        $env:COBBLE_ACCEPTANCE_WORKFLOW_SHA = (git -C ../acceptance-harness rev-parse HEAD)
+        $env:GITHUB_SHA = $env:COBBLE_BASELINE_SHA
+        $ErrorActionPreference = 'Stop'
+        $env:HF_HUB_DISABLE_IMPLICIT_TOKEN = '1'
+        $env:PYTHONIOENCODING = 'utf-8'
+        $python = Join-Path $env:COBBLE_NATIVE_INSTALL 'runtime\desktop-python\python.exe'
+        $fixture = Join-Path $env:COBBLE_NATIVE_INSTALL 'ci_native_video_render_varied.py'
+        $out = Join-Path $env:RUNNER_TEMP 'cobble-original-setup-files'
+        $build = Join-Path $out 'Build-receipt.json'
+        $storyboard = Join-Path $out 'Native-video-plan-proof.json'
+        $narration = Join-Path $out 'Native-video-narration-proof.json'
+        $proof = Join-Path $out 'Native-video-render-proof.json'
+        Push-Location $env:COBBLE_NATIVE_INSTALL
+        try {
+          & $python -E -m unittest tests.test_native_image_generation tests.test_ci_native_video_render -v
+          if ($LASTEXITCODE -ne 0) { throw 'Native generated image or video evidence contract failed' }
+          & $python -E $fixture $build $storyboard $narration $proof
+          if ($LASTEXITCODE -ne 0) { throw 'Actual pinned diffusion and audiovisual rendering failed' }
+        } finally { Pop-Location }
+        $p = Get-Content -LiteralPath $proof -Raw | ConvertFrom-Json
+        if ($p.fixture_profile -ne 'varied') { throw 'Variety evidence missing or mismatched' }
+        $b = Get-Content -LiteralPath $build -Raw | ConvertFrom-Json
+        $story = Get-Content -LiteralPath $storyboard -Raw | ConvertFrom-Json
+        $speech = Get-Content -LiteralPath $narration -Raw | ConvertFrom-Json
+        if ($p.scope -ne 'actual-installed-native-images-speech-rendered-video' -or $p.platform -ne 'win32' -or
+            $p.source_commit -ne $env:GITHUB_SHA -or $p.source_tree -ne $b.source_tree -or
+            $p.setup_sha256 -ne $b.setup_sha256 -or $p.storyboard_sha256 -ne $story.plan_sha256 -or
+            $p.narration_manifest_sha256 -ne $speech.manifest_sha256 -or
+            $p.image_revision -ne 'cb4df51ea6b332962d8df636d6a4e0209c2f51e9' -or
+            -not $p.actual_generated_images -or -not $p.actual_windows_speech -or -not $p.rendered_video_verified -or
+            -not $p.reopened_without_regeneration -or -not $p.verification.full_decode -or $p.images.Count -ne 2 -or
+            $p.verification.width -ne 1080 -or $p.verification.height -ne 1920 -or $p.verification.fps -ne 24 -or
+            $p.target_seconds -ne 36 -or $p.verification.duration_seconds -lt 26 -or $p.verification.duration_seconds -gt 46 -or
+            $p.intelligibility_verified -ne $false -or $p.creative_quality_verified -ne $false -or
+            $p.publication_rights_verified -ne $false -or $p.whole_release_verified -ne $false) {
+          throw 'Actual generated video proof mismatch'
+        }
+        } finally {
+          New-Item -ItemType File (Join-Path $wdOut 'Watchdog-simulated-stop') -Force | Out-Null
+          $wdDeadline=(Get-Date).AddSeconds(45)
+          while (!(Test-Path (Join-Path $wdOut 'Watchdog-simulated-complete.json')) -and !$wd.HasExited -and (Get-Date) -lt $wdDeadline) {Start-Sleep -Milliseconds 250}
+          if (!(Test-Path (Join-Path $wdOut 'Watchdog-simulated-complete.json'))) {
+            if (!$wd.HasExited) {$wd.Kill()}
+            Get-Content (Join-Path $wdOut 'Watchdog-simulated-stderr.log') -ErrorAction SilentlyContinue
+            throw 'Simulated watchdog did not complete during the capability step'
+          }
+          $wdProof=Get-Content (Join-Path $wdOut 'Watchdog-simulated-complete.json') -Raw | ConvertFrom-Json
+          if ($wdProof.mode -ne 'simulated-connected' -or $wdProof.real_api_requests -ne 0 -or $wdProof.calls -lt 2 -or -not $wdProof.stopped) {throw 'Simulated connection receipt insufficient'}
+        }
+    - uses: actions/upload-artifact@v4
+      with:
+        name: Varied-Cobble-native-generated-video-evidence
+        path: |
+          ${{ runner.temp }}/cobble-original-setup-files/Native-video-render-proof.json
+          ${{ runner.temp }}/cobble-original-setup-files/Native-video-rendered-assets/**/scene-*/image.png
+          ${{ runner.temp }}/cobble-original-setup-files/Native-video-rendered-assets/**/scene-*/receipt.json
+          ${{ runner.temp }}/cobble-original-setup-files/Native-video-rendered-assets/**/visuals.json
+          ${{ runner.temp }}/cobble-original-setup-files/Native-video-rendered-assets/**/render.json
+          ${{ runner.temp }}/cobble-original-setup-files/Native-video-rendered-assets/**/video.mp4
+          ${{ runner.temp }}/cobble-original-setup-files/Native-video-rendered-assets/**/captions.srt
+          ${{ runner.temp }}/cobble-original-setup-files/Native-video-rendered-assets/**/credits.json
+        if-no-files-found: error
+    - uses: actions/upload-artifact@v4
+      if: always()
+      with:
+        name: Watchdog-simulated-${{ github.job }}-evidence
+        path: ${{ runner.temp }}/cobble-original-setup-files/Watchdog-simulated-*/**
+        if-no-files-found: ignore
+        retention-days: 7
+  native-song-extension:
+    runs-on: windows-2022
+    timeout-minutes: 350
+    defaults:
+      run:
+        shell: pwsh
+        working-directory: DeepThorT-Triad
+    steps:
+    - uses: actions/checkout@v4
+      with:
+        ref: ${{ env.COBBLE_BASELINE_SHA }}
+      env:
+        GIT_CONFIG_COUNT: '1'
+        GIT_CONFIG_KEY_0: core.autocrlf
+        GIT_CONFIG_VALUE_0: 'false'
+    - uses: actions/checkout@v4
+      with:
+        ref: ${{ github.sha }}
+        path: acceptance-harness
+        sparse-checkout: .github/ci
+        sparse-checkout-cone-mode: true
+        persist-credentials: false
+      env:
+        GIT_CONFIG_COUNT: '1'
+        GIT_CONFIG_KEY_0: core.autocrlf
+        GIT_CONFIG_VALUE_0: 'false'
+    - uses: actions/download-artifact@v4
+      with:
+        name: Cobble-original-test-only-exact-setup-handoff
+        path: ${{ runner.temp }}/cobble-original-setup-files
+        run-id: '53277542237'
+        github-token: ${{ github.token }}
+    - name: Install the same hashed setup in a new empty Windows runner
+      run: |
+        $env:COBBLE_ACCEPTANCE_WORKFLOW_SHA = (git -C ../acceptance-harness rev-parse HEAD)
+        $env:GITHUB_SHA = $env:COBBLE_BASELINE_SHA
+        $ErrorActionPreference = 'Stop'
+        $out = Join-Path $env:RUNNER_TEMP 'cobble-original-setup-files'
+        $setup = Join-Path $out 'Cobble-Setup.exe'
+        $build = Get-Content -LiteralPath (Join-Path $out 'Build-receipt.json') -Raw | ConvertFrom-Json
+        if ((git rev-parse HEAD) -ne $env:GITHUB_SHA -or $build.source_commit -ne $env:GITHUB_SHA -or
+            $build.setup_sha256 -ne $env:COBBLE_EXPECTED_SETUP_SHA256 -or $build.setup_sha256 -ne (Get-FileHash -LiteralPath $setup -Algorithm SHA256).Hash.ToLowerInvariant()) {
+          throw 'Continuation setup or source identity mismatch'
+        }
+        $target = Join-Path $env:RUNNER_TEMP ('cobble continuation desktop ' + [Guid]::NewGuid().ToString('N'))
+        New-Item -ItemType Directory -Path $target | Out-Null
+        $install = Start-Process -FilePath $setup -ArgumentList "/VERYSILENT /SUPPRESSMSGBOXES /NORESTART /NOICONS /DIR=`"$target`"" -PassThru -Wait
+        if ($install.ExitCode -ne 0) { throw 'Continuation fresh installation failed' }
+        $python = Join-Path $target 'runtime\desktop-python\python.exe'
+        & $python -I -c "import struct,tkinter; assert struct.calcsize('P') == 8; w=tkinter.Tk(); w.destroy()"
+        if ($LASTEXITCODE -ne 0) { throw 'Continuation installed desktop runtime failed native Tk' }
+        & $python -I -c "import sys,pathlib; root=pathlib.Path(sys.argv[1]); sys.path.insert(0,str(root)); from deepthort_local.github_self_workspace import verify_installed_source_origin; assert verify_installed_source_origin(root,expected_commit=sys.argv[2],expected_tree=sys.argv[3])" $target $build.source_commit $build.source_tree
+        if ($LASTEXITCODE -ne 0 -or (Get-FileHash -LiteralPath (Join-Path $target 'Cobble-source-origin.json') -Algorithm SHA256).Hash.ToLowerInvariant() -ne $build.source_origin_sha256) { throw 'Continuation installed source revision mismatch' }
+        $expected = @($build.webview_sha256.PSObject.Properties)
+        if ($expected.Count -ne 7) { throw 'Continuation setup browser manifest differs' }
+        foreach ($entry in $expected) {
+          if ($entry.Name -notmatch '^runtime/cobble-webview/[A-Za-z0-9.]+$' -or
+              $entry.Value -ne (Get-FileHash -LiteralPath (Join-Path $target $entry.Name) -Algorithm SHA256).Hash.ToLowerInvariant()) {
+            throw 'Continuation installed browser file hash mismatch'
+          }
+        }
+        "COBBLE_NATIVE_INSTALL=$target" >> $env:GITHUB_ENV
+    - name: Install and verify actual pinned desktop regression prerequisites
+      run: |
+        $env:COBBLE_ACCEPTANCE_WORKFLOW_SHA = (git -C ../acceptance-harness rev-parse HEAD)
+        $env:GITHUB_SHA = $env:COBBLE_BASELINE_SHA
+        $ErrorActionPreference = 'Stop'
+        $env:HF_HUB_DISABLE_IMPLICIT_TOKEN = '1'
+        $env:PYTHONIOENCODING = 'utf-8'
+        $target = $env:COBBLE_NATIVE_INSTALL
+        $python = Join-Path $target 'runtime\desktop-python\python.exe'
+        $fixture = Join-Path $target 'ci_native_desktop_capabilities.py'
+        $out = Join-Path $env:RUNNER_TEMP 'cobble-original-setup-files'
+        $build = Join-Path $out 'Build-receipt.json'
+        $proof = Join-Path $out 'Native-song-extension-desktop-dependencies.json'
+        & $python -E $fixture $build $proof --dependencies-only
+        if ($LASTEXITCODE -ne 0) { throw 'Installed desktop prerequisite installation failed' }
+        $p = Get-Content -LiteralPath $proof -Raw | ConvertFrom-Json
+        $b = Get-Content -LiteralPath $build -Raw | ConvertFrom-Json
+        $installedHash = (Get-FileHash -LiteralPath (Join-Path $target 'install_desktop_dependencies.py') -Algorithm SHA256).Hash.ToLowerInvariant()
+        if ($p.platform -ne 'win32' -or $p.scope -ne 'installed-desktop-dependencies-only' -or
+            $p.source_commit -ne $env:GITHUB_SHA -or $p.source_tree -ne $b.source_tree -or $p.setup_sha256 -ne $b.setup_sha256 -or
+            $p.installer_source_sha256 -ne $installedHash -or $p.regression_tests -ne 0 -or
+            $p.artifact_verification_performed -ne $false -or $p.whole_release_verified -ne $false -or
+            $p.desktop_dependency_pins.pypdf -ne '7.1.1' -or $p.desktop_dependency_pins.pdfplumber -ne '0.11.7' -or
+            $p.desktop_dependency_pins.reportlab -ne '4.4.3' -or $p.desktop_dependency_pins.coverage -ne '7.16.2' -or
+            $p.desktop_dependency_pins.openpyxl -ne '3.1.5' -or $p.desktop_dependency_pins.'et-xmlfile' -ne '2.0.0' -or
+            $p.desktop_dependency_pins.'python-pptx' -ne '1.0.2' -or $p.desktop_dependency_pins.lxml -ne '5.4.0' -or
+            $p.desktop_dependency_pins.hypothesis -ne '6.151.2' -or $p.desktop_dependency_pins.sortedcontainers -ne '2.4.0' -or
+            $p.desktop_dependency_pins.pillow -ne '11.3.0') { throw 'Desktop prerequisite identity or pin receipt mismatch' }
+    - name: Verify all installed extension contracts and mobile routing
+      run: |
+        $ErrorActionPreference='Stop'
+        $wdRoot=$env:COBBLE_NATIVE_INSTALL
+        $wdPython=Join-Path $wdRoot 'runtime\desktop-python\python.exe'
+        $wdOut=Join-Path $env:RUNNER_TEMP 'cobble-original-setup-files/Watchdog-simulated-01'
+        New-Item -ItemType Directory -Path $wdOut -Force | Out-Null
+        $wdFixture=Resolve-Path "$env:GITHUB_WORKSPACE/acceptance-harness/.github/ci/final-20270102/watchdog_connected.py"
+        $wdCmd='-I "'+$wdFixture.Path+'" "'+$wdRoot+'" "'+$wdOut+'"'
+        $wd=Start-Process -FilePath $wdPython -ArgumentList $wdCmd -WorkingDirectory $wdRoot -RedirectStandardOutput (Join-Path $wdOut 'Watchdog-simulated-stdout.log') -RedirectStandardError (Join-Path $wdOut 'Watchdog-simulated-stderr.log') -PassThru
+        try {
+          $wdDeadline=(Get-Date).AddSeconds(60)
+          while (!(Test-Path (Join-Path $wdOut 'Watchdog-simulated-ready.json')) -and !$wd.HasExited -and (Get-Date) -lt $wdDeadline) {Start-Sleep -Milliseconds 250}
+          if ($wd.HasExited -or !(Test-Path (Join-Path $wdOut 'Watchdog-simulated-ready.json'))) {throw 'Simulated watchdog readiness failed'}
+        $env:COBBLE_ACCEPTANCE_WORKFLOW_SHA = (git -C ../acceptance-harness rev-parse HEAD)
+        $env:GITHUB_SHA = $env:COBBLE_BASELINE_SHA
+        $ErrorActionPreference = 'Stop'
+        $target=$env:COBBLE_NATIVE_INSTALL
+        $python=Join-Path $target 'runtime\desktop-python\python.exe'
+        Push-Location $target
+        try {
+          & $python -E -c "import unittest,sys; sys.path.insert(0,'tests'); loader=unittest.defaultTestLoader; suite=loader.discover('tests',pattern='test_song_extension_*.py'); suite.addTests(loader.loadTestsFromNames(['test_owner_audio_submission','test_owner_audio_routes','test_attached_extension_production'])); r=unittest.TextTestRunner(verbosity=2).run(suite); sys.exit(0 if r.testsRun==138 and r.wasSuccessful() and not r.skipped and not r.expectedFailures and not r.unexpectedSuccesses else 1)"
+          if ($LASTEXITCODE -ne 0) { throw 'Installed extension contracts or scope guards failed' }
+          & $python -E -B ci_native_mobile_chat.py
+          if ($LASTEXITCODE -ne 0) { throw 'Affected installed mobile parity regression failed' }
+        } finally { Pop-Location }
+        } finally {
+          New-Item -ItemType File (Join-Path $wdOut 'Watchdog-simulated-stop') -Force | Out-Null
+          $wdDeadline=(Get-Date).AddSeconds(45)
+          while (!(Test-Path (Join-Path $wdOut 'Watchdog-simulated-complete.json')) -and !$wd.HasExited -and (Get-Date) -lt $wdDeadline) {Start-Sleep -Milliseconds 250}
+          if (!(Test-Path (Join-Path $wdOut 'Watchdog-simulated-complete.json'))) {
+            if (!$wd.HasExited) {$wd.Kill()}
+            Get-Content (Join-Path $wdOut 'Watchdog-simulated-stderr.log') -ErrorAction SilentlyContinue
+            throw 'Simulated watchdog did not complete during the capability step'
+          }
+          $wdProof=Get-Content (Join-Path $wdOut 'Watchdog-simulated-complete.json') -Raw | ConvertFrom-Json
+          if ($wdProof.mode -ne 'simulated-connected' -or $wdProof.real_api_requests -ne 0 -or $wdProof.calls -lt 2 -or -not $wdProof.stopped) {throw 'Simulated connection receipt insufficient'}
+        }
+    - name: Restore pinned public implementation model candidate
+      id: final_cache_restore
+      if: ${{ true }}
+      uses: actions/cache/restore@v4
+      with:
+        path: ${{ runner.temp }}/cobble-public-qwen-coder-v1
+        key: cobble-public-qwen-coder-v1-25d797085dbbe41b1aa8d32bc9ab1e35b7ac10f4
+    - name: Provision all five exact broker roles under existing caps
+      run: |
+        $env:COBBLE_ACCEPTANCE_WORKFLOW_SHA = (git -C ../acceptance-harness rev-parse HEAD)
+        $env:GITHUB_SHA = $env:COBBLE_BASELINE_SHA
+        $ErrorActionPreference = 'Stop'
+        $env:HF_HUB_DISABLE_IMPLICIT_TOKEN = '1'
+        $env:PYTHONIOENCODING = 'utf-8'
+        $python = Join-Path $env:COBBLE_NATIVE_INSTALL 'runtime\desktop-python\python.exe'
+        $fixture = Join-Path $env:COBBLE_NATIVE_INSTALL 'ci_secondary_provision.py'
+        $out = Join-Path $env:RUNNER_TEMP 'cobble-original-setup-files'
+        $build = Join-Path $out 'Build-receipt.json'
+        $proof = Join-Path $out 'Native-continuation-prerequisites.json'
+        & $python -E $fixture $build $proof --full-broker
+        if ($LASTEXITCODE -ne 0) { throw 'Continuation model prerequisite verification failed' }
+        $p = Get-Content -LiteralPath $proof -Raw | ConvertFrom-Json
+        $b = Get-Content -LiteralPath $build -Raw | ConvertFrom-Json
+        if ($p.platform -ne 'win32' -or $p.scope -ne 'same-installer-full-broker-prerequisites' -or
+            $p.source_commit -ne $env:GITHUB_SHA -or $p.source_tree -ne $b.source_tree -or $p.setup_sha256 -ne $b.setup_sha256 -or
+            -not $p.original_libraries_verified -or $p.runtime -ne '2026.4.1.0' -or
+            @($p.roles.PSObject.Properties).Count -ne 5 -or
+            $p.roles.janus.revision -ne '2fa313c463ddcaac532d0ddfc6daa76b08991573' -or
+            $p.roles.implementation.revision -ne '25d797085dbbe41b1aa8d32bc9ab1e35b7ac10f4' -or
+            $p.roles.sentinel.revision -ne '0e0f06a3823a72ab3755ecf9715050b5125cf5a4' -or
+            $p.roles.receptionist.revision -ne 'b467368d16b75df14055562fe927ae8e1f15f7ef' -or
+            $p.roles.memory.revision -ne 'bc0390db9d2caa08e5ab2ba4010e0bfe2f969686' -or
+            -not $p.roles.receptionist.smoke_verified -or -not $p.roles.memory.smoke_verified -or
+            -not $p.roles.janus.smoke_verified -or -not $p.roles.implementation.smoke_verified -or
+            -not $p.roles.sentinel.smoke_verified -or $p.whole_release_verified -ne $false) {
+          throw 'Continuation exact role prerequisite receipt mismatch'
+        }
+    - name: Ensure pinned audio encoder pair for extension
+      run: |
+        $env:COBBLE_ACCEPTANCE_WORKFLOW_SHA = (git -C ../acceptance-harness rev-parse HEAD)
+        $env:GITHUB_SHA = $env:COBBLE_BASELINE_SHA
+        $ErrorActionPreference = 'Stop'
+        if (!(Get-Command ffmpeg.exe -ErrorAction SilentlyContinue) -or !(Get-Command ffprobe.exe -ErrorAction SilentlyContinue)) {
+          $url = 'https://github.com/GyanD/codexffmpeg/releases/download/8.1.2/ffmpeg-8.1.2-full_build.zip'
+          $expected = 'B8CDEFAB5F50590A076C27C2B56B0294A0E6154FADED28BA1BA05EBC4F801F57'
+          $archive = Join-Path $env:RUNNER_TEMP 'ffmpeg-8.1.2-full_build.zip'
+          $dest = Join-Path $env:RUNNER_TEMP 'cobble-video-ffmpeg-8.1.2'
+          curl.exe --fail --location --retry 3 --retry-delay 3 --connect-timeout 30 --max-time 240 --output $archive $url
+          if ($LASTEXITCODE -ne 0) { throw 'FFmpeg download failed' }
+          if ((Get-FileHash -Algorithm SHA256 -LiteralPath $archive).Hash -ne $expected) { throw 'FFmpeg archive digest mismatch' }
+          Expand-Archive -LiteralPath $archive -DestinationPath $dest -Force
+          $bin = Join-Path $dest 'ffmpeg-8.1.2-full_build\bin'
+          if (!(Test-Path -LiteralPath (Join-Path $bin 'ffmpeg.exe')) -or !(Test-Path -LiteralPath (Join-Path $bin 'ffprobe.exe'))) { throw 'Pinned FFmpeg pair missing' }
+          $env:Path = "$bin;$env:Path"
+          $bin | Out-File -FilePath $env:GITHUB_PATH -Encoding utf8 -Append
+        }
+        ffmpeg -version
+        if ($LASTEXITCODE -ne 0) { throw 'FFmpeg unavailable' }
+        ffprobe -version
+        if ($LASTEXITCODE -ne 0) { throw 'FFprobe unavailable' }
+    - name: Verify installed original-segment conversion with actual audio tools
+      run: |
+        $ErrorActionPreference='Stop'
+        $wdRoot=$env:COBBLE_NATIVE_INSTALL
+        $wdPython=Join-Path $wdRoot 'runtime\desktop-python\python.exe'
+        $wdOut=Join-Path $env:RUNNER_TEMP 'cobble-original-setup-files/Watchdog-simulated-02'
+        New-Item -ItemType Directory -Path $wdOut -Force | Out-Null
+        $wdFixture=Resolve-Path "$env:GITHUB_WORKSPACE/acceptance-harness/.github/ci/final-20270102/watchdog_connected.py"
+        $wdCmd='-I "'+$wdFixture.Path+'" "'+$wdRoot+'" "'+$wdOut+'"'
+        $wd=Start-Process -FilePath $wdPython -ArgumentList $wdCmd -WorkingDirectory $wdRoot -RedirectStandardOutput (Join-Path $wdOut 'Watchdog-simulated-stdout.log') -RedirectStandardError (Join-Path $wdOut 'Watchdog-simulated-stderr.log') -PassThru
+        try {
+          $wdDeadline=(Get-Date).AddSeconds(60)
+          while (!(Test-Path (Join-Path $wdOut 'Watchdog-simulated-ready.json')) -and !$wd.HasExited -and (Get-Date) -lt $wdDeadline) {Start-Sleep -Milliseconds 250}
+          if ($wd.HasExited -or !(Test-Path (Join-Path $wdOut 'Watchdog-simulated-ready.json'))) {throw 'Simulated watchdog readiness failed'}
+        $env:COBBLE_ACCEPTANCE_WORKFLOW_SHA = (git -C ../acceptance-harness rev-parse HEAD)
+        $env:GITHUB_SHA = $env:COBBLE_BASELINE_SHA
+        $ErrorActionPreference = 'Stop'
+        $target = $env:COBBLE_NATIVE_INSTALL
+        $python = Join-Path $target 'runtime\desktop-python\python.exe'
+        Push-Location $target
+        try {
+          & $python -E -c "import sys,unittest; sys.path.insert(0,'tests'); suite=unittest.defaultTestLoader.loadTestsFromNames(['test_new_segment_pcm']); r=unittest.TextTestRunner(verbosity=2).run(suite); sys.exit(0 if r.testsRun==6 and r.wasSuccessful() and not r.skipped and not r.expectedFailures and not r.unexpectedSuccesses else 1)"
+          if ($LASTEXITCODE -ne 0) { throw 'Actual encoder segment conversion tests failed or skipped' }
+        } finally { Pop-Location }
+        } finally {
+          New-Item -ItemType File (Join-Path $wdOut 'Watchdog-simulated-stop') -Force | Out-Null
+          $wdDeadline=(Get-Date).AddSeconds(45)
+          while (!(Test-Path (Join-Path $wdOut 'Watchdog-simulated-complete.json')) -and !$wd.HasExited -and (Get-Date) -lt $wdDeadline) {Start-Sleep -Milliseconds 250}
+          if (!(Test-Path (Join-Path $wdOut 'Watchdog-simulated-complete.json'))) {
+            if (!$wd.HasExited) {$wd.Kill()}
+            Get-Content (Join-Path $wdOut 'Watchdog-simulated-stderr.log') -ErrorAction SilentlyContinue
+            throw 'Simulated watchdog did not complete during the capability step'
+          }
+          $wdProof=Get-Content (Join-Path $wdOut 'Watchdog-simulated-complete.json') -Raw | ConvertFrom-Json
+          if ($wdProof.mode -ne 'simulated-connected' -or $wdProof.real_api_requests -ne 0 -or $wdProof.calls -lt 2 -or -not $wdProof.stopped) {throw 'Simulated connection receipt insufficient'}
+        }
+    - name: Check directly affected installed routing and music regressions
+      run: |
+        $env:COBBLE_ACCEPTANCE_WORKFLOW_SHA = (git -C ../acceptance-harness rev-parse HEAD)
+        $env:GITHUB_SHA = $env:COBBLE_BASELINE_SHA
+        $ErrorActionPreference = 'Stop'
+        $target = $env:COBBLE_NATIVE_INSTALL
+        $python = Join-Path $target 'runtime\desktop-python\python.exe'
+        Push-Location $target
+        try {
+          & $python -E -c "import sys,unittest; sys.path.insert(0,'tests'); suite=unittest.defaultTestLoader.loadTestsFromNames(['test_long_music','test_music_structure_audit','test_media_exports','test_chat_action_router','test_conversation_workflow','test_interactive_chat','test_receptionist_object_questions']); r=unittest.TextTestRunner(verbosity=2).run(suite); sys.exit(0 if r.testsRun>0 and r.wasSuccessful() and not r.skipped and not r.expectedFailures and not r.unexpectedSuccesses else 1)"
+          if ($LASTEXITCODE -ne 0) { throw 'Affected installed product regressions failed or skipped' }
+        } finally { Pop-Location }
+    - name: Native source-preserving original song extension
+      env:
+        PYTHONIOENCODING: utf-8
+      run: |
+        $ErrorActionPreference='Stop'
+        $wdRoot=$env:COBBLE_NATIVE_INSTALL
+        $wdPython=Join-Path $wdRoot 'runtime\desktop-python\python.exe'
+        $wdOut=Join-Path $env:RUNNER_TEMP 'cobble-original-setup-files/Watchdog-simulated-03'
+        New-Item -ItemType Directory -Path $wdOut -Force | Out-Null
+        $wdFixture=Resolve-Path "$env:GITHUB_WORKSPACE/acceptance-harness/.github/ci/final-20270102/watchdog_connected.py"
+        $wdCmd='-I "'+$wdFixture.Path+'" "'+$wdRoot+'" "'+$wdOut+'"'
+        $wd=Start-Process -FilePath $wdPython -ArgumentList $wdCmd -WorkingDirectory $wdRoot -RedirectStandardOutput (Join-Path $wdOut 'Watchdog-simulated-stdout.log') -RedirectStandardError (Join-Path $wdOut 'Watchdog-simulated-stderr.log') -PassThru
+        try {
+          $wdDeadline=(Get-Date).AddSeconds(60)
+          while (!(Test-Path (Join-Path $wdOut 'Watchdog-simulated-ready.json')) -and !$wd.HasExited -and (Get-Date) -lt $wdDeadline) {Start-Sleep -Milliseconds 250}
+          if ($wd.HasExited -or !(Test-Path (Join-Path $wdOut 'Watchdog-simulated-ready.json'))) {throw 'Simulated watchdog readiness failed'}
+        $env:COBBLE_ACCEPTANCE_WORKFLOW_SHA = (git -C ../acceptance-harness rev-parse HEAD)
+        $env:GITHUB_SHA = $env:COBBLE_BASELINE_SHA
+        $ErrorActionPreference = 'Stop'
+        $python = Join-Path $env:COBBLE_NATIVE_INSTALL 'runtime\desktop-python\python.exe'
+        $fixture = Join-Path $env:COBBLE_NATIVE_INSTALL 'ci_native_song_extension.py'
+        $out = Join-Path $env:RUNNER_TEMP 'cobble-original-setup-files'
+        $build = Join-Path $out 'Build-receipt.json'
+        $proof = Join-Path $out 'Native-song-extension.json'
+        & $python -E -X utf8 $fixture $build $proof
+        if ($LASTEXITCODE -ne 0) { throw 'Actual installed native extension failed' }
+        $p = Get-Content -LiteralPath $proof -Raw | ConvertFrom-Json
+        $b = Get-Content -LiteralPath $build -Raw | ConvertFrom-Json
+        if ($p.scope -ne 'installed-broker-original-song-extension' -or $p.platform -ne 'win32' -or $p.source_commit -ne $env:GITHUB_SHA -or $p.source_tree -ne $b.source_tree -or $p.setup_sha256 -ne $b.setup_sha256 -or -not $p.exact_source_preserved -or -not $p.distinct_new_scores -or -not $p.accepted_extension_reopened_without_native_calls -or $p.original.duration_seconds -ne 37 -or $p.extended.duration_seconds -ne 59 -or $p.extension_receipt.new_phrase_count -lt 1 -or $p.whole_release_verified -ne $false) { throw 'Extension evidence mismatch' }
+
+        $a = $p.owner_attachment_extension
+        if ($a.source_frames -ne 1620675 -or $a.target_frames -ne 1896300 -or $a.sample_rate -ne 44100 -or -not $a.exact_source_preserved -or -not $a.new_generated_segment_verified -or -not $a.reopened_without_native_calls -or -not $a.flac.verification.lossless_pcm_verified -or $a.flac.verification.decoded_frames -ne 1896300 -or -not $a.receipt.proof.source_prefix_verified -or -not $a.receipt.proof.new_segment_verified -or $a.instrument_and_theme_similarity_verified -ne $false) { throw 'Owner attachment extension proof mismatch' }
+        } finally {
+          New-Item -ItemType File (Join-Path $wdOut 'Watchdog-simulated-stop') -Force | Out-Null
+          $wdDeadline=(Get-Date).AddSeconds(45)
+          while (!(Test-Path (Join-Path $wdOut 'Watchdog-simulated-complete.json')) -and !$wd.HasExited -and (Get-Date) -lt $wdDeadline) {Start-Sleep -Milliseconds 250}
+          if (!(Test-Path (Join-Path $wdOut 'Watchdog-simulated-complete.json'))) {
+            if (!$wd.HasExited) {$wd.Kill()}
+            Get-Content (Join-Path $wdOut 'Watchdog-simulated-stderr.log') -ErrorAction SilentlyContinue
+            throw 'Simulated watchdog did not complete during the capability step'
+          }
+          $wdProof=Get-Content (Join-Path $wdOut 'Watchdog-simulated-complete.json') -Raw | ConvertFrom-Json
+          if ($wdProof.mode -ne 'simulated-connected' -or $wdProof.real_api_requests -ne 0 -or $wdProof.calls -lt 2 -or -not $wdProof.stopped) {throw 'Simulated connection receipt insufficient'}
+        }
+    - uses: actions/upload-artifact@v4
+      if: always()
+      with:
+        name: Cobble-native-song-extension-evidence
+        path: |-
+          ${{ runner.temp }}/cobble-original-setup-files/Native-song-extension*
+          ${{ runner.temp }}/cobble-original-setup-files/Installed-boot-proof.json
+          ${{ runner.temp }}/cobble-original-setup-files/Build-receipt.json
+        if-no-files-found: error
+        retention-days: 7
+    - uses: actions/upload-artifact@v4
+      if: always()
+      with:
+        name: Watchdog-simulated-native-song-extension-evidence
+        path: ${{ runner.temp }}/cobble-original-setup-files/Watchdog-simulated-*/**
+        if-no-files-found: ignore
+        retention-days: 7
