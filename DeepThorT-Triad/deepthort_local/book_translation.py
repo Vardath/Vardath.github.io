@@ -1,5 +1,6 @@
 """Local, passage-aligned translation drafts, separate from book analysis."""
 from contextlib import closing, contextmanager, ExitStack
+from contextvars import ContextVar
 from collections import Counter
 from hashlib import sha256
 from html import escape
@@ -403,6 +404,10 @@ def _target_agreement_key(text, language):
     return text
 
 
+# Per-request, in-memory specialist evidence; never share between sessions.
+_ONLINE_LOCAL_EVIDENCE = ContextVar('online_local_evidence', default=None)
+
+
 def _translate_inline_online_first(client,session,request,cancelled,stage,policy):
     """Online draft first; independent local evidence, never a silent vote.
 
@@ -431,21 +436,28 @@ def _translate_inline_online_first(client,session,request,cancelled,stage,policy
                         policy={'mode':'internet-only','host':policy['host']})
     _check(cancelled)
     stage('Checking independent local translation')
+    observed=[]
+    token=_ONLINE_LOCAL_EVIDENCE.set(observed)
     try:
         local=_translate_fragment_local(client,session+'-local',language,'Chat source',source,cancelled,explicit_source=local_explicit)
     except InterruptedError:raise
     except (OSError,ValueError,RuntimeError,TypeError,KeyError,AttributeError,ImportError):
         local=('untranslated','','Local translation unavailable.')
+        observed.clear()
+    finally:
+        _ONLINE_LOCAL_EVIDENCE.reset(token)
     _check(cancelled)
     rs,rt,rn=remote;ls,lt,ln=local
     from .translation_multilingual import CODES
     declared_code=CODES.get(explicit)
     # Apply the same source-bound safeguards to the remote draft as to the
     # local specialists; internet-only remains a separate unmodified route.
+    raw_remote_issues=[]
     if rs=='draft' and rt and declared_code in {'ceb','mg','sw'} and language.casefold()=='english':
         from .translation_lexical_evidence import source_licensed_gender_postedit,lexical_conflicts
         receipt={'source_language':declared_code}
         raw=rt
+        raw_remote_issues=lexical_conflicts(source,raw,language,receipt)
         rt=source_licensed_gender_postedit(source,raw,language,receipt)
         if rt!=raw:
             rn+=' Source-licensed neutral pronoun edit; original SHA-256 '+sha256(raw.encode('utf8')).hexdigest()+'.'
@@ -463,6 +475,24 @@ def _translate_inline_online_first(client,session,request,cancelled,stage,policy
     if rs==ls=='draft' and _target_agreement_key(rt,language)==_target_agreement_key(lt,language):
         agreement='agree exactly' if rt==lt else 'agree apart from non-meaning-changing typography'
         return rt+'\n\nOnline and local translators '+agreement+'. Machine translation; not independently human-verified. '+rn
+    # Compare the online result to every independently reviewed, intact
+    # specialist draft, not just the single local display candidate.
+    # A corroborating alternative remains a machine draft, not proof.
+    source_hash=sha256(source.encode('utf8')).hexdigest()
+    eligible=[e for e in observed if e['source_sha256']==source_hash
+              and e['source_language']==declared_code and declared_code
+              and e['target']==language and not e['issues']
+              and not e['participant_disagreement'] and not e['ambiguous_source']]
+    matching=[e for e in eligible if rt and _target_agreement_key(e['draft'],language)==_target_agreement_key(rt,language)]
+    if rs=='draft' and matching:
+        return (rt+'\n\nOnline draft corroborated by an independent source-only specialist candidate ('+
+                matching[0]['pair']+'); another local candidate may disagree. Machine translation; not independently human-verified. '+rn+' '+ln)
+    if lt and ls=='draft' and raw_remote_issues and any(e['draft']==lt for e in eligible):
+        # Explicit source violation is negative evidence against the raw
+        # provider output. Prefer the locally screened draft for inspection.
+        # Do not imply the absence of a detected error proves correctness.
+        return (lt+'\n\nProvisional local preference: the online draft contained an explicit source discrepancy. '
+                'Independent semantic confirmation is still required. '+rn+' '+ln)
     if not rt and lt:
         return (('Translation incomplete or uncertain:\n' if ls!='draft' else '')+lt+
                 '\n\nLocal fallback (online translation unavailable or unsupported). Machine translation; not independently human-verified. '+ln+' '+rn)
@@ -1726,6 +1756,13 @@ def _specialist_only_review(client,session,language,source,primary,cancelled,*,s
             ('; same dedicated model retried from source evidence and reduced detected discrepancies from '+str(len(r['source_evidence_retry']['initial_issues']))+' to '+str(len(r['source_evidence_retry']['revised_issues'])) if r.get('source_evidence_retry') else '')+
             ('; discrepancies: '+'; '.join(issues) if issues else '; no detected local contradiction'))
     all_notes=' | '.join(receipt_note(e) for e in clean+flagged)
+    observed=_ONLINE_LOCAL_EVIDENCE.get()
+    if observed is not None:
+        for r,draft,issues in clean+flagged:
+            observed.append({'source_sha256':source_hash,'source_language':r.get('source_language'),
+                             'target':language,'pair':str(r['pair']),'draft':draft,'issues':tuple(issues),
+                             'participant_disagreement':participant_disagreement,
+                             'ambiguous_source':len(r.get('source_language_candidates') or [])>1})
     prefix='Dedicated translator-only comparison; no receptionist or general-model linguistic review. Not human-verified. '
     if declared_source:prefix+='Source language supplied by user ('+declared_source+'); not independently confirmed. '
     if agree:

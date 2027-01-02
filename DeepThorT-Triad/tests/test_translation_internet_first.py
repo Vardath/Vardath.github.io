@@ -90,6 +90,58 @@ class InternetFirst(unittest.TestCase):
         self.assertIn('original SHA-256',r)
         self.assertIn('Translation uncertain',r)
 
+    def test_remote_can_match_non_displayed_clean_specialist(self):
+        from hashlib import sha256
+        source='El martes, la cocinera guardó el cuchillo en el cajón.'
+        request=('English',source,'Spanish')
+        first='On Tuesday, the cook put the fork in the drawer.'
+        second='On Tuesday the cook put the knife in the drawer.'
+        remote=('draft','On Tuesday, the cook put the knife in the drawer.','remote')
+        def receipt(pair,model,draft):
+            return dict(pair=pair,model_sha256=model*64,source_sha256=sha256(source.encode()).hexdigest(),
+                        source_language='es',declared_source='es',draft=draft,roundtrip='diagnostic '+pair)
+        p=receipt('hymt3','a',first);q=receipt('multilingual','b',second)
+        def local(*a,**kw):
+            return books._specialist_only_review(None,'s','English',source,p,lambda:False,declared_source='es')
+        with patch.object(online,'internet_only',return_value=remote),patch.object(books,'_translate_fragment_local',side_effect=local),patch.object(books,'_neural_receipt',return_value=None),patch.object(books,'_multilingual_receipt',return_value=q),patch('deepthort_local.translation_lexical_evidence.lexical_conflicts',return_value=[]),patch('deepthort_local.translation_calendar_evidence.conflict',return_value=False):
+            result=books.translate_inline(None,'test',request,lambda:False,online_policy=self.policy)
+            self.assertTrue(result.startswith(remote[1]))
+            self.assertIn('corroborated by an independent',result)
+            self.assertIn('not independently human-verified',result)
+            # A receipt with an explicit discrepancy cannot corroborate.
+            with patch('deepthort_local.translation_lexical_evidence.lexical_conflicts',side_effect=lambda src,draft,*a,**k:['conflict'] if draft==second else []):
+                result=books.translate_inline(None,'test',request,lambda:False,online_policy=self.policy)
+                self.assertIn('No automatic winner',result)
+        self.assertIsNone(books._ONLINE_LOCAL_EVIDENCE.get())
+
+    def test_source_conflict_prefers_only_screened_local_candidate(self):
+        from hashlib import sha256
+        source='Namaky boky i Miora, fa tsy namaky gazety.'
+        request=('English',source,'Malagasy')
+        remote=('draft',"Miora read a book, but she didn't read a newspaper.",'remote')
+        local='Miora read a book, but not a newspaper.'
+        def verify(*a,**kw):
+            books._ONLINE_LOCAL_EVIDENCE.get().append(dict(source_sha256=sha256(source.encode()).hexdigest(),
+                source_language='mg',target='English',pair='multilingual',draft=local,issues=(),
+                participant_disagreement=False,ambiguous_source=False))
+            return ('draft',local,'local')
+        with patch.object(online,'internet_only',return_value=remote),patch.object(books,'_translate_fragment_local',side_effect=verify):
+            result=books.translate_inline(None,'test',request,lambda:False,online_policy=self.policy)
+        self.assertTrue(result.startswith(local))
+        self.assertIn('Provisional local preference',result)
+        self.assertIn('Independent semantic confirmation',result)
+        with patch.object(online,'internet_only',return_value=remote),patch.object(books,'_translate_fragment_local',return_value=('draft',local,'no receipts')):
+            result=books.translate_inline(None,'test',request,lambda:False,online_policy=self.policy)
+        self.assertIn('No automatic winner',result)
+
+    def test_utf8_byte_limit_keeps_multibyte_paragraph_local(self):
+        source='今日も雨が降っています。' * 24
+        self.assertLess(len(source),500)
+        self.assertGreater(len(source.encode('utf8')),500)
+        with patch.object(online,'internet_only',side_effect=AssertionError('Sent over byte limit')),patch.object(books,'_translate_fragment_local',return_value=('draft','Local paragraph.','local')):
+            result=books.translate_inline(None,'test',('English',source,'Japanese'),lambda:False,online_policy=self.policy)
+        self.assertIn('kept local',result)
+
     def test_conflict_no_winner(self):
         r=self.run_route(('draft','Hello, five books.','remote'),('draft','Hello, four books.','local'))
         self.assertIn('No automatic winner',r);self.assertIn('five books',r);self.assertIn('four books',r)
