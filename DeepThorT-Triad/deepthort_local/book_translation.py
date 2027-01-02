@@ -2170,7 +2170,7 @@ def _translate_fragment_local(client, session, language, locator, source, cancel
                             for r,v in unresolved[1:])
             return result[0],result[1],result[2]+' Additional unresolved specialist candidates: '+notes+'.'
         return result
-    if declared_source and not fictional_target:
+    if declared_source and not (fictional_target or fictional_source):
         return 'untranslated','','No dedicated translator accepted the declared source language; no general-model translation substituted.'
     from .translation_modern_morphology import evidence_for_app,review_hint as grammar_review_hint
     # The non-specialist fallback can consult the same reviewed local memory
