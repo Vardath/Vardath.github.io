@@ -124,7 +124,7 @@ jobs:
         \ r=unittest.TextTestRunner(verbosity=2).run(suite); sys.exit(0 if r.testsRun==6 and r.wasSuccessful()\
         \ and not r.skipped else 1)\"\n  if ($LASTEXITCODE -ne 0) { throw 'Installed explicit control\
         \ tests failed' }\n  & $python -c \"import unittest,sys; suite=unittest.defaultTestLoader.loadTestsFromNames(['test_script_transliteration','test_chat_capabilities']);\
-        \ r=unittest.TextTestRunner(verbosity=2).run(suite); sys.exit(0 if r.testsRun==15 and r.wasSuccessful()\
+        \ r=unittest.TextTestRunner(verbosity=2).run(suite); sys.exit(0 if r.testsRun==18 and r.wasSuccessful()\
         \ and not r.skipped and not r.expectedFailures and not r.unexpectedSuccesses else 1)\"\n  if ($LASTEXITCODE\
         \ -ne 0) { throw 'Installed translation attachment regressions failed' }\n  & $python -c \"import\
         \ unittest,sys; suite=unittest.defaultTestLoader.loadTestsFromNames(['test_video_timing_repair']);\
@@ -150,7 +150,7 @@ jobs:
         \  installed_into_empty_folder=$true; guarded_nonempty_folder=$true; bundled_tk_launched=$true\n\
         \  simplified_original_controller_native_probe=$true; installed_launcher_heartbeat=$true; native_interface_regression_tests=69;\
         \ native_interface_skipped=0; gpt_watchdog_regression_tests=10; explicit_control_regression_tests=6;\
-        \ attachment_translation_regression_tests=15; installed_source_checkout_verified=$true\n  actual_models_verified=$false;\
+        \ attachment_translation_regression_tests=18; narration_timing_regression_tests=11; installed_source_checkout_verified=$true\n  actual_models_verified=$false;\
         \ original_library_suite_verified=$false; whole_release_verified=$false\n} | ConvertTo-Json |\
         \ Tee-Object -FilePath (Join-Path $out 'Installed-boot-proof.json')\n\"COBBLE_NATIVE_INSTALL=$target\"\
         \ >> $env:GITHUB_ENV\n"
