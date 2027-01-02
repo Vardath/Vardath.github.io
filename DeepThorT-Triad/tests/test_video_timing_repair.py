@@ -191,6 +191,33 @@ class TimingRepair(unittest.TestCase):
             self.assertEqual(len(reviews),2)
             self.assertEqual(result[0]['scripts'][1]['narration'],self.plan['scripts'][1]['narration']+' '+self.additions[1])
 
+    def test_small_complete_sentence_overshoot_is_measured_not_discarded(self):
+        # A 14-word complete sentence is just over the nominal 12-word
+        # remaining budget. Preserve it and measure actual speech.
+        original=manifest(self.plan,[10,10])
+        additions=[
+            "I watched the warm glow dance across the carved stones as the wind rose.",
+            "Along the distant shoreline the water shimmered in pale light beneath an ancient tree.",
+        ]
+        self.assertEqual([len(x.split()) for x in additions],[14,14])
+        reviews=[]
+        class Council:
+            def _run(other,client,**kw):
+                p=kw['prompt'].split('\nCURRENT NARRATION: ',1)[1].split('\nMEASURED SECONDS:',1)[0]
+                return json.dumps({'addition':additions[0 if 'brass lantern' in p else 1]})
+        with tempfile.TemporaryDirectory() as tmp:
+            root=Path(tmp)
+            revised,audio,_,path=repair.correct(root,self.req,self.plan,original,root/'old',None,Council(),
+                review=lambda p,_:(reviews.append(p) or {'accepted':True}),
+                cancelled=lambda:False,stage=lambda _:None,
+                narrate=lambda folder,request,plan,**kw:(manifest(plan,[15.1,15.1]),folder/'new'))
+            self.assertIsNotNone(path)
+            self.assertEqual(audio['total_seconds'],30.2)
+            self.assertEqual(len(reviews),2)
+            for old,new,addition in zip(self.plan['scripts'],revised['scripts'],additions):
+                self.assertEqual(new['narration'],old['narration']+' '+addition)
+                self.assertEqual(new['visual'],old['visual'])
+
     def test_protected_or_already_close_text_not_rewritten(self):
         request=dict(self.req,prompt=self.req['prompt']+' Use the script verbatim.')
         self.assertFalse(repair.eligible(request,self.plan,self.original))

@@ -43,6 +43,18 @@ def typed_generation_schema(messages):
         choices=[v['id'] for v in json.loads(match[1])]
         return json.dumps({'type':'object','properties':{'choice':{'enum':choices}},
                            'required':['choice'],'additionalProperties':False},separators=(',',':'))
+    if prompt.startswith('COBBLE_LONG_MUSIC_LYRIC_WORDS\n'):
+        from .long_music import PITCH_NAMES
+        notes=[k for k,v in PITCH_NAMES.items() if 45<=v<=84]
+        instruction=prompt.partition('\nOWNER BRIEF:')[0]
+        bounds=re.search(r'The line must contain (\d+) to (\d+) words and at most (\d+) syllables\.',instruction)
+        if not bounds:return None
+        low,high,_=map(int,bounds.groups())
+        if not 1<=low<=high<=100:return None
+        return json.dumps({'type':'object','properties':{
+            'words':{'type':'array','items':{'type':'string','pattern':r"^[A-Za-z]+('[A-Za-z]+)?$",'minLength':1,'maxLength':32},'minItems':low,'maxItems':high},
+            'melody':{'type':'array','items':{'enum':notes},'minItems':4,'maxItems':8}},
+            'required':['words','melody'],'additionalProperties':False},separators=(',',':'))
     if prompt.startswith('COBBLE_LONG_MUSIC_LYRICS\n'):
         from .long_music import PITCH_NAMES
         notes=[k for k,v in PITCH_NAMES.items() if 45<=v<=84]

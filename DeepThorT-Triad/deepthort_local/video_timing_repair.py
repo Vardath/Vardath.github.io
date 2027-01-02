@@ -117,6 +117,11 @@ def revised_plan(state,request,plan,narration,client,council,*,review,cancelled,
                 extending=ratio>1
                 minimum=min(lower-count_now,8) if extending else lower
                 maximum=upper-count_now if extending else upper
+                # A word count is only a pacing estimate: allow a complete
+                # final sentence a small margin; actual synthesized duration
+                # (not this estimate) decides whether the revision improves.
+                if extending and maximum<=15:
+                    maximum=min(170-count_now,maximum+3)
                 goal=max(minimum,wanted-count_now) if extending else wanted
                 if minimum>maximum:return None
                 if extending:
@@ -189,12 +194,17 @@ def revised_plan(state,request,plan,narration,client,council,*,review,cancelled,
                             continue
                         candidate=value
                         journal.save(stage_id,candidate,proposal(candidate),focus,verdict);break
-                    if candidate is None:return None
+                    if candidate is None:
+                        if extending and current!=original:
+                            stage(f'Video timing scene {row["scene"]}: retaining reviewed partial revision for measurement')
+                            break
+                        return None
                 current=proposal(candidate)['script']['narration']
                 if not extending:break
             if not lower<=len(current.split())<=upper:
-                stage(f'Video timing scene {row["scene"]} remains outside the measured word budget')
-                return None
+                stage(f'Video timing scene {row["scene"]} differs from estimated word budget; actual speech will decide')
+                if not (ratio>1 and current!=original and len(current.split())<=min(170,upper+3)):
+                    return None
             changed['scripts'][i]['narration']=current
         v.validate_plan(request,changed)
         write_once(result_path,{'plan':changed,'sha256':sha(v.canonical(changed))})

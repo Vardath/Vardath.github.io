@@ -5930,7 +5930,7 @@ class DeepThorTDesktop(tk.Tk):
                     node=local_vision_node(ROOT)
                     if not node:raise RuntimeError('Node is needed for the local image reader')
                     original=caption_attached_images(original,pictures,
-                        lambda batch:self._capture_media_process([node,str(ROOT/'vision_caption.mjs'),*batch],'Read chat picture'),
+                        lambda batch:self._capture_media_process([node,str(ROOT/'vision_caption.mjs'),'--compare-observations',*batch],'Read chat picture'),
                         cancelled,max_chars=MAX_INFERENCE_PROMPT,records=attachment_records)
                     if original is None:return
                     paths=[x for x in paths if classify(x)!='image']
@@ -8872,7 +8872,7 @@ class DeepThorTDesktop(tk.Tk):
                                 or current['state']!='running'
                                 or (j['mode']=='build' and self._superseded_build(j)))
                         prompt=caption_attached_images(prompt,pictures,
-                            lambda batch:self._capture_media_process([node,str(ROOT/'vision_caption.mjs'),*batch],'Read attached image'),
+                            lambda batch:self._capture_media_process([node,str(ROOT/'vision_caption.mjs'),'--compare-observations',*batch],'Read attached image'),
                             attachment_job_stopped,max_chars=MAX_INFERENCE_PROMPT)
                         if prompt is None:return
                         paths=[x for x in paths if classify(x)!='image']

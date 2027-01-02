@@ -350,7 +350,8 @@ class InstalledMobile(unittest.TestCase):
             displayed_answer=attachment_reply_with_provenance(answer_with_files)
             def vision_boundary(argv,label):
                 self.assertEqual(Path(argv[1]).name,'vision_caption.mjs')
-                paths=[Path(path) for path in argv[2:]]
+                self.assertEqual(argv[2],'--compare-observations')
+                paths=[Path(path) for path in argv[3:]]
                 self.assertEqual(paths,[original_paths[0],original_paths[3]])
                 self.assertIn(label,('Read chat picture','Read attached image'))
                 results=[]

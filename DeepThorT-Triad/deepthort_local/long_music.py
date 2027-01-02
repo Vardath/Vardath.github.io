@@ -594,7 +594,7 @@ def produce(state,request,client,council,*,review,cancelled,stage):
         feedback='';partial=None
         choice_match=re.search(r'\nCHOICES: (.+)\nOWNER BRIEF:',prompt) if prompt.startswith(('COBBLE_LONG_MUSIC_CHOICE\n','COBBLE_LONG_MUSIC_VARIATION\n')) else None
         offered=json.loads(choice_match[1]) if choice_match else []
-        rejected_choices=set()
+        rejected_choices=set(); separated_lyric=False
         for attempt in range(attempts):
             v=None
             stop()
@@ -607,17 +607,25 @@ def produce(state,request,client,council,*,review,cancelled,stage):
                 # Preserve the original stage identity and exact full-score
                 # review; record revised prompt identity for each actual call.
                 narrowed=prompt[:choice_match.start(1)]+canonical(remaining)+prompt[choice_match.end(1):]
+            if separated_lyric:
+                narrowed=narrowed.replace('COBBLE_LONG_MUSIC_LYRICS\n','COBBLE_LONG_MUSIC_LYRIC_WORDS\n',1)
+                narrowed=narrowed.replace('Return compact JSON {line,melody}.','Return compact JSON {words,melody}. Each word is its own array item, never join words.')
             actual=narrowed+(f'\nPrevious proposal rejected: {feedback[:500]}. Correct this stage, preserve scope.' if attempt else '')
             try:
                 response=council._run(client,role='JANUS_LONG_MUSIC_'+name.upper(),session='long-music-'+str(scope['id']),
                     evidence_sha=sha(canonical([identity,attempt,feedback])),prompt=actual,stage=stage,max_tokens=budget)
                 from .chat_action_router import typed_model_json
                 v=typed_model_json(response)
+                if separated_lyric:
+                    from .lyric_singing import words_to_lyric
+                    v=words_to_lyric(v)
                 validator(v)
                 if choice_match and v.get('choice') in rejected_choices:
                     raise ValueError('Previously independently rejected score is not offered')
             except (ValueError,TypeError,KeyError) as e:
                 feedback=str(e)
+                if prompt.startswith('COBBLE_LONG_MUSIC_LYRICS\n') and feedback.startswith('No verified English pronunciation'):
+                    separated_lyric=True
                 if prompt.startswith('COBBLE_LONG_MUSIC_LYRICS\n') and isinstance(v,dict) and isinstance(v.get('line'),str):
                     feedback+=' Do not repeat this rejected line: '+json.dumps(v['line'][:240],ensure_ascii=False)
                 if feedback=='Write at least two musically different cells' and isinstance(v,dict):partial=v

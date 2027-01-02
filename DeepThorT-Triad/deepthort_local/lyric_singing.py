@@ -121,6 +121,17 @@ def verified_word_pronunciation(word,lexicon):
     raise ValueError('No verified English pronunciation for '+word)
 
 
+def words_to_lyric(value):
+    """Assemble model-selected separate words, never infer missing spaces or words."""
+    if not isinstance(value,dict) or set(value)!={'words','melody'}:
+        raise ValueError('Expected separate lyric words and melody')
+    words=value['words']
+    if not isinstance(words,list) or not 1<=len(words)<=100 or any(
+        not isinstance(w,str) or len(w)>32 or not WORD.fullmatch(w) for w in words):
+        raise ValueError('Each lyric word must be a separate English word')
+    return {'line':' '.join(words),'melody':value['melody']}
+
+
 def allocate_lyrics(value,lexicon,row,bpm,pitch_names,ppq=480):
     """The model writes lyrics and a melodic cell; a local timing tool meters syllables."""
     if not isinstance(value,dict) or set(value)!={'line','melody'}:
