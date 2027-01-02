@@ -73,6 +73,34 @@ def _complete_addition(text,minimum,maximum,accepted=''):
     selected=' '.join(parts)
     return selected if minimum<=len(selected.split())<=maximum else text
 
+def _condensation_candidates(original,minimum,maximum,goal):
+    """Select whole, previously reviewed sentences, preserving source order.
+
+    The independent scene review must still approve any omissions. This is
+    a pacing fallback when a model repeatedly over-condenses; no audio
+    manipulation, fabricated narration or arbitrary word truncation.
+    """
+    sentences=list(_sentences(original))
+    if len(sentences)<2 or " ".join(sentences).split()!=original.split():
+        return []
+    # Keep up to four distinct paths per word count, without exponential search.
+    paths={0:[()]}
+    for index,sentence in enumerate(sentences):
+        count=len(sentence.split())
+        for total,choices in [(total,tuple(choices)) for total,choices in paths.items()]:
+            if total+count>maximum:continue
+            candidates=paths.setdefault(total+count,[])
+            for choice in choices[:]:
+                seq=(*choice,index)
+                if seq not in candidates and len(candidates)<4:candidates.append(seq)
+    options=[]
+    for size,choices in paths.items():
+        if not minimum<=size<=maximum:continue
+        for choice in choices:
+            if len(choice)==len(sentences):continue
+            options.append((abs(size-goal),0 if choice[0]==0 else 1,choice))
+    return [" ".join(sentences[i] for i in choice) for _,_,choice in sorted(options)[:4]]
+
 def revised_plan(state,request,plan,narration,client,council,*,review,cancelled,stage):
     """Return a new reviewed plan and exact file path, or None if protected/unrepairable."""
     v.validate_plan(request,plan)
@@ -194,6 +222,22 @@ def revised_plan(state,request,plan,narration,client,council,*,review,cancelled,
                             continue
                         candidate=value
                         journal.save(stage_id,candidate,proposal(candidate),focus,verdict);break
+                    if candidate is None and not extending:
+                        # The model can over-condense a previously accepted
+                        # passage despite repeated word-budget instructions.
+                        for excerpt in _condensation_candidates(current,minimum,maximum,goal):
+                            if stop():raise ValueError('Measured narration revision cancelled')
+                            try:
+                                value=validated({'narration':excerpt})
+                                verdict=review(proposal(value),focus)
+                                if not isinstance(verdict,dict) or verdict.get('accepted') is not True:
+                                    continue
+                            except (ValueError,SpecificationRejected):
+                                continue
+                            candidate=value
+                            journal.save(stage_id,candidate,proposal(candidate),focus,verdict)
+                            stage(f'Video timing scene {row["scene"]}: independently reviewed complete-sentence reduction')
+                            break
                     if candidate is None:
                         if extending and current!=original:
                             stage(f'Video timing scene {row["scene"]}: retaining reviewed partial revision for measurement')

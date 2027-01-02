@@ -218,6 +218,37 @@ class TimingRepair(unittest.TestCase):
                 self.assertEqual(new['narration'],old['narration']+' '+addition)
                 self.assertEqual(new['visual'],old['visual'])
 
+    def test_overcondensation_retries_previously_reviewed_complete_sentences(self):
+        original_parts=[
+            ["I found a brass lantern beneath the stone arch.",
+             "The small flame illuminated the path ahead of me.",
+             "Beyond the arch moss covered the weathered stones."],
+            ["I crossed a silver river in the early morning.",
+             "A line of stepping stones led to the shore.",
+             "The mist drifted slowly over the distant reeds."]
+        ]
+        for row,parts in zip(self.plan['scripts'],original_parts):
+            row['narration']=' '.join(parts)
+        initial=manifest(self.plan,[21,21])
+        reviews=[];calls=[]
+        class Council:
+            def _run(other,client,**kw):
+                calls.append(kw)
+                return json.dumps({'narration':'Too brief.'})
+        with tempfile.TemporaryDirectory() as tmp:
+            result=repair.revised_plan(tmp,self.req,self.plan,initial,None,Council(),
+                review=lambda p,_:(reviews.append(p) or {'accepted':True}),
+                cancelled=lambda:False,stage=lambda _:None)
+            self.assertIsNotNone(result)
+            self.assertEqual(len(calls),6)
+            for row,parts,reviewed in zip(result[0]['scripts'],original_parts,reviews):
+                self.assertEqual(row['narration'],reviewed['script']['narration'])
+                self.assertTrue(all(sentence in parts for sentence in repair._sentences(row['narration'])))
+                self.assertEqual(len(list(repair._sentences(row['narration']))),2)
+            with tempfile.TemporaryDirectory() as rejected:
+                self.assertIsNone(repair.revised_plan(rejected,self.req,self.plan,initial,None,Council(),
+                    review=lambda *_:{'accepted':False},cancelled=lambda:False,stage=lambda _:None))
+
     def test_protected_or_already_close_text_not_rewritten(self):
         request=dict(self.req,prompt=self.req['prompt']+' Use the script verbatim.')
         self.assertFalse(repair.eligible(request,self.plan,self.original))
