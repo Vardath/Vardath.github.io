@@ -843,8 +843,8 @@ def lexical_conflicts(source,target,language,receipt,*,context=None):
             # participant and a conjunction before an actor-voice form.
             if (not malagasy_metalinguistic(source)
                     and len(re.findall(r"(?<![\w’'])i\s+[A-Z][^\W\d_]+\b",source))==1
-                    and find(r'\bary\s+(?:na|ni|ma|mi|ha|hi)[^\W\d_]{3,}\b',source)
-                    and find(r'\b(?:and|then)\s+(?:he|she)\b',target)
+                    and find(r'\b(?:ary\s+|fa\s+tsy\s+)(?:na|ni|ma|mi|ha|hi)[^\W\d_]{3,}\b',source)
+                    and find(r'\b(?:and|then|but)\s+(?:he|she)\b',target)
                     and not find(r'\b(?:lahy|vavy|lehilahy|vehivavy|reny|ray|rahavavy|rahalahy|zanakalahy|zanakavavy|zazalahy|zazavavy)\b',source+' '+(context or ''))):
                 hits.append('Malagasy coordinated named actor does not establish natural sex; preserve shared actor without guessing gender.')
             # Malagasy Dictionary and Encyclopedia, lakile: key.
@@ -1309,6 +1309,20 @@ def source_licensed_gender_postedit(source,draft,language,receipt,*,context=None
         if len(names)==1 and len(clauses)==2 and not re.search(r'[.!?]\s+\S',source) and re.search(r'\b(?:niya|siya)\b',clauses[1],re.I):
             parts=re.split(r'(,?\s+but\s+)',draft,flags=re.I)
             if (len(parts)==3 and re.search(r'(?<!\w)'+re.escape(names[0])+r'\b',parts[0])
+                    and not re.search(r'[.!?]\s+\S',draft)
+                    and len(re.findall(r'\b(?:he|she|him|her|his|hers|himself|herself)\b',draft,re.I))==1
+                    and re.match(r'(?i:he|she) (?:did|will|would|could|can|should|might|must|may|had) not\b',parts[2])):
+                candidate=parts[0]+parts[1]+re.sub(r'^(?i:he|she) ', 'they ',parts[2],count=1)
+                after=lexical_conflicts(source,candidate,language,receipt,context=context)
+                if not any(gender(h) for h in after) and not any(h not in issues for h in after):return candidate
+    if code=='mg' and not malagasy_metalinguistic(source):
+        names=re.findall(r"(?<![\w’'])i\s+([A-Z][^\W\d_]+)\b",source)
+        clauses=re.split(r'\bfa\s+tsy\b',source.strip(),flags=re.I)
+        if (len(names)==1 and len(clauses)==2 and not re.search(r'[.!?]\s+\S',source)
+                and re.match(r'\s*(?:na|ni|ma|mi|ha|hi)[^\W\d_]{3,}\b',clauses[1],re.I)
+                and not re.search(r'\b(?:izy|lahy|vavy|lehilahy|vehivavy|reny|ray|rahavavy|rahalahy|zanakalahy|zanakavavy|zazalahy|zazavavy)\b',source+' '+(context or ''),re.I)):
+            parts=re.split(r'(,?\s+but\s+)',draft,flags=re.I)
+            if (len(parts)==3 and re.match(re.escape(names[0])+r'\b',parts[0])
                     and not re.search(r'[.!?]\s+\S',draft)
                     and len(re.findall(r'\b(?:he|she|him|her|his|hers|himself|herself)\b',draft,re.I))==1
                     and re.match(r'(?i:he|she) (?:did|will|would|could|can|should|might|must|may|had) not\b',parts[2])):

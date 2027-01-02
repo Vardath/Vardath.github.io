@@ -71,6 +71,25 @@ class InternetFirst(unittest.TestCase):
     def test_exact_agreement_not_human_verified(self):
         r=self.run_route(('draft','Hello, four books.','remote'),('draft','Hello, four books.','local'))
         self.assertIn('agree exactly',r);self.assertIn('not independently human-verified',r)
+    def test_optional_calendar_intro_comma_is_not_a_disagreement(self):
+        r=self.run_route(('draft','On Friday, a visitor arrived.','remote'),('draft','On Friday a visitor arrived.','local'))
+        self.assertIn('agree apart from',r)
+        r=self.run_route(('draft','On Friday, a visitor arrived.','remote'),('draft','On Friday a visitor left.','local'))
+        self.assertIn('No automatic winner',r)
+        self.assertNotEqual(books._target_agreement_key("Let's eat, children.",'English'),books._target_agreement_key("Let's eat children.",'English'))
+
+    def test_remote_gender_guard_keeps_uncertainty_and_original_digest(self):
+        source='Namaky boky i Miora, fa tsy namaky gazety.'
+        request=('English',source,'Malagasy')
+        remote=('draft','Miora read a book, but she did not read a newspaper.','remote')
+        local=('uncertain','Miora read a book, but they did not read a newspaper.','local')
+        with patch.object(online,'internet_only',return_value=remote),patch.object(books,'_translate_fragment_local',return_value=local):
+            r=books.translate_inline(None,'test',request,lambda:False,online_policy=self.policy)
+        self.assertIn('they did not',r)
+        self.assertNotIn('she did not',r)
+        self.assertIn('original SHA-256',r)
+        self.assertIn('Translation uncertain',r)
+
     def test_conflict_no_winner(self):
         r=self.run_route(('draft','Hello, five books.','remote'),('draft','Hello, four books.','local'))
         self.assertIn('No automatic winner',r);self.assertIn('five books',r);self.assertIn('four books',r)

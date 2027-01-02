@@ -226,6 +226,14 @@ class SpecialistOnlyReview(unittest.TestCase):
             result=b._specialist_only_review(Mock(),'s','English',source,p,lambda:False)
         self.assertEqual(result[:2],('draft',p['draft']))
 
+    def test_initial_weekday_comma_not_semantic_conflict(self):
+        source='Á fimmtudag kom gesturinn heim.'
+        p=dict(pair='hymt3',model_sha256='a'*64,source_sha256=hashlib.sha256(source.encode()).hexdigest(),source_language='is',draft='On Thursday, the visitor came home.',roundtrip=source)
+        q=dict(p,pair='multilingual',model_sha256='b'*64,draft='On Thursday the visitor came home.',roundtrip='Gesturinn kom heim á fimmtudag.')
+        with patch.object(b,'_neural_receipt',return_value=None),patch.object(b,'_multilingual_receipt',side_effect=lambda *a,**kw:None if kw.get('indic') else q),patch('deepthort_local.translation_lexical_evidence.lexical_conflicts',return_value=[]),patch('deepthort_local.translation_calendar_evidence.conflict',return_value=False):
+            result=b._specialist_only_review(Mock(),'s','English',source,p,lambda:False)
+        self.assertEqual(result[:2],('draft',p['draft']))
+
     def test_cancellation_propagates(self):
         p=self.receipt('hymt3','a',self.valid,self.source)
         with self.assertRaises(InterruptedError):self.compare(p,{},lambda:True)

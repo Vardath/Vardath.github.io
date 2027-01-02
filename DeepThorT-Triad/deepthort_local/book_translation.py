@@ -392,6 +392,17 @@ def translate_inline(client,session,request,cancelled,stage=lambda _:None,*,onli
     return 'Translation incomplete or uncertain:\n'+draft+'\n\n'+notes
 
 
+def _target_agreement_key(text, language):
+    # Ignore only typographic differences, and the optional comma after
+    # an unambiguous initial English weekday adjunct. Do not strip general
+    # punctuation, case, negation, word order, or numbers.
+    import unicodedata
+    text=' '.join(unicodedata.normalize('NFC',text).split())
+    if language.casefold()=='english':
+        text=re.sub(r'^(On (?:Monday|Tuesday|Wednesday|Thursday|Friday|Saturday|Sunday)), (?=\w)',r'\1 ',text)
+    return text
+
+
 def _translate_inline_online_first(client,session,request,cancelled,stage,policy):
     """Online draft first; independent local evidence, never a silent vote.
 
@@ -429,6 +440,19 @@ def _translate_inline_online_first(client,session,request,cancelled,stage,policy
     rs,rt,rn=remote;ls,lt,ln=local
     from .translation_multilingual import CODES
     declared_code=CODES.get(explicit)
+    # Apply the same source-bound safeguards to the remote draft as to the
+    # local specialists; internet-only remains a separate unmodified route.
+    if rs=='draft' and rt and declared_code in {'ceb','mg','sw'} and language.casefold()=='english':
+        from .translation_lexical_evidence import source_licensed_gender_postedit,lexical_conflicts
+        receipt={'source_language':declared_code}
+        raw=rt
+        rt=source_licensed_gender_postedit(source,raw,language,receipt)
+        if rt!=raw:
+            rn+=' Source-licensed neutral pronoun edit; original SHA-256 '+sha256(raw.encode('utf8')).hexdigest()+'.'
+        issues=lexical_conflicts(source,rt,language,receipt)
+        if issues:
+            rs='uncertain'
+            rn+=' Source discrepancies: '+'; '.join(issues)
     if declared_code and CODES.get(language)!=declared_code:
         for which,text in (('remote',rt),('local',lt)):
             if not text:continue
@@ -436,8 +460,9 @@ def _translate_inline_online_first(client,session,request,cancelled,stage,policy
             except ValueError as exc:
                 if which=='remote':rs,rt,rn='uncertain','',rn+' '+str(exc)
                 else:ls,lt,ln='uncertain','',ln+' '+str(exc)
-    if rs==ls=='draft' and rt==lt:
-        return rt+'\n\nOnline and local translators agree exactly. Machine translation; not independently human-verified. '+rn
+    if rs==ls=='draft' and _target_agreement_key(rt,language)==_target_agreement_key(lt,language):
+        agreement='agree exactly' if rt==lt else 'agree apart from non-meaning-changing typography'
+        return rt+'\n\nOnline and local translators '+agreement+'. Machine translation; not independently human-verified. '+rn
     if not rt and lt:
         return (('Translation incomplete or uncertain:\n' if ls!='draft' else '')+lt+
                 '\n\nLocal fallback (online translation unavailable or unsupported). Machine translation; not independently human-verified. '+ln+' '+rn)
@@ -1680,7 +1705,7 @@ def _specialist_only_review(client,session,language,source,primary,cancelled,*,s
         for i,a in enumerate(clean):
             for b in clean[i+1:]:
                 if a[0].get('pair')==b[0].get('pair'):continue
-                if a[1]==b[1] or (exact_reverse(a) and exact_reverse(b)):return a,b
+                if _target_agreement_key(a[1],language)==_target_agreement_key(b[1],language) or (exact_reverse(a) and exact_reverse(b)):return a,b
         return None
     agree=None
     for receipt in supported_pair():
@@ -1706,7 +1731,7 @@ def _specialist_only_review(client,session,language,source,primary,cancelled,*,s
     if agree:
         if participant_disagreement:
             return 'uncertain',agree[0][1],prefix+'Specialists agree on retaining a possible source participant but its identity remains uncertain. '+all_notes
-        return 'draft',agree[0][1],prefix+'Two distinct specialist candidates corroborated by exact output or exact source reverse diagnostics. '+all_notes
+        return 'draft',agree[0][1],prefix+'Two distinct specialist candidates corroborated by matching wording (including strictly equivalent typography) or exact source reverse diagnostics. '+all_notes
     if len(clean)==1:
         if participant_disagreement:
             return 'uncertain',clean[0][1],prefix+'Possible source participant retained; capitalization and specialist disagreement require source confirmation. '+all_notes
