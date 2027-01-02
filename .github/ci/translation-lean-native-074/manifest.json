@@ -1,0 +1,22 @@
+{
+  "source_commit": "8dd3ebd476075d8457f388d69be385995a5dd12d",
+  "source_tree": "d3a32ce26ac17bd0729838bd305fb71c48fd0050",
+  "setup_sha256": "65e4bc63c527095fac0d74f4ac36a9a7752836b5a9836b54cd2f94f9b67c55ba",
+  "files": {
+    "ci_native_lean_online.py": "5d0d066c24e18e05edd9959e9aa70aab57f68d0473bbeb5a13eed32c05605adf",
+    "ci_translation_pack_acquisition.py": "498a584f81ca6d46cfe035cd955aa9a74139c7f12b3ccaf852bb00632d6ba025",
+    "ci_translation_repair_provision.py": "341e7c843ec5d2536dab17c4d0d3e7b0a0e1038cb8760a6e676db5eefb245898"
+  },
+  "memory": {
+    "sha256": "ffe3a7c071a8755f60d6e1469997b6293e25385cab0f60c8297c9d65e9a07b34",
+    "reviewed_rules": 250,
+    "handling_rules": 245
+  },
+  "case_ids": [
+    "english-cebuano-online-074",
+    "english-cebuano-offline-074",
+    "malagasy-fresh-074",
+    "swahili-fresh-074",
+    "romanian-offline-074"
+  ]
+}
