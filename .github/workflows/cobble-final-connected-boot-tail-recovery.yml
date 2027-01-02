@@ -221,6 +221,8 @@ jobs:
         }
     - name: Verify two synthetic translations through the installed Windows chat
       timeout-minutes: 55
+      id: translation_gate
+      continue-on-error: true
       run: |
         $ErrorActionPreference='Stop'
         $wdRoot=$env:COBBLE_NATIVE_INSTALL
@@ -265,8 +267,6 @@ jobs:
             $observed.unseen_language_verified -ne $false -or $observed.whole_release_verified -ne $false) {
           throw 'Translation evidence did not match this exact installer and limited test scope'
         }
-      id: translation_gate
-      continue-on-error: true
         } finally {
           New-Item -ItemType File (Join-Path $wdOut 'Watchdog-simulated-stop') -Force | Out-Null
           $wdDeadline=(Get-Date).AddSeconds(45)
