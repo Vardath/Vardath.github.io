@@ -7,9 +7,9 @@ from __future__ import annotations
 from pathlib import Path
 import hashlib, json, os, re, sys
 
-BASELINE_COMMIT='e6fb836c644bfb080a023c33b414217c9be467ed'
-BASELINE_TREE='0d8a99d1f350663665cd2baa80f31987fa9ee103'
-BASELINE_RUN=53299920488
+BASELINE_COMMIT='e7b4f95395b93967f30030b1611d6e1a41a4bb40'
+BASELINE_TREE='1596cc55e9295e6b392aaa85d350b823bb40473c'
+BASELINE_RUN=53316375739
 def sha(data):return hashlib.sha256(data).hexdigest()
 
 def stage(install, harness, build, verify):
@@ -23,7 +23,7 @@ def stage(install, harness, build, verify):
     assert m['baseline_commit']==b['source_commit']==BASELINE_COMMIT
     assert m['baseline_tree']==b['source_tree']==BASELINE_TREE
     assert m['baseline_setup_run_id']==BASELINE_RUN
-    assert b['setup_sha256']=='3402772b4b56b405219b8dde6dde7ccb7ca710d01975b273aaa5f2f340303ba4'
+    assert b['setup_sha256']=='ce2124ecbff102a7a7c554ebd4031efdd57d040538b5b1c4ef63328ea3062037'
     marker=install/'Cobble-source-origin.json'
     marker_digest=sha(marker.read_bytes())
     assert marker_digest==b['source_origin_sha256']
