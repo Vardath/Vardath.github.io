@@ -1,0 +1,20 @@
+{
+  "source_commit": "d07a1dac4f5f4e3c7ed06ca73e7b064b54a995ac",
+  "source_tree": "fb6a8806dc57935d52b0ad507d4d508a26b367b4",
+  "setup_sha256": "6ca6ceea8c1b6f8a2286d9be97cbd6aa29d12541c8e372bbf73433b6cfbef976",
+  "files": {
+    "ci_native_lean_online.py": "1551cd44465bfbec1debd70fce677fddddf481b58281399e7a22507a6b156301",
+    "ci_translation_pack_acquisition.py": "498a584f81ca6d46cfe035cd955aa9a74139c7f12b3ccaf852bb00632d6ba025",
+    "ci_translation_repair_provision.py": "341e7c843ec5d2536dab17c4d0d3e7b0a0e1038cb8760a6e676db5eefb245898"
+  },
+  "memory": {
+    "sha256": "9f919d5ff30ce4271d9520f4151cd4b677cbaf5fe1b474f66837807edc3612d3",
+    "reviewed_rules": 237,
+    "handling_rules": 239
+  },
+  "case_ids": [
+    "malagasy-fresh-064",
+    "swahili-fresh-064",
+    "icelandic-fresh-064"
+  ]
+}
