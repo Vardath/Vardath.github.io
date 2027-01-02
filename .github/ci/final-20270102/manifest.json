@@ -80,7 +80,7 @@
     },
     "ci_native_book_specialist_varied.py": {
       "reviewed_source_sha256": "347709c33ff09c09630cf741e9c241308396ea8ade5db267f106c9adf37a3edf",
-      "sha256": "347709c33ff09c09630cf741e9c241308396ea8ade5db267f106c9adf37a3edf",
+      "sha256": "2ae5174777b809d71c9f4f9ad0c0f13ac9745d3145074aeb61b9c7f82d8b66a4",
       "source": "specialist-variant/ci_native_book_specialist_varied.py"
     },
     "ci_native_book_translation_varied.py": {
@@ -125,7 +125,7 @@
     },
     "ci_native_long_music_checkpoint_varied.py": {
       "reviewed_source_sha256": "98e8950d366b8305132267028d32be24576502570a089d517134efe3ba49a79a",
-      "sha256": "98e8950d366b8305132267028d32be24576502570a089d517134efe3ba49a79a",
+      "sha256": "3ff1aa4bb6c3e1cb25d737424a0fb556924d93d1743143a02daee85f931df62a",
       "source": "ci_native_long_music_checkpoint_varied.py"
     },
     "ci_native_long_music_variant_candidate.py": {
@@ -170,7 +170,7 @@
     },
     "ci_native_scene_options_varied.py": {
       "reviewed_source_sha256": "399ac4d6e8b4fd84228fc2bd48d139d2fd08355f41cf12e49dadc1c4d21fcab2",
-      "sha256": "399ac4d6e8b4fd84228fc2bd48d139d2fd08355f41cf12e49dadc1c4d21fcab2",
+      "sha256": "b74ea4c61a423dd72ef1cc7ab396fd54feee3a1801ddb8b5da47268bf21897b4",
       "source": "scene-variant/ci_native_scene_options_varied.py"
     },
     "ci_native_self_regression_variant_candidate.py": {
@@ -190,7 +190,7 @@
     },
     "ci_native_video_narration_varied.py": {
       "reviewed_source_sha256": "189a86ce01129c260646cf1f8b707bb73789ae986d7227c227223c05180c1392",
-      "sha256": "189a86ce01129c260646cf1f8b707bb73789ae986d7227c227223c05180c1392",
+      "sha256": "fa6d42c7f55711d5cde0ad73af7f58d89cfac1aaec616b02990c252434611504",
       "source": "video-variant/ci_native_video_narration_varied.py"
     },
     "ci_native_video_plan_varied.py": {
@@ -200,7 +200,7 @@
     },
     "ci_native_video_render_varied.py": {
       "reviewed_source_sha256": "8caf7194ba56ce67e64c29ffef23c80043ff86639b77519ea2b96d8962a60ac0",
-      "sha256": "8caf7194ba56ce67e64c29ffef23c80043ff86639b77519ea2b96d8962a60ac0",
+      "sha256": "e4897f2dd76541a1546e65f0d49006b037ae84fec3c96b6201d13c8fcbcfa0bf",
       "source": "video-variant/ci_native_video_render_varied.py"
     },
     "ci_native_webview_search_varied.py": {

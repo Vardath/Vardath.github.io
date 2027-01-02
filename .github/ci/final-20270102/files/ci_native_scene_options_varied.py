@@ -86,7 +86,7 @@ def save_draft_evidence(work,proof,result):
     draft=(work/'scene-draft.json').read_bytes()
     if not 0<len(draft)<=32*1024 or hashlib.sha256(draft).hexdigest()!=result['draft_sha256']:
         raise RuntimeError('Actual scene draft changed after validation')
-    with proof.with_name('Varied-native-scene-drafts.json').open('xb') as out:out.write(draft)
+    with proof.with_name('Native-scene-drafts.json').open('xb') as out:out.write(draft)
 
 
 def native(build,proof):
@@ -199,12 +199,12 @@ def native_review(build,proof):
     from deepthort_local.triad_profiles import ALL_PROFILES,smoke_verified
     from triad_openvino_worker import Engine
     verify_root_cap(include_cpu=True)
-    previous=json.loads(proof.with_name('Varied-native-scene-candidate-proof.json').read_text('utf8'))
+    previous=json.loads(proof.with_name('Native-scene-candidate-proof.json').read_text('utf8'))
     if (any(previous[k]!=build[k] for k in ('source_commit','source_tree','setup_sha256')) or
             previous.get('variant')!='frost-vault-v1' or previous.get('model_revision')!=ALL_PROFILES['janus'][2] or
             not smoke_verified('sentinel',ROOT)):
         raise RuntimeError('Independent review requires exact same-setup authored scene receipt')
-    draft=proof.with_name('Varied-native-scene-drafts.json').read_bytes()
+    draft=proof.with_name('Native-scene-drafts.json').read_bytes()
     if hashlib.sha256(draft).hexdigest()!=previous['draft_sha256']:raise RuntimeError('Scene draft changed')
     engine=Engine('sentinel');calls=[]
     def generate(prompt,budget):
@@ -216,7 +216,7 @@ def native_review(build,proof):
         result=exercise_review(Path(work),draft,generate)
         evidence=(Path(work)/'audit.json').read_bytes()
         if hashlib.sha256(evidence).hexdigest()!=result['audit_sha256']:raise RuntimeError('Review evidence changed')
-        with proof.with_name('Varied-native-scene-audit.json').open('xb') as out:out.write(evidence)
+        with proof.with_name('Native-scene-audit.json').open('xb') as out:out.write(evidence)
     if not 1<=len(calls)<=4 or calls[0]!=2048 or any(x not in (128,768) for x in calls[1:]):raise RuntimeError('Expected bounded independent extraction, with optional source-specific recovery')
     audit_generation_calls=len(calls)
     choices=exercise_choice_review(draft,generate)

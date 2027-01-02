@@ -71,7 +71,7 @@ def ui_probe():
         finally:root.destroy()
     return {'simulated_http_request':True,'actual_tk_advice_displayed':True,'local_queue_completed':True,'secret_excluded':True}
 def main():
-    evidence=OUT/'Watchdog-simulated.jsonl';ready=OUT/'Watchdog-simulated-ready.json';stop=OUT/'Watchdog-simulated-stop'
+    evidence=OUT/'Watchdog-simulated-observations.jsonl';ready=OUT/'Watchdog-simulated-ready.json';stop=OUT/'Watchdog-simulated-stop'
     ui=ui_probe() if '--ui' in sys.argv else None
     session=g.Session(KEY,MODEL,1,1000,reviewer=lambda key,model,summary:g.review(key,model,summary,connection_factory=Connection))
     start=time.time();ticks=0

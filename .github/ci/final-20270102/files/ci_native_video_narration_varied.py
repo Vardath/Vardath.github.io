@@ -73,7 +73,7 @@ def main():
             cwd=str(root),percent=DESKTOP_CPU_PERCENT,ram_percent=MAX_RAM_PERCENT,free_reserve_percent=HIGH_RESERVE,
             fixed_ram_ceiling=True))
     verify_root_cap(include_cpu=True)
-    folder=proof.with_name('Varied-video-narration-audio')
+    folder=proof.with_name('Native-video-narration-audio')
     if folder.exists():raise ValueError('Expected fresh narration output')
     manifest,path=narrate(folder,request,plan,stage=lambda s:print(s,flush=True))
     evidence=audit_audio(plan,manifest,path)

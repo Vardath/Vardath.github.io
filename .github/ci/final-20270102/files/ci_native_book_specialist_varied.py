@@ -191,7 +191,7 @@ def exercise(record,proof):
         raw=(root/'report.html').read_bytes()
         checked=verify(root,raw,r['calls'],r['tools'],indexed_expected(library,'fixture',[str(root/name) for name in SOURCES]),r['reviews'])
         if checked!=r['verified']:raise ValueError('Independent installed evidence mismatch')
-        with proof.with_name('Varied-native-book-specialist.html').open('xb') as f:f.write(raw)
+        with proof.with_name('Native-book-specialist.html').open('xb') as f:f.write(raw)
         return dict(variant='winter-depot-archive-v1',platform='win32',scope='installed-native-book-specialist',source_commit=record['source_commit'],
             source_tree=record['source_tree'],setup_sha256=record['setup_sha256'],native=r,verified=checked,acquisition=acquisition,
             production_specialist_tool_executed=True,production_broker_verified=False,whole_release_verified=False)

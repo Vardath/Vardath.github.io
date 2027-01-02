@@ -147,8 +147,8 @@ def main():
         raise SystemExit(run_capped([sys.executable,'-E',__file__,str(build),str(story),str(narration),str(proof),'--capped'],
             cwd=str(root),percent=DESKTOP_CPU_PERCENT,ram_percent=MAX_RAM_PERCENT,free_reserve_percent=HIGH_RESERVE,
             fixed_ram_ceiling=True))
-    result=exercise(record,plan,request,receipt,narration.with_name('Varied-video-narration-audio'),
-                    proof.with_name('Varied-video-rendered-assets'))
+    result=exercise(record,plan,request,receipt,narration.with_name('Native-video-narration-audio'),
+                    proof.with_name('Native-video-rendered-assets'))
     with proof.open('x',encoding='utf8') as f:json.dump(result,f,indent=2)
 
 
